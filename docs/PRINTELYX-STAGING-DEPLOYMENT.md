@@ -1,6 +1,45 @@
 # PRINTELYX STAGING DEPLOYMENT
 
-> Feature 6.2 · Deployment procedure + verification · Staging NOT yet deployed (blocked on dashboard access)
+> Feature 6.2 (created) · Feature 6.3 (updated with access discovery + verification results) · Staging NOT deployed
+
+## 0. Access discovery + deployment status (Feature 6.3)
+
+### Access verified (Phase 1)
+
+| Service | Access | Can deploy via this session? |
+|---|---|---|
+| Vercel | **NO** — `VERCEL_MCP_LIST_TEAMS` returns empty, `GET_GIT_DEPLOYMENT_CONTEXT` returns empty. Vercel MCP tools are read-only (no project creation, no env var configuration, no deploy trigger). | **NO** |
+| Supabase | **NO** — no MCP tool | **NO** |
+| Clerk | **NO** — no MCP tool | **NO** |
+| Google Cloud | **NO** — no MCP tool | **NO** |
+| Payment providers | **NO** — no MCP tool | **NO** |
+| DNS | **NO** — no MCP tool | **NO** |
+| GitHub | **YES** — authenticated as `Arjunyadavsoma` | **YES** (can push `staging-release` — but NOT pushing until staging config is ready per instruction) |
+
+### Deployment verification (Phase 8 — NOT RUN)
+
+| Check | Status |
+|---|---|
+| Deployment URL | **NOT VERIFIED** — no staging deployment exists |
+| Commit SHA | **NOT VERIFIED** — nothing deployed |
+| Build status | **NOT VERIFIED** — no Vercel project |
+| Database connectivity | **NOT VERIFIED** — no staging DB |
+| Migration status | **NOT VERIFIED** — no staging DB (P1-14 also unresolved) |
+| Storage access | **NOT VERIFIED** — no staging bucket |
+| Authentication configuration | **NOT VERIFIED** — no Clerk staging |
+| API health | **NOT VERIFIED** — no staging URL |
+| Runtime logs | **NOT VERIFIED** — no Vercel deployment |
+
+**Staging is NOT deployed. None of the Phase 8 verification checks have been run.** Deployment requires Vercel team access (not available) + Supabase staging project (not provisioned) + Clerk staging instance (not provisioned) + Google OAuth staging client (not provisioned).
+
+### STOP conditions triggered
+
+- Required dashboard access unavailable (6 of 7 services)
+- Migration safety uncertain (P1-14 unresolved)
+- OAuth configuration incomplete (no Clerk/Google staging)
+- Payment sandbox unavailable (no provider access)
+
+**This session STOPS at the deployment boundary.** Exact manual steps to complete the deployment are in §2 below and in `PRINTELYX-FEATURE-6-3-RELEASE-REPORT.md` §5.
 
 ## 1. Prerequisites
 

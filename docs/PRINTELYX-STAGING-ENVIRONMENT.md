@@ -1,6 +1,24 @@
 # PRINTELYX STAGING ENVIRONMENT
 
-> Feature 6.2 · Staging environment variable template · Names + descriptions only — NO secret values
+> Feature 6.2 (created) · Feature 6.3 (updated with access discovery) · Names + descriptions only — NO secret values
+
+## 0. Access discovery (Feature 6.3, Phase 1)
+
+Before provisioning staging environment variables, verify dashboard access to each service:
+
+| Service | MCP tool available? | Access verified? | Can set env vars automatically? |
+|---|---|---|---|
+| Vercel | YES (read-only: list/get/search) | **NO** — `VERCEL_MCP_LIST_TEAMS` returns `{"teams":[]}`, `GET_GIT_DEPLOYMENT_CONTEXT` returns `{"teams":[]}` | **NO** — no team access, no project-creation capability in MCP |
+| Supabase | NO | **NO** — no MCP tool | **NO** |
+| Clerk | NO | **NO** — no MCP tool | **NO** |
+| Google Cloud Console | NO | **NO** — no MCP tool | **NO** |
+| Payment providers | NO | **NO** — no MCP tool | **NO** |
+| DNS provider | NO | **NO** — no MCP tool | **NO** |
+| GitHub | YES (full CRUD) | **YES** — authenticated as `Arjunyadavsoma` | **N/A** (GitHub doesn't hold staging env vars) |
+
+**Result:** Only GitHub is accessible. Staging environment variables CANNOT be set from this session — they must be configured manually in the Vercel staging project dashboard by someone with team access.
+
+The env var template below (§2) defines WHAT to set. The manual steps to set them are in `PRINTELYX-FEATURE-6-3-RELEASE-REPORT.md` §5 Step 5.
 
 ## 1. Purpose
 
