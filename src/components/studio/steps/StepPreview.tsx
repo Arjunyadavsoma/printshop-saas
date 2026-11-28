@@ -102,9 +102,12 @@ export function StepPreview({
   const quoteMissingRule = quote?.ruleMissing ?? false;
   const quoteNoTotal = quote == null || quote.totalPaise == null;
 
-  // Customer-details validation (preserved from the prior flow).
+  // Customer-details validation — phone must be EXACTLY 10 digits to match
+  // the server's Zod regex (^\d{10}$). Using >= 10 here was the root cause
+  // of the 'Invalid request' error: an 11-digit phone passed client validation
+  // but failed server validation → ZodError → 'Invalid request' banner.
   const phoneDigits = (customerPhone ?? '').replace(/\D/g, '');
-  const phoneValid = phoneDigits.length >= 10;
+  const phoneValid = phoneDigits.length === 10;
   const canProceed = quoteReady && phoneValid;
 
   // The "Proceed to payment" button label shows the live total.
@@ -386,14 +389,21 @@ export function StepPreview({
                 id="preview-phone"
                 type="tel"
                 value={customerPhone ?? ''}
-                onChange={(e) => onCustomerPhone?.(e.target.value)}
+                onChange={(e) => {
+                  // Strip non-digits + cap at 10 so the user can't enter
+                  // more than the server will accept. This prevents the
+                  // 'Invalid request' ZodError from a too-long phone number.
+                  const cleaned = e.target.value.replace(/\D/g, '').slice(0, 10);
+                  onCustomerPhone?.(cleaned);
+                }}
                 placeholder="98765 43210"
                 autoComplete="tel"
-                inputMode="tel"
+                inputMode="numeric"
+                maxLength={10}
                 className="mt-1 h-11 w-full rounded-[8px] border border-[var(--hairline)] bg-[var(--surface)] px-3 text-[14px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30"
               />
-              {(customerPhone ?? '').replace(/\D/g, '').length > 0 && !phoneValid && (
-                <p className="mt-1 text-[11px] text-[#DC2626]">Enter a valid 10-digit mobile number.</p>
+              {phoneDigits.length > 0 && !phoneValid && (
+                <p className="mt-1 text-[11px] text-[#DC2626]">Enter a valid 10-digit mobile number ({phoneDigits.length}/10).</p>
               )}
             </div>
           </div>

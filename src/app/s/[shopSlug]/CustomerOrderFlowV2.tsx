@@ -2397,6 +2397,40 @@ function PaymentWaitingScreen({
             Pay {formatRupees(placed.totalPaise)} by UPI
           </button>
         )}
+
+        {/* UPI ID display — make it visible + copyable so the customer can
+            verify the payee and manually enter it if the deep link fails.
+            The "Payment failed" guidance below covers the case where the
+            UPI app rejects the payment (merchant service issues, wrong VPA,
+            etc.) — the user needs to know they can still pay by entering
+            the UPI ID manually or choosing counter payment. */}
+        {upiId && (
+          <div className="mt-2 flex items-center gap-2 rounded-lg bg-[var(--rv-ground)] px-3 py-2">
+            <span className="text-[12px] text-[var(--rv-muted)]">UPI ID:</span>
+            <code className="flex-1 truncate text-[13px] font-bold text-[var(--rv-ink)]">{upiId}</code>
+            <button
+              type="button"
+              className="shrink-0 text-[12px] font-bold text-[var(--rv-accent)]"
+              onClick={() => {
+                navigator.clipboard?.writeText(upiId).catch(() => {});
+              }}
+            >
+              Copy
+            </button>
+          </div>
+        )}
+
+        {/* Payment failure guidance — the user's UPI app may show "receiving
+            merchant's UPI app service is having issues" when the shopkeeper's
+            UPI ID is temporarily unavailable. This banner tells the customer
+            what to do instead of leaving them stuck. */}
+        <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+          <p className="text-[12px] leading-snug text-amber-800">
+            <b>UPI payment failed?</b> If your UPI app shows an error, try again
+            in a few minutes, or pay cash/UPI at the shop counter. Your order is
+            already placed — just show order <b>#{placed.orderNumber}</b> at the counter.
+          </p>
+        </div>
       </div>
 
       {error && <RvBanner kind="error">{error}</RvBanner>}

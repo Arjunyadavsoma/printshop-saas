@@ -370,6 +370,21 @@ export function StepPayment({
         </button>
       )}
 
+      {/* Payment failure guidance — if the UPI app shows "receiving merchant's
+          UPI app service is having issues" or similar, the customer needs to
+          know they can still pay at the counter. This is the #1 UPI failure
+          mode in India (merchant VPA temporarily unavailable, NPCI switch
+          issues, etc.) and without this banner the customer is stuck. */}
+      <div className="mt-3 flex items-start gap-2 rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2.5">
+        <AlertCircle className="mt-0.5 size-4 shrink-0 text-amber-600" aria-hidden="true" />
+        <p className="text-[12px] leading-snug text-amber-800">
+          <b>UPI payment failed?</b> If your UPI app shows an error, try again
+          in a few minutes or choose <b>Cash at counter</b> / <b>UPI at counter</b>{' '}
+          above. Your order <b>#{placed.orderNumber}</b> is already placed — just
+          show it at the shop.
+        </p>
+      </div>
+
       {/* UTR entry — reuses the clear design UTRInput. */}
       <div className="mt-5">
         <UTRInput

@@ -69,7 +69,19 @@ export function fail(err: AppError): NextResponse<ApiEnvelope> {
 export function toAppError(cause: unknown): AppError {
   if (cause instanceof AppError) return cause;
   if (cause instanceof ZodError) {
-    return new ValidationError('Invalid request', { issues: cause.issues });
+    // Extract the first validation issue's field + message so the client
+    // shows a SPECIFIC error (e.g. "Phone: Enter a 10-digit Indian mobile
+    // number") instead of the generic "Invalid request" — the generic
+    // message gave the user zero clue what to fix.
+    const firstIssue = cause.issues[0];
+    const fieldName = firstIssue?.path?.length
+      ? firstIssue.path[firstIssue.path.length - 1]
+      : null;
+    const detail = firstIssue?.message ?? 'Invalid request';
+    const message = fieldName
+      ? `${String(fieldName)}: ${detail}`
+      : detail;
+    return new ValidationError(message, { issues: cause.issues });
   }
   if (cause instanceof Error) {
     // Always capture the real error for Sentry / server-side observability.

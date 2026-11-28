@@ -278,19 +278,23 @@ function buildContainer(): Container {
     env('LOGGER_PROVIDER', 'json') === 'stub' ? new StubLoggerAdapter() : new JsonConsoleLogger({ service: 'printshop-api' });
 
   // Database
-  // In development, automatically fall back to in-memory if DATABASE_URL is
-  // missing or invalid (e.g. SQLite URL with PostgreSQL schema). This prevents
-  // the "URL must start with postgresql://" crash that breaks every page.
-  // In production, the validateDatabaseProvider() above enforces real Postgres.
+  // Accept both PostgreSQL URLs (production) and SQLite file: URLs (local dev
+  // with the SQLite schema). Only fall back to in-memory when the URL is
+  // completely missing or uses an unrecognized scheme — this prevents the
+  // noisy "falling back to in-memory" warning that confused users into
+  // thinking the app was broken when it was actually using SQLite fine.
+  // In production, validateDatabaseProvider() above enforces real Postgres.
   const rawDbProvider = env('DATABASE_PROVIDER', 'prisma');
   const rawDbUrl = env('DATABASE_URL', '');
   const isDev = process.env.NODE_ENV !== 'production';
-  const urlLooksInvalid = !rawDbUrl || rawDbUrl.startsWith('file:') || (!rawDbUrl.startsWith('postgresql://') && !rawDbUrl.startsWith('postgres://'));
+  const urlIsPostgres = rawDbUrl.startsWith('postgresql://') || rawDbUrl.startsWith('postgres://');
+  const urlIsSqlite = rawDbUrl.startsWith('file:');
+  const urlLooksInvalid = !rawDbUrl || (!urlIsPostgres && !urlIsSqlite);
   let database: DatabaseAdapter;
   if (rawDbProvider === 'memory') {
     database = new InMemoryDatabaseAdapter();
   } else if (isDev && urlLooksInvalid) {
-    console.warn('[container] DATABASE_PROVIDER=prisma but DATABASE_URL is missing or not PostgreSQL — falling back to in-memory DB for development. Set DATABASE_PROVIDER=memory explicitly to silence this warning.');
+    console.warn('[container] DATABASE_URL is missing or unrecognized — falling back to in-memory DB for development. Set DATABASE_PROVIDER=memory explicitly to silence this warning.');
     database = new InMemoryDatabaseAdapter();
   } else {
     database = new PrismaDatabaseAdapter(db);

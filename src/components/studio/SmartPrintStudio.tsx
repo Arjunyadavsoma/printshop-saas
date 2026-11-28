@@ -351,12 +351,21 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
   /* ── Navigation guards ──────────────────────────────────────────────── */
   const canGoSettings = readyFiles.length > 0;
   const canGoPreview = readyFiles.length > 0 && readyFiles.every((f) => f.pageCount != null);
-  const canGoPayment = readyFiles.length > 0 && quote != null && quote.totalPaise != null && customerPhone.replace(/\D/g, '').length >= 10;
+  const canGoPayment = readyFiles.length > 0 && quote != null && quote.totalPaise != null && customerPhone.replace(/\D/g, '').length === 10;
 
   /* ── Place order + submit payment ───────────────────────────────────── */
   const placeTheOrder = useCallback(async (): Promise<boolean> => {
     if (!orderId || !orderToken) { setError('Session expired. Please re-add your files.'); return false; }
     if (placing) return false; // prevent double-place
+    // Defensive phone validation — the proceed button is disabled when the
+    // phone is invalid, but this guard prevents a race condition where the
+    // phone state changes between the click and the API call. Without this,
+    // an invalid phone reaches the server → ZodError → 'Invalid request'.
+    const phoneDigits = customerPhone.replace(/\D/g, '');
+    if (phoneDigits.length !== 10) {
+      setError('Enter a valid 10-digit mobile number to continue.');
+      return false;
+    }
     setError(null);
     setPricesChanged(null);
     setPlacing(true);
