@@ -183,20 +183,22 @@
   --accent-tint-text: #1D4ED8;
   --pale-blue: #DBEAFE;
 
-  /* Shopkeeper Desktop-First Identity — steel-blue + blue-violet SaaS.
-     Consumed by src/components/shop/shop-shell.tsx and every /shop/* route.
-     See docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md for the full spec. */
-  --shop-steel: #1E3A5F;
-  --shop-steel-deep: #16294A;
-  --shop-accent: #6366F1;
-  --shop-accent-press: #4F46E5;
-  --shop-accent-soft: #EEF0FF;
-  --shop-surface: #FFFFFF;
-  --shop-bg: #F1F5F9;
-  --shop-ink: #0F172A;
-  --shop-ink-2: #475569;
-  --shop-ink-3: #94A3B8;
-  --shop-border: #E2E8F0;
+  /* Shopkeeper Desktop-First Identity — Feature 6.7 palette update.
+     Steel Blue + Violet Accent professional SaaS identity.
+     Values per docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md (Feature 6.7 spec).
+     Consumed by src/components/clear/shop-shell.tsx and every /shop/* route. */
+  --shop-steel: #334E68;          /* Steel Blue — sidebar bg, primary headers */
+  --shop-steel-deep: #243B53;     /* Deep Steel — pressed/hover, active nav */
+  --shop-accent: #5B4BC4;         /* Violet Accent — CTAs, links, focus rings */
+  --shop-accent-press: #3A2D97;   /* Blue-Violet — button press/hover */
+  --shop-accent-soft: #F1EFFF;    /* Pale Violet — tint backgrounds */
+  --shop-light-steel: #D8E1E6;    /* Light Steel — subtle borders, dividers */
+  --shop-surface: #FFFFFF;        /* Surface — cards, panels */
+  --shop-bg: #F5F7FA;             /* Background — page background */
+  --shop-ink: #172033;            /* Primary Text — headings, labels */
+  --shop-ink-2: #64748B;          /* Secondary Text — descriptions, meta */
+  --shop-ink-3: #94A3B8;          /* Tertiary Text — placeholders, hints */
+  --shop-border: #E2E8F0;         /* Border — card borders, table rows */
   --shop-side-border: rgba(255, 255, 255, 0.10);
   --shop-side-text: rgba(255, 255, 255, 0.72);
   --shop-side-text-on: #FFFFFF;
