@@ -22,7 +22,7 @@ const pool = new Pool({ connectionString: DB_URL, max: 5 });
 async function loadModule() {
   process.env.DATABASE_URL = DB_URL;
   process.env.DATABASE_PROVIDER = 'prisma';
-  process.env.NODE_ENV = 'test';
+  (process.env as { NODE_ENV?: string }).NODE_ENV = 'test';
   process.env.STORAGE_PROVIDER = 'memory';
   process.env.CACHE_PROVIDER = 'memory';
   process.env.REALTIME_PROVIDER = 'memory';
