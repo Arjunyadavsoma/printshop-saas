@@ -341,6 +341,21 @@ export function StepPreview({
               </div>
             )}
 
+            {/* Defect-7 fix (Feature 6): minimum order adjustment — the
+                clamp to the shop's minimum order value was previously
+                invisible, producing an unexplained ₹2 → ₹5 total jump. */}
+            {(quote.minOrderAdjPaise ?? 0) > 0 && (
+              <div className="mt-3 flex items-center justify-between text-[13px]">
+                <span className="text-[var(--label-2)]">
+                  Minimum order adjustment
+                  {quote.minOrderValuePaise != null && (
+                    <span className="text-[var(--label-3)]"> (min {formatRupees(quote.minOrderValuePaise)})</span>
+                  )}
+                </span>
+                <span className="font-medium text-[var(--label)]">{formatRupees(quote.minOrderAdjPaise ?? 0)}</span>
+              </div>
+            )}
+
             {/* Total. */}
             <div className="mt-4 border-t border-[var(--hairline)] pt-3">
               <div className="flex items-center justify-between">

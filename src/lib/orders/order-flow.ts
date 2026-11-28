@@ -82,6 +82,16 @@ export async function quoteOrder(shopId: string, files: DraftFileSpec[], addonSe
   totalPaise: number | null;
   ruleMissing: boolean;
   warnings: string[];
+  /**
+   * Defect-7 fix (Feature 6): the amount ADDED to reach the shop's minimum
+   * order value, so the UI can render it as an explicit "Minimum order
+   * adjustment" line instead of an invisible total jump. Previously the
+   * fallback clamped ₹2 → ₹5 silently — the customer saw "Printing ₹2,
+   * Total ₹5" with no explanation. 0 when no clamp applies.
+   */
+  minOrderAdjPaise: number;
+  /** The shop's minimum order value (paise), for display. Null when unknown. */
+  minOrderValuePaise: number | null;
 }> {
   const { rules, shop } = await shopRulesForShop(shopId);
   const colorSheetBilling = (shop.colorSheetBilling as string) === 'SHEET_AS_COLOR' ? 'SHEET_AS_COLOR' : 'PER_PAGE_ACTUAL';
@@ -137,21 +147,40 @@ export async function quoteOrder(shopId: string, files: DraftFileSpec[], addonSe
         ruleMissing: false,
       });
     }
-    if (fallbackTotal < minOrder) fallbackTotal = minOrder;
-    const urgentPaise = urgent ? Math.ceil(fallbackTotal * 0.1) : 0;
+    if (fallbackTotal < minOrder) {
+      // Defect-7 fix (Feature 6): expose the clamp delta instead of a
+      // silent total jump — the UI renders it as a "Minimum order
+      // adjustment" line (see StepPreview / StepPayment).
+      const clampedUrgentPaise = urgent ? Math.ceil(minOrder * 0.1) : 0;
+      return {
+        lines: fallbackLines,
+        subtotalPaise: fallbackTotal,
+        addonsPaise: 0,
+        addonsDetail: [],
+        urgentPaise: clampedUrgentPaise,
+        totalPaise: minOrder + clampedUrgentPaise,
+        ruleMissing: false,
+        warnings: [...warnings, 'Using estimated pricing — confirm the exact amount at the shop.'],
+        minOrderAdjPaise: minOrder - fallbackTotal,
+        minOrderValuePaise: minOrder,
+      };
+    }
+    const urgentPaise2 = urgent ? Math.ceil(fallbackTotal * 0.1) : 0;
     return {
       lines: fallbackLines,
       subtotalPaise: fallbackTotal,
       addonsPaise: 0,
       addonsDetail: [],
-      urgentPaise,
-      totalPaise: fallbackTotal + urgentPaise,
+      urgentPaise: urgentPaise2,
+      totalPaise: fallbackTotal + urgentPaise2,
       ruleMissing: false,
       warnings: [...warnings, 'Using estimated pricing — confirm the exact amount at the shop.'],
+      minOrderAdjPaise: 0,
+      minOrderValuePaise: minOrder,
     };
   }
 
-  return { ...price, warnings };
+  return { ...price, warnings, minOrderAdjPaise: 0, minOrderValuePaise: null };
 }
 
 /** Place the order: recompute everything server-side, snapshot, transition. */

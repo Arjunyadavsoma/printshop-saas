@@ -242,6 +242,19 @@ export function StepPayment({
           <span className="font-medium text-[var(--label)]">{formatRupees(quoteUrgent)}</span>
         </div>
       )}
+      {/* Defect-7 fix (Feature 6): surface the min-order clamp that was
+          previously an invisible total jump. */}
+      {hasQuote && (quote.minOrderAdjPaise ?? 0) > 0 && (
+        <div className="mt-3 flex items-center justify-between text-[13px]">
+          <span className="text-[var(--label-2)]">
+            Minimum order adjustment
+            {quote.minOrderValuePaise != null && (
+              <span className="text-[var(--label-3)]"> (min {formatRupees(quote.minOrderValuePaise)})</span>
+            )}
+          </span>
+          <span className="font-medium text-[var(--label)]">{formatRupees(quote.minOrderAdjPaise ?? 0)}</span>
+        </div>
+      )}
       {hasQuote && (
         <div className="mt-4 border-t border-[var(--hairline)] pt-3">
           <div className="flex items-center justify-between">
@@ -579,9 +592,14 @@ export function StepPayment({
           </div>
         </div>
 
-        {/* Right: sticky order summary (desktop only). */}
+        {/* Right: sticky order summary (desktop only).
+            Defect-13 fix (Feature 6): `max-h` + `overflow-y-auto` so the
+            summary (including the desktop Pay button) can never pin below
+            the fold on short viewports — previously a long quote stack made
+            the sticky card extend past the viewport with no way to scroll
+            to the Pay button. */}
         <aside className="hidden lg:block">
-          <div className="lg:sticky lg:top-24">
+          <div className="lg:sticky lg:top-24 max-h-[calc(100dvh-7rem)] overflow-y-auto">
             {summaryCard}
           </div>
         </aside>

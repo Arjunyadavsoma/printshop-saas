@@ -70,7 +70,7 @@ export function ChangePasswordCard() {
     setSuccess(false);
 
     if (newPassword !== confirmPassword) {
-      setError('The new passwords don&apos;t match.');
+      setError("The new passwords don't match.");
       return;
     }
     if (newPassword.length < 8) {

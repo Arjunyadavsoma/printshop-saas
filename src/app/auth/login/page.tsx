@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider } from '@/components/auth/auth-ui';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { GoogleMark } from '@/components/clear/provider-marks';
+import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
+import { isClerkEnabled } from '@/lib/clerk';
 
 /**
  * SCREEN 5 — Welcome Back / Login (reference image 5).
@@ -48,7 +49,12 @@ export default function AuthLoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  // Defect-9 fix (Feature 6): gate on BOTH Clerk keys (publishable + secret)
+  // via isClerkEnabled() — the ClerkProvider in layout.tsx mounts only when
+  // both are set, and `useSignIn` inside CustomerGoogleButton throws without
+  // the provider. Gating on the publishable key alone rendered a dead button
+  // whenever the secret was missing.
+  const clerkEnabled = isClerkEnabled();
 
   const fieldErrors = (() => {
     const e: { email?: string; password?: string } = {};
@@ -146,21 +152,21 @@ export default function AuthLoginPage() {
 
         <AuthDivider label="or continue with" />
 
-        {/* Google customer sign-in — the EXISTING Clerk OAuth flow,
-            restyled to the reference's round social button. Rendered only
-            when Clerk is configured (same gate as the profile page). The
-            redirect lands on /profile?clerk=1 where CustomerSessionSync
-            exchanges the session for the app JWT. */}
+        {/* Google customer sign-in — REAL OAuth (Clerk `signIn.sso`), not a
+            navigation link. Defect-9 fix (Feature 6): this used to be a plain
+            <a href="/profile?signin=1"> anchor that never started OAuth — the
+            customer landed on /profile and had to click Google AGAIN (or saw
+            no button at all if a shopkeeper JWT was present).
+            CustomerGoogleButton starts `oauth_google` immediately, shows a
+            "Connecting…" state while the redirect resolves (Defect-10), and
+            surfaces OAuth errors inline. After SSO completes, Clerk lands on
+            /profile?clerk=1 where CustomerSessionSync exchanges the session
+            for the app's customer JWT. */}
         {clerkEnabled && (
-          <a
-            href="/profile?signin=1"
+          <CustomerGoogleButton
             className="au-social-btn"
-            style={{ width: '100%', height: 56, borderRadius: 18 }}
-            aria-label="Continue with Google"
-          >
-            <GoogleMark />
-            <span style={{ fontSize: 15, fontWeight: 600, color: 'var(--au-ink)', marginLeft: 10 }}>Continue with Google</span>
-          </a>
+            label="Continue with Google"
+          />
         )}
 
         {/* Dedicated portal entries (existing pages, unchanged). */}

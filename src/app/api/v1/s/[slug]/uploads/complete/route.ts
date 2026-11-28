@@ -4,7 +4,7 @@ import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { withRateLimit } from '@/lib/api/with-auth';
-import { finishSession, getSession, abandonSession, MAX_FILE_BYTES, MAX_ORDER_BYTES } from '@/lib/pipeline/upload-sessions';
+import { finishSession, getSession, abandonSession, cleanupSession, MAX_FILE_BYTES, MAX_ORDER_BYTES } from '@/lib/pipeline/upload-sessions';
 import { processUpload } from '@/lib/pipeline/process';
 import { sniffKind, detectKind, sha256Hex, NormalizeError } from '@/lib/pipeline/normalize';
 import { AppError, NotFoundError, ValidationError } from '@platform/core/errors';
@@ -33,7 +33,11 @@ export const POST = withRateLimit('uploads-complete', 60, 60, async (req: NextRe
     const body = BodySchema.parse(await req.json());
     const session = await getSession(body.uploadId);
     if (!session) throw new NotFoundError('Upload session not found or expired — restart the upload.');
-    if (session.status !== 'active') {
+    // Defect-1 fix (Feature 6): a 'completed' session is a finish whose
+    // storage.put failed — the client is retrying, and finishSession can
+    // re-assemble from the still-present chunk rows. Only 'expired'
+    // genuinely rejects.
+    if (session.status === 'expired') {
       throw new NotFoundError('Upload session has expired — restart the upload.');
     }
 
@@ -126,6 +130,14 @@ export const POST = withRateLimit('uploads-complete', 60, 60, async (req: NextRe
       checksum: sha256Hex(bytesToStore),
       status: 'converting',
     });
+    // Defect-1 fix (Feature 6): NOW the upload is durable (bytes are in
+    // the StorageProvider + the printFile row is updated) — safe to drop
+    // the session + chunk rows. finishSession no longer deletes them
+    // itself: a failure between the finish and this point (type sniff,
+    // storage hiccup) used to leave no session, forcing a full re-upload;
+    // now the client can simply retry complete and the session
+    // re-assembles.
+    await cleanupSession(body.uploadId).catch(() => {}); // best-effort: the janitor sweeps leftovers
 
     const run = processUpload(s.fileId);
     if (body.wait) {

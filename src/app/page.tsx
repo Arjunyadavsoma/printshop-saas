@@ -124,14 +124,29 @@ export default function HomePage() {
     setSavedLocation(loadStoredLocation());
   }, []);
 
+  /**
+   * Defect-2 fix (Feature 6): fetch shops with a TIMEOUT, shape-checked
+   * responses, and a real retry. Previously: no timeout (a stalled nearby
+   * API hung "Looking for shops nearby…" forever), a 200-without-shops
+   * was treated as an empty list (misleading "no shops" instead of an
+   * error), only HTTP 429 was retried once, and network errors fell
+   * through silently.
+   */
   const fetchShops = useCallback(async (): Promise<ShopListItem[] | null> => {
+    const FETCH_TIMEOUT_MS = 10_000;
     const loc = loadStoredLocation();
     if (loc) {
       try {
-        const res = await fetch(`/api/shops/nearby?lat=${loc.lat}&lng=${loc.lng}&radius=10&limit=50`);
+        const res = await fetch(
+          `/api/shops/nearby?lat=${loc.lat}&lng=${loc.lng}&radius=10&limit=50`,
+          { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
+        );
         if (res.ok) {
-          const body = (await res.json()) as { data?: { shops?: NearbyShop[] } };
-          const nearby = (body.data?.shops ?? []).map((s): ShopListItem => ({
+          const body = (await res.json()) as { success?: boolean; data?: { shops?: NearbyShop[] } };
+          // Shape check: a 200 without data.shops is a FAILURE, not an
+          // empty list — show the retry state instead of "no shops".
+          if (body.data?.shops == null) return null;
+          const nearby = body.data.shops.map((s): ShopListItem => ({
             id: s.id, name: s.name, slug: s.slug, address: s.address,
             phone: '', upiId: '', subscriptionTier: '', isActive: true,
             isOpen: parseOpenStatus(s.openStatus).isOpen ?? true,
@@ -148,19 +163,36 @@ export default function HomePage() {
           }));
           return nearby.filter((s) => !isDemoOrTestShop(s));
         }
-      } catch { /* fall through to list endpoint */ }
+        // Non-ok nearby → fall through to the directory endpoint, but log
+        // it (previously silent — the audit could not tell why it failed).
+        console.warn('[home] nearby shops endpoint returned', res.status, '— falling back to /api/v1/shops');
+      } catch (cause) {
+        console.warn('[home] nearby shops fetch failed:', cause instanceof Error ? cause.message : cause, '— falling back to /api/v1/shops');
+      }
     }
-    const res = await fetch('/api/v1/shops?limit=50', { headers: { Accept: 'application/json' } });
-    if (res.status === 429) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      const retry = await fetch('/api/v1/shops?limit=50', { headers: { Accept: 'application/json' } });
-      if (!retry.ok) return null;
-      const d = (await retry.json()) as { data?: { shops: ShopListItem[] } };
-      return d.data?.shops.filter((s) => !isDemoOrTestShop(s)) ?? null;
+    // Directory endpoint with one retry on network error or 5xx (any
+    // status that is plausibly transient). 429 keeps its longer backoff.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const res = await fetch('/api/v1/shops?limit=50', {
+          headers: { Accept: 'application/json' },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+        if (res.ok) {
+          const d = (await res.json()) as { data?: { shops: ShopListItem[] } };
+          // Shape check: missing data.shops is a failure, not empty.
+          if (d.data?.shops == null) return null;
+          return d.data.shops.filter((s) => !isDemoOrTestShop(s));
+        }
+        if (res.status === 429) { await new Promise((r) => setTimeout(r, 1500)); continue; }
+        if (res.status >= 500 && attempt === 0) { await new Promise((r) => setTimeout(r, 800)); continue; }
+        return null; // 4xx (non-429): not transient.
+      } catch {
+        if (attempt === 0) { await new Promise((r) => setTimeout(r, 800)); continue; }
+        return null; // network error twice → failure.
+      }
     }
-    if (!res.ok) return null;
-    const d = (await res.json()) as { data?: { shops: ShopListItem[] } };
-    return d.data?.shops.filter((s) => !isDemoOrTestShop(s)) ?? null;
+    return null;
   }, []);
 
   const loadShops = useCallback(async (opts?: { background?: boolean }) => {
@@ -240,9 +272,37 @@ export default function HomePage() {
     const list = compact ? filtered.slice(0, 5) : filtered;
     return (
       <div className={cardClass}>
+        {/* Defect-5 fix (Feature 6): enriched shop rows — previously a
+            bare name + chip with no logo, address, or pricing. The row now
+            shows the logo tile (letter-initial fallback), the address, the
+            live wait/distance line, and the starting B&W price — the same
+            information the find-a-shop ShopCard shows, in a compact
+            homepage-friendly layout. Nothing is fabricated: missing fields
+            simply don't render. */}
         {list.map((s) => (
-          <Link key={s.id} href={`/s/${s.slug}`} className="r">
-            <span>{s.name}<small>{s.isOpen ? `Open, ${waitText(s)}` : waitText(s)}{s.distanceLabel ? ` · ${s.distanceLabel}` : ''}</small></span>
+          <Link key={s.id} href={`/s/${s.slug}`} className="r items-center gap-3">
+            <span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] bg-[var(--accent-tint)]" aria-hidden="true">
+              {s.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={s.image} alt="" className="size-full object-cover" />
+              ) : (
+                <span className="text-[16px] font-bold text-[var(--accent)]">{s.name.charAt(0).toUpperCase()}</span>
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-semibold text-[var(--label)]">{s.name}</span>
+              {s.address ? (
+                <span className="block truncate text-[12px] text-[var(--label-2)]">{s.address}</span>
+              ) : null}
+              <span className="block truncate text-[12px] text-[var(--label-2)]">
+                {s.isOpen ? `Open · ${waitText(s)}` : waitText(s)}{s.distanceLabel ? ` · ${s.distanceLabel}` : ''}
+              </span>
+              {s.pricingSummary?.bwA4PerPage != null && (
+                <span className="block truncate text-[12px] text-[var(--label-2)]">
+                  from ₹{Math.round(s.pricingSummary.bwA4PerPage / 100)}/page B&amp;W
+                </span>
+              )}
+            </span>
             <span className="v"><span className={chipClass(s)}>{s.isOpen ? 'Open' : 'Closed'}</span></span>
           </Link>
         ))}
@@ -363,7 +423,7 @@ export default function HomePage() {
           {[
             { icon: Search, title: 'Find a shop', body: 'Browse print shops near you, see live wait times and pricing before you go.' },
             { icon: Upload, title: 'Upload & customize', body: 'Send your documents from your phone. Choose B/W or colour, copies, single or double-sided.' },
-            { icon: Wallet, title: 'Pay by UPI & track', body: 'Pay the shop directly — no commission. Track your order until it&apos;s ready for pickup.' },
+            { icon: Wallet, title: 'Pay by UPI & track', body: "Pay the shop directly — no commission. Track your order until it's ready for pickup." },
           ].map((f) => (
             <div key={f.title} className="rounded-[14px] border border-[var(--hairline)] bg-[var(--surface)] p-5">
               <div className="flex size-10 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent)]">

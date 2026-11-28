@@ -278,23 +278,28 @@ function buildContainer(): Container {
     env('LOGGER_PROVIDER', 'json') === 'stub' ? new StubLoggerAdapter() : new JsonConsoleLogger({ service: 'printshop-api' });
 
   // Database
-  // Accept both PostgreSQL URLs (production) and SQLite file: URLs (local dev
-  // with the SQLite schema). Only fall back to in-memory when the URL is
-  // completely missing or uses an unrecognized scheme — this prevents the
-  // noisy "falling back to in-memory" warning that confused users into
-  // thinking the app was broken when it was actually using SQLite fine.
-  // In production, validateDatabaseProvider() above enforces real Postgres.
+  // In development, fall back to in-memory when DATABASE_URL is missing or
+  // incompatible with the Prisma schema's provider. The committed schema is
+  // PostgreSQL (production uses Supabase/Neon); a `file:` SQLite URL in dev
+  // would make every Prisma query fail with "URL must start with
+  // postgresql://" (this exact 500 was observed on /api/v1/shops during
+  // Feature 6 verification). The fallback keeps local dev fully functional
+  // (in-memory adapter), and production's validateDatabaseProvider() above
+  // still fails fast on non-Postgres URLs.
   const rawDbProvider = env('DATABASE_PROVIDER', 'prisma');
   const rawDbUrl = env('DATABASE_URL', '');
   const isDev = process.env.NODE_ENV !== 'production';
   const urlIsPostgres = rawDbUrl.startsWith('postgresql://') || rawDbUrl.startsWith('postgres://');
-  const urlIsSqlite = rawDbUrl.startsWith('file:');
-  const urlLooksInvalid = !rawDbUrl || (!urlIsPostgres && !urlIsSqlite);
+  const urlLooksInvalid = !rawDbUrl || !urlIsPostgres;
   let database: DatabaseAdapter;
   if (rawDbProvider === 'memory') {
     database = new InMemoryDatabaseAdapter();
   } else if (isDev && urlLooksInvalid) {
-    console.warn('[container] DATABASE_URL is missing or unrecognized — falling back to in-memory DB for development. Set DATABASE_PROVIDER=memory explicitly to silence this warning.');
+    console.warn(
+      rawDbUrl
+        ? '[container] DATABASE_URL is not PostgreSQL (schema provider is postgresql) — falling back to in-memory DB for development. Set DATABASE_PROVIDER=memory explicitly to silence this warning.'
+        : '[container] DATABASE_URL is missing — falling back to in-memory DB for development. Set DATABASE_PROVIDER=memory explicitly to silence this warning.',
+    );
     database = new InMemoryDatabaseAdapter();
   } else {
     database = new PrismaDatabaseAdapter(db);

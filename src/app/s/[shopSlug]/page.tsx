@@ -161,6 +161,11 @@ export default async function ShopLanding({ params }: { params: Promise<{ shopSl
       weeklyHours={weeklyHours}
       fullAddress={fullAddress}
       description={description}
+      paymentMethods={shop.paymentMethods === 'upi' || shop.paymentMethods === 'cash' || shop.paymentMethods === 'both' || shop.paymentMethods === 'split' ? shop.paymentMethods : undefined}
+      pricingConfig={pricingCfg}
+      city={shop.city ?? null}
+      state={shop.state ?? null}
+      pincode={shop.pincode ?? null}
     />
   );
 }

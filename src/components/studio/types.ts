@@ -104,6 +104,12 @@ export interface Quote {
   totalPaise: number | null;
   ruleMissing: boolean;
   warnings: string[];
+  /** Defect-7 fix (Feature 6): paise added to reach the shop's minimum
+   * order value — rendered as an explicit "Minimum order adjustment" line
+   * instead of an invisible total jump. 0/absent when no clamp applies. */
+  minOrderAdjPaise?: number;
+  /** The shop's minimum order value (paise) — for display. Null/absent when unknown. */
+  minOrderValuePaise?: number | null;
 }
 
 export interface PlacedOrder {

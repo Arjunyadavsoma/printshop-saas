@@ -69,6 +69,17 @@ export function parseOpeningHours(
   for (const key of DAY_KEYS) {
     const raw = (value as Record<string, unknown>)[key];
     if (raw == null) continue;
+    // Defect-6 fix (Feature 6): accept the legacy PAIR shape
+    // { mon: ['09:00', '21:00'] } — the array itself is an [open, close]
+    // pair (the format seeded by prisma/seed.ts), not a list of session
+    // objects. Previously this shape was silently dropped (every day
+    // failed the object check), so seeded shops showed no hours at all.
+    if (Array.isArray(raw) && typeof raw[0] === 'string' && typeof raw[1] === 'string') {
+      if (parseHhMm(raw[0]) !== null && parseHhMm(raw[1]) !== null) {
+        out[key] = [{ open: raw[0], close: raw[1] }];
+      }
+      continue;
+    }
     const list = Array.isArray(raw) ? raw : [raw];
     const sessions: OpeningSession[] = [];
     for (const s of list) {

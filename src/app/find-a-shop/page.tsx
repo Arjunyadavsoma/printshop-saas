@@ -494,6 +494,9 @@ export default function FindAShopPage() {
       abortRef.current?.abort();
       const ctrl = new AbortController();
       abortRef.current = ctrl;
+      // Defect-3 fix (Feature 6): 15s fetch timeout — a stalled nearby API
+      // previously left the skeleton grid up forever with no error.
+      const timeoutId = setTimeout(() => ctrl.abort(new Error('timeout')), 15_000);
       if (append) setLoadingMore(true);
       else setLoading(true);
       setError(null);
@@ -518,10 +521,20 @@ export default function FindAShopPage() {
           }
           if (!res.ok) throw new Error(`nearby-${res.status}`);
           const body = (await res.json()) as NearbyResponse;
-          const list = (body.data?.shops ?? []).map(withNormalizedStatus);
+          // Defect-3 fix (Feature 6): a 200 WITHOUT data.shops is a shape
+          // FAILURE, not a silent empty list.
+          if (body.data?.shops == null) throw new Error('nearby-shape');
+          const list = body.data.shops.map(withNormalizedStatus);
           if (ctrl.signal.aborted) return;
           setUsedFallback(false);
-          setShops((prev) => (append ? [...prev, ...list] : list));
+          // Defect-4 fix (Feature 6): id-dedup on "Load more" append — the
+          // nearby API paginates over a re-sorted in-memory dataset, so a
+          // shop could reappear on the next page after data shifts.
+          setShops((prev) => {
+            if (!append) return list;
+            const seen = new Set(prev.map((s) => s.id));
+            return [...prev, ...list.filter((s) => !seen.has(s.id))];
+          });
           setTotal(body.data?.pagination?.total ?? list.length);
           setHasNext(body.data?.pagination?.hasNext === true);
         } else {
@@ -531,7 +544,8 @@ export default function FindAShopPage() {
           const res = await fetch(`/api/v1/shops?${params.toString()}`, { signal: ctrl.signal });
           if (!res.ok) throw new Error(`shops-${res.status}`);
           const body = (await res.json()) as ListResponse;
-          const list = (body.data?.shops ?? []).map(toNearbyShop);
+          if (body.data?.shops == null) throw new Error('shops-shape');
+          const list = body.data.shops.map(toNearbyShop);
           if (ctrl.signal.aborted) return;
           setUsedFallback(true);
           setShops(list);
@@ -539,6 +553,15 @@ export default function FindAShopPage() {
           setHasNext(false); // directory is capped at 50 — no distance-sorted pages
         }
       } catch (cause) {
+        // Defect-3: our 15s timeout aborted the controller with the reason
+        // 'timeout'. The signal IS aborted, so the generic !aborted guard
+        // below would swallow it — handle it explicitly: a stalled request
+        // must resolve into the actionable error state (retry), never a
+        // stranded skeleton.
+        if (cause instanceof Error && cause.message === 'timeout') {
+          setError('load-failed');
+          return;
+        }
         if ((cause as Error)?.name === 'AbortError') return;
         if ((cause as { fallback?: boolean })?.fallback) {
           try {
@@ -562,10 +585,13 @@ export default function FindAShopPage() {
         }
         if (!ctrl.signal.aborted) setError('load-failed');
       } finally {
-        if (!ctrl.signal.aborted) {
-          setLoading(false);
-          setLoadingMore(false);
-        }
+        clearTimeout(timeoutId);
+        // Defect-3 fix (Feature 6): ALWAYS clear the loading flags. The old
+        // `!aborted` guard stranded the skeleton forever when a request was
+        // aborted without a successor (StrictMode remount race). A
+        // superseding fetch re-sets its own flags anyway.
+        setLoading(false);
+        setLoadingMore(false);
       }
     },
     [location, radiusKm, debouncedQuery, openNow, service, sort],
@@ -661,6 +687,12 @@ export default function FindAShopPage() {
   const activeCount =
     (openNow ? 1 : 0) + (service !== 'all' ? 1 : 0) + (radiusKm !== DEFAULT_RADIUS ? 1 : 0);
   const hasQuery = debouncedQuery.trim() !== '';
+
+  // Defect-4 fix (Feature 6): ids of shops already in the main results —
+  // the discovery rails (colour nearby / open now) exclude these so a
+  // shop can never appear twice on the same screen, which previously
+  // inflated the visible shop count ("Arjun Print Hub ×2").
+  const shopIdsInResults = useMemo(() => new Set(visible.map((s) => s.id)), [visible]);
 
   const filterSummary = useMemo(
     () =>
@@ -1062,14 +1094,18 @@ export default function FindAShopPage() {
                   <>
                     {colourShops.length > 0 && (
                       <DiscoveryRow title="Colour printing nearby">
-                        {colourShops.map((s) => (
+                        {/* Defect-4 fix (Feature 6): exclude shops already in the
+                            main results — a colour-capable shop previously
+                            appeared twice (main list + rail), inflating the
+                            visible shop count. */}
+                        {colourShops.filter((s) => !shopIdsInResults.has(s.id)).map((s) => (
                           <MiniShopCard key={s.id} shop={s} showDistance={location != null} />
                         ))}
                       </DiscoveryRow>
                     )}
                     {openShops.length > 0 && (
                       <DiscoveryRow title="Open now">
-                        {openShops.map((s) => (
+                        {openShops.filter((s) => !shopIdsInResults.has(s.id)).map((s) => (
                           <MiniShopCard key={s.id} shop={s} showDistance={location != null} />
                         ))}
                       </DiscoveryRow>

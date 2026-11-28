@@ -34,36 +34,67 @@ const GOOGLE_PILL_CLASS =
 const ALERT_CLASS =
   'mt-4 rounded-2xl border border-[var(--danger)]/40 bg-[var(--surface)] px-4 py-3 text-sm text-[var(--danger)]';
 
-/** "Continue with Google" — real Google OAuth via Clerk (v7 signal API). */
-export function CustomerGoogleButton() {
+/** "Continue with Google" — real Google OAuth via Clerk (v7 signal API).
+ *
+ * Defect-9/10 fix (Feature 6): this is the ONE component that actually
+ * starts Google OAuth (`signIn.sso`). The auth login/signup pages now
+ * render it directly instead of dead `<a href="/profile?signin=1">`
+ * anchors that merely navigated to the profile page without ever
+ * starting OAuth.
+ *
+ * `starting` gives immediate visual feedback (spinner + "Connecting…",
+ * button disabled) while `signIn.sso()` resolves — previously the button
+ * appeared frozen for seconds because the redirect had no feedback.
+ */
+export function CustomerGoogleButton({
+  className,
+  label = 'Continue with Google',
+}: {
+  /** Optional custom styling (e.g. 'au-social-btn' on the auth pages). */
+  className?: string;
+  /** Button label — "Sign up with Google" on the signup page. */
+  label?: string;
+}) {
   const { signIn } = useSignIn();
   const [error, setError] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
   const start = async () => {
-    if (!signIn) return;
-    const { error: ssoError } = await signIn.sso({
-      strategy: 'oauth_google',
-      // After SSO completes, Clerk lands on /profile, which exchanges
-      // the session for the app JWT via <CustomerSessionSync />.
-      redirectUrl: '/profile?clerk=1',
-      // Intermediate callback route. `?for=customer` tells the hardened
-      // callback where to send the user back — the shopkeeper flow uses
-      // the same route without the param (see sso-callback-client).
-      redirectCallbackUrl: '/sso-callback?for=customer',
-    });
-    if (ssoError) {
-      setError(ssoError.message ?? 'Google sign-in failed. Try again.');
+    if (!signIn || starting) return; // no double submission
+    setStarting(true);
+    setError(null);
+    try {
+      const { error: ssoError } = await signIn.sso({
+        strategy: 'oauth_google',
+        // After SSO completes, Clerk lands on /profile, which exchanges
+        // the session for the app JWT via <CustomerSessionSync />.
+        redirectUrl: '/profile?clerk=1',
+        // Intermediate callback route. `?for=customer` tells the hardened
+        // callback where to send the user back — the shopkeeper flow uses
+        // the same route without the param (see sso-callback-client).
+        redirectCallbackUrl: '/sso-callback?for=customer',
+      });
+      if (ssoError) {
+        setError(ssoError.message ?? 'Google sign-in failed. Try again.');
+        setStarting(false);
+      }
+      // Success: the browser redirects — leave `starting` true so the
+      // button stays disabled/spinning through the redirect.
+    } catch {
+      setStarting(false);
+      setError('Google sign-in failed. Try again.');
     }
   };
   return (
     <>
       <button
         type="button"
-        disabled={!signIn}
+        disabled={!signIn || starting}
         onClick={() => void start()}
-        className={GOOGLE_PILL_CLASS}
+        className={className ?? GOOGLE_PILL_CLASS}
+        aria-busy={starting || undefined}
       >
         <GoogleMark />
-        Continue with Google
+        {starting ? 'Connecting to Google…' : label}
       </button>
       {error && (
         <div role="alert" className={ALERT_CLASS}>

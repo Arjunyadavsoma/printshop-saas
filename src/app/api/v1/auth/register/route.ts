@@ -350,6 +350,46 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // Back-link owner → shop.
     await repos.users.update(owner.id, { shopId: shop.id });
 
+    // Defect-7/8 fix (Feature 6): seed default A4 price rules at
+    // registration. Previously registration created ZERO PriceRule rows,
+    // so EVERY self-registered shop fell into the quote fallback path:
+    //   - customers saw "Estimated price — some pricing rules are missing"
+    //     on every order (the quote engine marks ruleMissing);
+    //   - the min-order clamp (₹5) fired invisibly on small orders;
+    //   - the duplex selector never rendered because supportsDuplex
+    //     derives from the presence of a DOUBLE-sided price rule.
+    // The defaults mirror the seed shops (A4 BW SINGLE ₹2 / DOUBLE ₹1.80,
+    // A4 COLOR SINGLE ₹10 / DOUBLE ₹9) — the shopkeeper can adjust them in
+    // /shop/settings. Best-effort: a rule-seed failure must never block
+    // registration; the fallback path still exists.
+    try {
+      const db = container.db;
+      const now = new Date();
+      const defaultRules = [
+        { paperSize: 'A4', colorMode: 'BW', sides: 'SINGLE', perPagePaise: 200 },
+        { paperSize: 'A4', colorMode: 'BW', sides: 'DOUBLE', perPagePaise: 180 },
+        { paperSize: 'A4', colorMode: 'COLOR', sides: 'SINGLE', perPagePaise: 1000 },
+        { paperSize: 'A4', colorMode: 'COLOR', sides: 'DOUBLE', perPagePaise: 900 },
+      ];
+      for (const r of defaultRules) {
+        await db.insert('priceRule', {
+          id: crypto.randomUUID(),
+          shopId: shop.id,
+          paperSize: r.paperSize,
+          paperType: 'PLAIN',
+          colorMode: r.colorMode,
+          sides: r.sides,
+          slabs: JSON.stringify([{ minPages: 1, perPagePaise: r.perPagePaise }]),
+          active: true,
+          effectiveFrom: now,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    } catch (seedErr) {
+      console.warn('[register] could not seed default price rules (non-blocking):', seedErr instanceof Error ? seedErr.message : seedErr);
+    }
+
     await repos.audit.log({
       shopId: shop.id,
       userId: owner.id,

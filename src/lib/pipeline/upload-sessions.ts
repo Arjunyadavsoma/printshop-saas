@@ -91,20 +91,30 @@ function isMissingTableError(cause: unknown): boolean {
 }
 
 /**
- * Cached "the DB session store is unavailable in this environment" flag.
- * Set the first time a query fails with a missing-table error; schema
- * changes can't appear in a running lambda, so caching per instance is
- * safe and keeps the hot path free of repeated failing queries.
+ * "The DB session store is unavailable in this environment" marker.
+ *
+ * Defect-1 fix (Feature 6): this flag is deliberately NOT sticky anymore.
+ * The previous sticky per-instance cache was the root cause of the
+ * "Upload session not found or expired" failure: ONE transient error
+ * matching isMissingTableError() (a connection blip, a pool timeout that
+ * surfaced as P2021) permanently poisoned that lambda into the legacy
+ * in-process Map, while other instances kept using the DB — init then
+ * stored the session in instance A's Map, the first chunk PUT landed on
+ * instance B (DB mode) → 404 → "session not found", with ~7s of dead-air
+ * retries. Now the check is per-request: a transient failure falls back
+ * for that request only; the next request retries the DB (which succeeds
+ * when the blip was transient), keeping all instances in DB mode. The
+ * legacy Map remains only for genuinely unmigrated single-instance
+ * environments (dev / self-hosted without the upload tables), where
+ * per-instance state is consistent because there is only one instance.
  */
 let dbStoreMissing = false;
 
 function fallbackToLegacy(cause: unknown): boolean {
-  if (dbStoreMissing) return true;
-  if (isMissingTableError(cause)) {
-    dbStoreMissing = true;
-    return true;
-  }
-  return false;
+  // Defect-1: do NOT latch the flag — re-evaluate every call so a
+  // transient DB error can't permanently split the session store.
+  void dbStoreMissing; // (kept for API compat; no longer written)
+  return isMissingTableError(cause);
 }
 
 /** The container's database adapter (Prisma/Postgres in prod, in-memory in tests). */
@@ -251,7 +261,10 @@ function legacyGetStatus(uploadId: string) {
 async function legacyFinishSession(uploadId: string): Promise<{ bytes: Uint8Array; session: UploadSession } | null> {
   const s = legacyGetSessionSync(uploadId);
   if (!s) return null;
-  if (s.status !== 'active') throw new Error('UPLOAD_EXPIRED');
+  // Allow re-finishing a 'completed' session (Defect-1): storage.put may
+  // have failed after the first finish — the chunk files are still on
+  // disk until cleanupSession removes them.
+  if (s.status === 'expired') throw new Error('UPLOAD_EXPIRED');
   const received = legacyTotalReceived(s);
   if (received !== s.declaredSize) {
     throw new Error(`SIZE_MISMATCH: declared=${s.declaredSize}, received=${received}`);
@@ -275,8 +288,11 @@ async function legacyFinishSession(uploadId: string): Promise<{ bytes: Uint8Arra
     throw new Error(`ASSEMBLED_SIZE_MISMATCH: declared=${s.declaredSize}, assembled=${bytes.length}`);
   }
   s.status = 'completed';
-  legacySessions.delete(uploadId);
-  await rm(s.chunkDir, { recursive: true, force: true }).catch(() => {});
+  // Defect-1 fix (Feature 6): keep the session + its chunk files instead
+  // of deleting — the complete route calls cleanupSession() only AFTER
+  // storage.put succeeds, so a failed put leaves the session retryable
+  // (re-finish re-assembles from the still-present .part files).
+  legacySessions.set(uploadId, s);
   return { bytes, session: s };
 }
 
@@ -291,6 +307,14 @@ async function legacyAbandonSession(uploadId: string): Promise<void> {
 async function legacyExpireOldSessions(now: number): Promise<number> {
   let expired = 0;
   for (const [id, s] of legacySessions) {
+    // Defect-1 fix (Feature 6): also sweep 'completed' sessions whose
+    // route never reached cleanupSession (crash between finish + put).
+    if (s.status === 'completed') {
+      legacySessions.delete(id);
+      await rm(s.chunkDir, { recursive: true, force: true }).catch(() => {});
+      expired += 1;
+      continue;
+    }
     if (s.status !== 'active') continue;
     if (now - s.lastChunkAt > SESSION_EXPIRY_MS) {
       s.status = 'expired';
@@ -474,15 +498,21 @@ export async function getStatus(uploadId: string): Promise<SessionStatus | null>
 /**
  * Assemble the uploaded original. Verifies the total bytes match the
  * declared size (catches a truncated final chunk or a missing middle chunk
- * before the pipeline runs). Deletes the chunk rows + session row on
- * success (the file bytes now live in the StorageProvider).
+ * before the pipeline runs). Marks the session 'completed' on success —
+ * the complete route deletes the rows via cleanupSession() only after
+ * storage.put succeeds (Defect-1 fix), so a failed put leaves the session
+ * retryable, and a re-finish of a 'completed' session re-assembles from the
+ * still-present chunk rows (idempotent).
  */
 export async function finishSession(uploadId: string): Promise<{ bytes: Uint8Array; session: UploadSession } | null> {
   if (dbStoreMissing) return legacyFinishSession(uploadId);
   try {
     const s = await getSession(uploadId);
     if (!s) return null;
-    if (s.status !== 'active') throw new Error('UPLOAD_EXPIRED');
+    // Allow re-finishing a 'completed' session (storage.put failed and the
+    // client retried — the chunk rows are still present). Only 'expired'
+    // genuinely rejects. (Defect-1 fix.)
+    if (s.status === 'expired') throw new Error('UPLOAD_EXPIRED');
 
     const chunks = await chunkRows(uploadId);
     const received = totalReceived(chunks);
@@ -511,9 +541,14 @@ export async function finishSession(uploadId: string): Promise<{ bytes: Uint8Arr
       throw new Error(`ASSEMBLED_SIZE_MISMATCH: declared=${s.declaredSize}, assembled=${bytes.length}`);
     }
 
-    // The bytes now live in the StorageProvider — drop the session + chunks.
-    await db().delete('uploadChunk', { uploadId });
-    await db().delete('uploadSession', { uploadId });
+    // Defect-1 fix (Feature 6): do NOT delete the session here. The delete
+    // used to happen BEFORE the complete-route's storage.put — a failed
+    // put (Supabase hiccup, TYPE_MISMATCH on sniff, oversized order) left
+    // no session to retry, forcing a full re-upload. Now the session is
+    // MARKED 'completed' and the route calls cleanupSession() only after
+    // storage.put succeeds. Crashed routes leave 'completed' rows that
+    // the janitor sweeps after the TTL.
+    await db().update('uploadSession', { uploadId }, { status: 'completed' });
     return { bytes, session: { ...s, status: 'completed' } };
   } catch (cause) {
     // Domain errors (size/chunk verification) mean the session row EXISTS —
@@ -523,6 +558,22 @@ export async function finishSession(uploadId: string): Promise<{ bytes: Uint8Arr
       throw cause;
     }
     if (fallbackToLegacy(cause)) return legacyFinishSession(uploadId);
+    throw cause;
+  }
+}
+
+/**
+ * Defect-1 fix (Feature 6): delete a session + its chunks — called by the
+ * complete route ONLY after storage.put has succeeded, so a storage
+ * failure leaves the session intact and retryable. Idempotent.
+ */
+export async function cleanupSession(uploadId: string): Promise<void> {
+  if (!uploadId) return;
+  try {
+    await db().delete('uploadChunk', { uploadId });
+    await db().delete('uploadSession', { uploadId });
+  } catch (cause) {
+    if (fallbackToLegacy(cause)) return legacyAbandonSession(uploadId);
     throw cause;
   }
 }
@@ -550,14 +601,23 @@ export async function expireOldSessions(now: number = Date.now()): Promise<numbe
   if (dbStoreMissing) return legacyExpireOldSessions(now);
   try {
     const cutoff = new Date(now - SESSION_EXPIRY_MS);
+    // Defect-1 fix (Feature 6): sweep BOTH 'active' (stale) and 'completed'
+    // sessions — a completed session whose route crashed between the
+    // finish and cleanupSession() (e.g. a lambda freeze) would otherwise
+    // linger forever with its chunk rows, bloating the table.
     const stale = await db().findMany<SessionRow>(
       'uploadSession',
       { status: 'active' },
       { limit: 1000 },
     );
+    const done = await db().findMany<SessionRow>(
+      'uploadSession',
+      { status: 'completed' },
+      { limit: 1000 },
+    );
     let expired = 0;
-    for (const r of stale) {
-      if (new Date(r.lastChunkAt) > cutoff) continue;
+    for (const r of [...stale, ...done]) {
+      if (r.status === 'active' && new Date(r.lastChunkAt) > cutoff) continue;
       await db().delete('uploadChunk', { uploadId: r.uploadId });
       await db().delete('uploadSession', { uploadId: r.uploadId });
       expired += 1;

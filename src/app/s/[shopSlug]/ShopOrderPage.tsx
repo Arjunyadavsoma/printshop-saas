@@ -58,6 +58,21 @@ export interface ShopOrderPageProps {
   fullAddress: string | null;
   /** Shop profile description (null when unset). */
   description: string | null;
+  /** Defect-6 fix (Feature 6): address components for a complete
+   * display — previously only the legacy one-line `address` string was
+   * shown even when the shopkeeper had saved a full location
+   * (city/state/pincode). */
+  city: string | null;
+  state: string | null;
+  pincode: string | null;
+  /** Defect-8 fix (Feature 6): the shop's real paymentMethods value
+   * ('upi' | 'cash' | 'both' | 'split') — threaded to the studio so the
+   * payment step only offers what the shop accepts. */
+  paymentMethods?: 'upi' | 'cash' | 'both' | 'split';
+  /** Defect-7/8 fix (Feature 6): the shop's parsed pricingConfig JSON —
+   * threaded so the studio uses the REAL per-page rates + min-order value
+   * instead of always falling back to hardcoded defaults. */
+  pricingConfig?: { bw_a4_per_page?: number; color_a4_per_page?: number; bw_a4_double_per_page?: number; min_order_value?: number } | null;
 }
 
 const cardClass = 'rounded-[22px] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-1';
@@ -155,7 +170,7 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
     bwPrice, colorPrice, doubleBwPrice, bwPerPagePaise, colorPerPagePaise, pricesFromConfig,
     hours, waitMinutes, printerCount, shopPhone, shopAddress, closed,
     logoUrl, services, openNow, openLabel, pricingBoard, weeklyHours,
-    fullAddress, description,
+    fullAddress, description, paymentMethods, pricingConfig, city, state, pincode,
   } = props;
   const [started, setStarted] = useState(false);
 
@@ -167,6 +182,11 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
 
   const statusLine = `${printerCount} ${printerCount === 1 ? 'printer' : 'printers'} online, about ${waitMinutes} min wait`;
   const displayAddress = fullAddress || shopAddress;
+  // Defect-6 fix (Feature 6): compose the complete address (line + city +
+  // state + pincode) — previously only the legacy `address` string was
+  // rendered even when the shop had a full location saved.
+  const fullAddressParts = [displayAddress, city, state, pincode].filter(Boolean);
+  const completeAddress = fullAddressParts.join(', ');
   const directionsUrl = displayAddress
     ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(displayAddress)}`
     : undefined;
@@ -297,16 +317,23 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
       </div>
       <div className="r">
         <span>Contact</span>
-        <span className="v flex gap-3">
-          {shopPhone ? <a href={`tel:${shopPhone}`} className="text-[15px] text-[var(--accent)]">Call shop</a> : null}
+        <span className="v flex flex-wrap items-center gap-3">
+          {/* Defect-6 fix (Feature 6): show the phone NUMBER as visible text
+              (was only a "Call shop" link, inert on desktop). */}
+          {shopPhone ? (
+            <>
+              <span className="text-[15px] tabular-nums text-[var(--label)]">{shopPhone}</span>
+              <a href={`tel:${shopPhone}`} className="text-[15px] text-[var(--accent)]">Call</a>
+            </>
+          ) : null}
           {directionsUrl ? <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="text-[15px] text-[var(--accent)]">Directions</a> : null}
         </span>
       </div>
-      {displayAddress && (
-        <p className="type-caption my-2">{displayAddress}</p>
+      {completeAddress && (
+        <p className="type-caption my-2">{completeAddress}</p>
       )}
       {weeklyHours && weeklyHours.length > 0 && (
-        <details className="my-2">
+        <details className="my-2" open>
           <summary className="cursor-pointer list-none text-[13px] font-medium text-[var(--accent)] [&::-webkit-details-marker]:hidden">
             Weekly hours
           </summary>
@@ -369,6 +396,10 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
         doubleBwPrice={doubleBwPrice}
         paymentMode={paymentMode}
         closed={closed}
+        paymentMethods={paymentMethods}
+        pricingConfig={pricingConfig}
+        paperSizes={pricingBoard?.map(g => g.paperSize) ?? undefined}
+        supportsDuplex /* Defect-8: backend fully supports duplex — see SmartPrintStudioLazy */
       />
     );
   }

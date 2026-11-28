@@ -133,13 +133,73 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
         name: f.name,
         mimeType: f.mimeType,
         sizeBytes: f.sizeBytes,
-        progress: f.fileId ? 100 : 0,
-        status: f.fileId ? 'ready' : 'queued',
+        // Defect-1 fix (Feature 6): NEVER mark a restored file "ready" just
+        // because a fileId exists — fileId is assigned at INIT, before any
+        // byte is uploaded, so a refresh mid-upload previously showed a
+        // half-uploaded file as "Ready" (and the Continue button let the
+        // customer proceed into a broken quote). Only a server-confirmed
+        // pageCount proves the file finished processing. Unverified files
+        // start as "converting" and are verified via pollFile below — files
+        // whose upload never completed surface as failed with a re-add
+        // instruction instead of a silent lie.
+        progress: f.pageCount != null ? 100 : 0,
+        status: f.pageCount != null ? 'ready' : 'converting',
         pageCount: f.pageCount,
         thumbnails: [],
         colorSuggestion: null,
         settings: f.settings,
       })));
+
+      // Defect-1 fix (Feature 6): verify every fileId-without-pageCount
+      // against the server. If processing already finished, mark ready with
+      // the real pageCount; if processing is still running, keep polling
+      // (the poll cycle needs no File object — only fileId + orderToken);
+      // if the file never completed processing (refresh mid-upload), mark
+      // failed with a clear re-add instruction.
+      for (const f of draft.files) {
+        // Skip files already confirmed (pageCount) or unverifiable (no
+        // fileId / no order token to authenticate the poll).
+        if (!f.fileId || f.pageCount != null || !draft.orderToken) continue;
+        const tempId = f.id;
+        const orderToken = draft.orderToken;
+        const startedAt = Date.now();
+        const verify = async () => {
+          try {
+            const status = await pollFile(shop.slug, f.fileId!, orderToken);
+            if (!status) {
+              // Server unreachable or file gone — retry within the window.
+              if (Date.now() - startedAt <= 30_000) {
+                pollTimersRef.current.set(tempId, setTimeout(verify, POLL_INTERVAL_MS));
+              } else {
+                setFiles((fs) => fs.map((x) => x.id === tempId ? { ...x, status: 'failed', failReason: 'Could not reach the server — check your connection and re-add this file.' } : x));
+              }
+              return;
+            }
+            if (status.status === 'ready' || status.status === 'processed') {
+              setFiles((fs) => fs.map((x) => x.id === tempId ? {
+                ...x, status: 'ready', progress: 100, pageCount: status.pageCount,
+                pageWidthPt: status.pageWidthPt, pageHeightPt: status.pageHeightPt,
+                thumbnails: status.thumbnails ?? [], colorSuggestion: status.colorSuggestion,
+              } : x));
+              return;
+            }
+            if (status.failReason || status.status === 'failed') {
+              setFiles((fs) => fs.map((x) => x.id === tempId ? { ...x, status: 'failed', failReason: status.failReason ?? 'Processing failed' } : x));
+              return;
+            }
+            // Still converting server-side (e.g. the upload DID complete
+            // right before the refresh) — keep polling within the window.
+            if (Date.now() - startedAt > POLL_MAX_MS) {
+              setFiles((fs) => fs.map((x) => x.id === tempId ? { ...x, status: 'failed', failReason: 'Upload was interrupted — re-add this file to continue.' } : x));
+              return;
+            }
+            pollTimersRef.current.set(tempId, setTimeout(verify, POLL_INTERVAL_MS));
+          } catch {
+            setFiles((fs) => fs.map((x) => x.id === tempId ? { ...x, status: 'failed', failReason: 'Upload was interrupted — re-add this file to continue.' } : x));
+          }
+        };
+        void verify();
+      }
     }
     // Restore a placed-but-unpaid order (e.g. returning from UPI app).
     const pending = readPendingOrder();
@@ -212,18 +272,41 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
 
       // 2. Upload chunks
       const totalChunks = Math.max(1, Math.ceil(file.size / CHUNK_SIZE));
-      for (let index = 0; index < totalChunks; index++) {
-        if (aborter.signal.aborted) { await cancelUpload(shop.slug, init.uploadId).catch(() => {}); return; }
+      const uploadChunkByIndex = async (index: number) => {
         const start = index * CHUNK_SIZE;
         const end = Math.min(start + CHUNK_SIZE, file.size);
         const chunk = file.slice(start, end);
         await retryWithBackoff(() => uploadChunk(shop.slug, init.uploadId, index, chunk));
         setFiles((fs) => fs.map((f) => f.id === tempFileId ? { ...f, progress: Math.round((end / file.size) * 100) } : f));
+      };
+      for (let index = 0; index < totalChunks; index++) {
+        if (aborter.signal.aborted) { await cancelUpload(shop.slug, init.uploadId).catch(() => {}); return; }
+        await uploadChunkByIndex(index);
       }
 
-      // 3. Complete → triggers server-side page-count + thumbnail extraction
+      // 3. Complete → triggers server-side page-count + thumbnail extraction.
+      // Defect-1 fix (Feature 6): on UPLOAD_INCOMPLETE (a chunk was lost in
+      // transit despite retries), RESUME instead of failing the whole
+      // upload: query GET /status for the missing chunk indices, re-upload
+      // just those, and retry complete once. Previously a single lost
+      // chunk nuked the entire upload — the customer had to re-add the
+      // file from scratch. The dead-code `uploadStatus` API is now used.
       setFiles((fs) => fs.map((f) => f.id === tempFileId ? { ...f, status: 'converting', progress: 100 } : f));
-      await completeUpload(shop.slug, init.uploadId);
+      try {
+        await completeUpload(shop.slug, init.uploadId);
+      } catch (completeErr) {
+        const code = (completeErr as Error & { code?: string }).code;
+        if (code !== 'UPLOAD_INCOMPLETE') throw completeErr;
+        const status = await uploadStatus(shop.slug, init.uploadId);
+        if (!status || status.status !== 'active' || status.complete) throw completeErr;
+        const missing = status.missingChunks ?? [];
+        if (missing.length === 0) throw completeErr;
+        for (const index of missing) {
+          if (aborter.signal.aborted) return;
+          await uploadChunkByIndex(index);
+        }
+        await completeUpload(shop.slug, init.uploadId); // one resume attempt, then surface
+      }
 
       // 4. Poll for readiness (page count + thumbnails)
       const startedAt = Date.now();

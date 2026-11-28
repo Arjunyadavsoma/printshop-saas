@@ -60,6 +60,15 @@ export interface SmartPrintStudioLazyProps {
   paperSizes?: string[];
   /** The shop's addon catalog. Empty array when the shop has no addons. */
   addons?: ShopCapabilities['addons'];
+  /** Defect-8 fix (Feature 6): explicit duplex capability override. The
+   * backend fully supports duplex printing (quote engine prices DOUBLE
+   * sides, specs persist it, the planner computes sheets, task-pdf pads
+   * blank backs) — so the default is TRUE. Previously the selector was
+   * gated on `doubleBwPrice != null`, which required a specific A4 BW
+   * DOUBLE price rule that self-registered shops never had, hiding the
+   * advertised single/double-sided option entirely. Pass false only when
+   * a shop explicitly cannot print double-sided. */
+  supportsDuplex?: boolean;
 }
 
 /** Safely parse `pricingConfig` if it arrives as a string. */
@@ -80,7 +89,12 @@ function coercePaymentMethods(raw: PaymentMethods | string | null | undefined): 
 export function SmartPrintStudioLazy(props: SmartPrintStudioLazyProps) {
   // ── Derive ShopCapabilities from the (real, optional) shop data ────────
   const supportsColor = props.colorPerPagePaise != null && props.colorPerPagePaise > 0;
-  const supportsDuplex = props.doubleBwPrice != null;
+  // Defect-8 fix (Feature 6): duplex defaults to TRUE — the backend prices
+  // and prints DOUBLE sides correctly everywhere; a shop without DOUBLE
+  // price rules gets transparent estimated pricing (with the visible
+  // min-order line). The old `doubleBwPrice != null` gate hid the
+  // advertised option for every self-registered shop.
+  const supportsDuplex = props.supportsDuplex ?? true;
 
   // `paymentMethods` — real field, plumbed through if the landing page
   // passes it. Otherwise default to 'both' (the Prisma column default).

@@ -22,7 +22,7 @@ const LINK_GROUPS: { heading: string; links: { href: string; label: string }[] }
   {
     heading: 'Print',
     links: [
-      { href: '/', label: 'Find a shop' },
+      { href: '/find-a-shop', label: 'Find a shop' },
       { href: '/pricing', label: 'Pricing' },
       { href: '/how-it-works', label: 'How it works' },
       { href: '/track', label: 'Track order' },

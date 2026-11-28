@@ -43,7 +43,16 @@ export async function sha256Hex(blob: Blob): Promise<string> {
     .join('');
 }
 
-/** Retry with exponential backoff (1s → 2s → 4s → 8s). 4 attempts. */
+/**
+ * Retry with exponential backoff (1s → 2s → 4s). 4 attempts.
+ *
+ * Defect-1 fix (Feature 6): the no-retry list now includes the permanent
+ * client errors UPLOAD_NOT_FOUND (404 — the session does not exist on
+ * this server; retrying the SAME session id can never succeed) and
+ * UPLOAD_EXPIRED (410). Previously a dead-session 404 was retried 3 more
+ * times — ~7s of dead air before surfacing "Upload session not found",
+ * which made the failure look like a hang.
+ */
 export async function retryWithBackoff<T>(fn: () => Promise<T>, attempts = 4): Promise<T> {
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
@@ -53,7 +62,17 @@ export async function retryWithBackoff<T>(fn: () => Promise<T>, attempts = 4): P
       lastErr = err;
       const code = (err as Error & { code?: string }).code;
       // Don't retry on client errors that won't fix themselves.
-      if (code === 'CHECKSUM_MISMATCH' || code === 'CHUNK_CONFLICT') throw err;
+      // NOT_FOUND = the upload session doesn't exist on this server
+      // (split-store / restart) — retrying the same uploadId never works.
+      // UPLOAD_EXPIRED = the 1-hour TTL lapsed. Both must fail fast with a
+      // clear restart message instead of burning 3 retries of dead air.
+      if (
+        code === 'CHECKSUM_MISMATCH' ||
+        code === 'CHUNK_CONFLICT' ||
+        code === 'NOT_FOUND' ||
+        code === 'UPLOAD_EXPIRED' ||
+        code === 'FILE_TOO_LARGE'
+      ) throw err;
       if (i < attempts - 1) await new Promise((r) => setTimeout(r, 1000 * 2 ** i));
     }
   }
@@ -79,6 +98,9 @@ export async function startUpload(
   const res = await fetch(`/api/v1/s/${shopSlug}/uploads/init`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    // Defect-1 fix (Feature 6): every upload API call now has a timeout —
+    // previously a stalled request left the upload card at 0% forever.
+    signal: AbortSignal.timeout(15_000),
     body: JSON.stringify({
       filename: file.name,
       mimeType: file.type || 'application/octet-stream',
@@ -104,7 +126,9 @@ export async function uploadChunk(
   const checksum = await sha256Hex(chunk);
   const res = await fetch(
     `/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}&index=${index}&checksum=${checksum}`,
-    { method: 'PUT', body: chunk },
+    // 30s per 2MB chunk — generous for slow mobile networks, but finite:
+    // a stalled chunk previously hung the progress bar mid-file forever.
+    { method: 'PUT', body: chunk, signal: AbortSignal.timeout(30_000) },
   );
   if (!res.ok) {
     const e = (await res.json().catch(() => null)) as { error?: { message?: string; code?: string } };
@@ -118,7 +142,7 @@ export async function uploadChunk(
 
 /** DELETE /uploads/chunk — cancel/abandon a session (cleans up partial bytes). */
 export async function cancelUpload(shopSlug: string, uploadId: string): Promise<void> {
-  await fetch(`/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}`, { method: 'DELETE' });
+  await fetch(`/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}`, { method: 'DELETE', signal: AbortSignal.timeout(10_000) });
 }
 
 /** GET /uploads/status — query the missing-chunk offset for resume. */
@@ -126,7 +150,7 @@ export async function uploadStatus(
   shopSlug: string,
   uploadId: string,
 ): Promise<{ missingChunks: number[]; status: 'active' | 'expired' | 'completed'; complete: boolean } | null> {
-  const res = await fetch(`/api/v1/s/${shopSlug}/uploads/status?uploadId=${uploadId}`);
+  const res = await fetch(`/api/v1/s/${shopSlug}/uploads/status?uploadId=${uploadId}`, { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) return null;
   const body = (await res.json()) as {
     data?: { missingChunks: number[]; status: 'active' | 'expired' | 'completed'; complete: boolean };
@@ -134,16 +158,24 @@ export async function uploadStatus(
   return body.data ?? null;
 }
 
-/** POST /uploads/complete — finish assembly, triggers server-side processing. */
+/** POST /uploads/complete — finish assembly, triggers server-side processing.
+ *
+ * Defect-1 fix (Feature 6): throws with the server's error CODE attached so
+ * the orchestrator can distinguish UPLOAD_INCOMPLETE (some chunks missing —
+ * resumable via GET /status + re-uploading missing chunks) from a dead
+ * session (NOT_FOUND / UPLOAD_EXPIRED — restart required). */
 export async function completeUpload(shopSlug: string, uploadId: string): Promise<void> {
   const res = await fetch(`/api/v1/s/${shopSlug}/uploads/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({ uploadId }),
   });
   if (!res.ok) {
     const e = (await res.json().catch(() => null)) as { error?: { message?: string; code?: string } };
-    throw new Error(e?.error?.message ?? 'Processing failed');
+    const err = new Error(e?.error?.message ?? 'Processing failed');
+    if (e?.error?.code) (err as Error & { code?: string }).code = e.error.code;
+    throw err;
   }
 }
 

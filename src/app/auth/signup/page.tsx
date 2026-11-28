@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider } from '@/components/auth/auth-ui';
-import { GoogleMark } from '@/components/clear/provider-marks';
+import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
+import { isClerkEnabled } from '@/lib/clerk';
 
 /**
  * SCREEN 6 — Get Started / Sign Up (reference image 6).
@@ -48,7 +49,8 @@ export default function AuthSignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
+  // Defect-9 fix (Feature 6): gate on BOTH Clerk keys — see login page.
+  const clerkEnabled = isClerkEnabled();
 
   const errors = validate(email, phone, password, name);
   const hasErrors = Object.keys(errors).length > 0;
@@ -89,25 +91,24 @@ export default function AuthSignupPage() {
       illustrationAlt="A person standing next to a giant smartphone holding printed papers"
     >
       <AuthIllustration src="/auth/signup-hero.png" alt="A person holding printed papers" hideOnDesktop />
-      <AuthHeader title="Get Started" subtitle="Create your Printelyx account." />
+      <AuthHeader title="Get Started" subtitle="Customers: sign up with Google to order prints. Shopkeepers: register your print shop below." />
 
       <form className="au-form" onSubmit={submit} noValidate>
         {error && <AuthBanner kind="error">{error}</AuthBanner>}
 
-        {/* Customer signup — the EXISTING Google (Clerk) flow, restyled.
-            Only rendered when Clerk is configured. */}
+        {/* Customer signup — REAL Google OAuth (Clerk `signIn.sso`), not a
+            navigation link. Defect-9/10 fix (Feature 6): same as the login
+            page — this used to be a dead <a href="/profile?signin=1">
+            anchor. CustomerGoogleButton starts oauth_google immediately with
+            a "Connecting…" state. Google sign-in IS the customer signup —
+            Clerk creates the account on first sign-in. */}
         {clerkEnabled && (
           <>
-            <a
-              href="/profile?signin=1"
+            <CustomerGoogleButton
               className="au-btn"
-              style={{ background: '#FFFFFF', color: 'var(--au-ink)', border: '1.5px solid var(--au-input-border)', textDecoration: 'none' }}
-              aria-label="Sign up with Google"
-            >
-              <GoogleMark />
-              <span style={{ marginLeft: 6 }}>Sign up with Google</span>
-            </a>
-            <AuthDivider label="or register a print shop" />
+              label="Sign up with Google"
+            />
+            <AuthDivider label="or register a print shop (shopkeeper)" />
           </>
         )}
 
@@ -174,7 +175,13 @@ export default function AuthSignupPage() {
         </PrimaryAuthButton>
 
         <p className="au-hint" style={{ textAlign: 'center', padding: '2px 8px' }}>
-          Next, you&apos;ll set up your print shop — name, pricing and UPI. It takes about two minutes.
+          {/* Defect-14 fix (Feature 6): this hint previously said "Next,
+              you'll set up your print shop…" to EVERY visitor — confusing
+              customers. The form below is the shopkeeper path; customers
+              only need the Google button above (or no account at all —
+              guest ordering works via tracking links). */}
+          Customers: no account needed — order as a guest or use Google above.{' '}
+          Shopkeepers: next, you&apos;ll set up your shop — name, pricing and UPI. It takes about two minutes.
         </p>
       </form>
 

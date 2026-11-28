@@ -66,7 +66,7 @@ export default function ResetPasswordPage() {
     setError(null);
 
     if (newPassword !== confirmPassword) {
-      setError('The passwords don&apos;t match.');
+      setError("The passwords don't match.");
       return;
     }
     if (newPassword.length < 8) {

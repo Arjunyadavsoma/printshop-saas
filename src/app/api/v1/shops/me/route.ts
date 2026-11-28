@@ -198,6 +198,23 @@ export const PATCH = withAuth(async (req, _ctx, principal) => {
       patch.locationUpdatedAt = new Date();
     }
 
+    // Defect-6 fix (Feature 6): sync businessHours → openingHours. The
+    // shopkeeper Settings page writes `businessHours` (string JSON), but
+    // the customer-facing shop landing reads ONLY `openingHours` (Json) —
+    // the two fields were never connected, so hours the shopkeeper set
+    // were invisible to customers. Now every businessHours patch also
+    // updates openingHours (same session-object shape: {mon: {open,
+    // close, closed}, …}). Unparseable JSON keeps the old value — the
+    // customer page degrades gracefully (no hours shown).
+    if (typeof patch.businessHours === 'string') {
+      try {
+        const parsed: unknown = JSON.parse(patch.businessHours);
+        if (parsed && typeof parsed === 'object') patch.openingHours = parsed;
+      } catch {
+        // Malformed hours JSON — leave openingHours untouched.
+      }
+    }
+
     const updated = await repos.shops.update(shop.id, patch);
     await repos.audit.log({
       shopId: shop.id,
