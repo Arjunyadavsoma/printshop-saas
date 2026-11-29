@@ -1,0 +1,109 @@
+'use client';
+
+/**
+ * Feature 7: Customer Order Timeline — shows the chronological OrderEvent
+ * records for a customer's order on the tracking page.
+ *
+ * Fetches from GET /api/v1/o/[token]/timeline (the 128-bit tracking token
+ * is the credential — same security model as the tracking page itself).
+ */
+
+import { useEffect, useState } from 'react';
+import { CheckCircle2, Clock, Printer, Package, XCircle, AlertCircle } from 'lucide-react';
+
+interface TimelineEvent {
+  id: string;
+  orderId: string;
+  type: string;
+  actorType: string;
+  actorId: string | null;
+  data: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+const EVENT_CONFIG: Record<string, { label: string; icon: typeof Clock; color: string }> = {
+  order_placed: { label: 'Order placed', icon: Clock, color: 'var(--shop-ink-2)' },
+  payment_submitted: { label: 'Payment submitted', icon: Clock, color: 'var(--shop-warning)' },
+  payment_confirmed: { label: 'Payment confirmed', icon: CheckCircle2, color: 'var(--shop-success)' },
+  payment_rejected: { label: 'Payment rejected', icon: XCircle, color: 'var(--shop-danger)' },
+  queued: { label: 'Queued for printing', icon: Printer, color: 'var(--shop-accent)' },
+  printing: { label: 'Printing', icon: Printer, color: 'var(--shop-accent)' },
+  ready: { label: 'Ready for pickup', icon: Package, color: 'var(--shop-success)' },
+  collected: { label: 'Collected', icon: CheckCircle2, color: 'var(--shop-success)' },
+  cancelled: { label: 'Cancelled', icon: XCircle, color: 'var(--shop-danger)' },
+};
+
+function formatTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString('en-IN', {
+      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+    });
+  } catch { return iso; }
+}
+
+export function OrderTimeline({ token }: { token: string }) {
+  const [events, setEvents] = useState<TimelineEvent[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const fetchTimeline = async () => {
+      try {
+        const res = await fetch(`/api/v1/o/${token}/timeline`);
+        if (res.status === 200) {
+          const json = await res.json();
+          if (!cancelled && json.data) setEvents(json.data);
+        } else if (res.status === 404) {
+          if (!cancelled) setError('Order not found.');
+        } else {
+          if (!cancelled) setError('Could not load timeline.');
+        }
+      } catch {
+        if (!cancelled) setError('Could not load timeline.');
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+    fetchTimeline();
+    return () => { cancelled = true; };
+  }, [token]);
+
+  if (loading) {
+    return <div className="py-4 text-[14px] text-[var(--label-2)]">Loading timeline…</div>;
+  }
+  if (error) {
+    return <div className="py-4 text-[14px] text-[var(--label-2)]">{error}</div>;
+  }
+  if (events.length === 0) {
+    return <div className="py-4 text-[14px] text-[var(--label-2)]">No activity yet.</div>;
+  }
+
+  return (
+    <div className="flex flex-col gap-0" aria-label="Order timeline">
+      {events.map((evt, i) => {
+        const config = EVENT_CONFIG[evt.type] ?? { label: evt.type, icon: AlertCircle, color: 'var(--label-3)' };
+        const Icon = config.icon;
+        return (
+          <div key={evt.id} className="flex items-start gap-3 py-2.5">
+            <div className="relative flex flex-col items-center">
+              <div
+                className="flex size-7 shrink-0 items-center justify-center rounded-full"
+                style={{ backgroundColor: 'var(--accent-tint)' }}
+              >
+                <Icon className="size-4" style={{ color: config.color }} aria-hidden="true" />
+              </div>
+              {i < events.length - 1 && (
+                <div className="absolute top-7 h-[calc(100%-14px)] w-px" style={{ backgroundColor: 'var(--hairline)' }} />
+              )}
+            </div>
+            <div className="flex flex-col gap-0.5 pb-1">
+              <span className="text-[14px] font-medium text-[var(--label)]">{config.label}</span>
+              <span className="text-[12px] text-[var(--label-2)]">{formatTime(evt.createdAt)}</span>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
