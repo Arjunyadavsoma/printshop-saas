@@ -27,7 +27,7 @@ import {
   SegmentedControl,
 } from '@/components/clear';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { Search, ChevronLeft, ChevronRight, ShieldCheck, ShieldAlert, Loader2 } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, ShieldCheck, ShieldAlert, Loader2, Receipt } from 'lucide-react';
 
 interface PaymentEventRow {
   id: string;
@@ -102,7 +102,6 @@ export function PaymentEventAudit() {
   useEffect(() => {
     const t = setTimeout(() => { if (offset !== 0) setOffset(0); else void load(); }, 300);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search]);
 
   const hasNext = offset + PAGE_SIZE < total;
@@ -175,6 +174,7 @@ export function PaymentEventAudit() {
         </div>
       ) : events.length === 0 ? (
         <EmptyState
+          icon={<Receipt className="size-5" aria-hidden="true" />}
           title="No payment events"
           description="Payment webhook, status check, and refund events will appear here once they occur."
         />
