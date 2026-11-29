@@ -15,6 +15,7 @@ import { Banner as OfflineBanner } from '@/components/clear/banner';
 import { Toast } from '@/components/clear/toast';
 import { UTRInput } from '@/components/clear/utr-input';
 import { ConsumerPage } from '@/components/clear/consumer-page';
+import { OrderTimeline } from '@/components/portal/order-timeline';
 
 import { useTrackPoll, type FetchResult } from '@/lib/hooks/use-track-poll';
 import { useOrderRealtime } from '@/lib/hooks/use-order-realtime';
@@ -621,6 +622,22 @@ export default function TrackOrderPage() {
                 )}
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* ── Detailed order activity (Feature 7 — chronological events) ──
+            The 5-step Status timeline above shows the high-level lifecycle;
+            this section shows every recorded event (payment submitted,
+            confirmed, queued, printing, ready, collected, cancelled) with
+            exact timestamps so the customer can see the full audit trail.
+            Data comes from GET /api/v1/o/[token]/timeline — the tracking
+            token IS the credential (same security model as this page). */}
+        <section aria-labelledby="activity-heading">
+          <h2 id="activity-heading" className="mb-3 text-[15px] font-extrabold text-[var(--rv-ink)]">
+            Order activity
+          </h2>
+          <div className="rv-card" style={{ padding: '16px 18px' }}>
+            <OrderTimeline token={token} />
           </div>
         </section>
 
