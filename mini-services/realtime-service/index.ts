@@ -4,22 +4,31 @@
  *
  * Runs on TWO ports in one process:
  *  - 3003: socket.io server (path '/'), for browser dashboards (via Caddy
- *    `/?XTransformPort=3003`). Two auth flows:
- *      • `auth` event with a shop-owner JWT (HS256, verified with
- *        JWT_ACCESS_SECRET) → joins room `shop:<shopId>` for dashboard events.
+ *    `/?XTransformPort=3003`) and PrintEXE agents. Two auth flows:
+ *      • `auth` event with a shop access JWT (HS256, verified with
+ *        JWT_ACCESS_SECRET — signature + exp + type + iss + aud, the SAME
+ *        strictness as the HTTP API) → joins room `shop:<shopId>`.
  *      • `auth:order` event with a 128-bit order token (P8.5) → joins room
- *        `order:<token>` for customer tracking events. The token IS the
- *        credential — no separate auth.
+ *        `order:<token>` for customer tracking events.
  *  - 3004: plain HTTP `POST /emit` relay, for the Next.js RealtimeAdapter to
  *    push events server-to-server (bypasses Caddy; authenticated with
  *    REALTIME_EMIT_SECRET). Broadcasts to the shop OR order rooms.
  *
- * Both ports share the same `io` instance, so an /emit POST reaches every
- * connected dashboard / customer in the target room.
+ * Phase 2 (integration program) — server-side revocation enforcement: when
+ * the API emits agent.revoked / device.revoked / device.disabled, the relay
+ * (a) records the agent subject in a revocation list so its still-valid JWT
+ * cannot re-auth, and (b) DISCONNECTS the agent's sockets from the shop room
+ * (`device.kicked` is emitted first so a well-behaved client can log why).
+ * `device.enabled` lifts the bar so a re-enabled device can rejoin.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Server, type Socket } from 'socket.io';
+import {
+  AgentRevocationList,
+  agentSubFromEvent,
+  verifyRelayJwt,
+} from '../../src/lib/realtime/relay-auth';
 
 const PORT_WS = 3003;
 const PORT_EMIT = 3004;
@@ -48,37 +57,9 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ab, bb);
 }
 
-interface JwtClaims {
-  sub: string;
-  shopId: string | null;
-  role: string;
-  type: string;
-  exp: number;
-}
-
-/** Verify an HS256 JWT and return its claims, or null. */
-function verifyJwt(token: string): JwtClaims | null {
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  const [headerB64, payloadB64, sigB64] = parts;
-  const signingInput = `${headerB64}.${payloadB64}`;
-  const expected = createHmac('sha256', JWT_SECRET).update(signingInput).digest();
-  let sig: Buffer;
-  try {
-    sig = Buffer.from(sigB64!, 'base64url');
-  } catch {
-    return null;
-  }
-  if (sig.length !== expected.length || !timingSafeEqual(sig, expected)) return null;
-  try {
-    const claims = JSON.parse(Buffer.from(payloadB64!, 'base64url').toString('utf8')) as JwtClaims;
-    if (typeof claims.exp !== 'number' || Date.now() / 1000 > claims.exp) return null;
-    if (claims.type !== 'access') return null;
-    return claims;
-  } catch {
-    return null;
-  }
-}
+/** Agent subjects (`agent:<uuid>`) barred from (re)authenticating until
+ *  reinstated via `device.enabled` (or the entry lapses — see relay-auth.ts). */
+const revocations = new AgentRevocationList();
 
 // --- socket.io server (browser dashboards) ---
 // CORS: restrict to configured origins in production; allow all in dev.
@@ -102,9 +83,14 @@ io.on('connection', (socket: Socket) => {
       socket.disconnect(true);
       return;
     }
-    const claims = verifyJwt(token);
-    if (!claims || !claims.shopId) {
+    const claims = verifyRelayJwt(token, JWT_SECRET);
+    if (!claims) {
       socket.emit('auth-error', { message: 'invalid or expired token' });
+      socket.disconnect(true);
+      return;
+    }
+    if (revocations.isRevoked(claims.sub)) {
+      socket.emit('auth-error', { message: 'device revoked or disabled' });
       socket.disconnect(true);
       return;
     }
@@ -194,6 +180,33 @@ const emitHttp = createServer(async (req: IncomingMessage, res: ServerResponse) 
   }
   try {
     io.to(body.channel).emit(body.event, body.payload ?? null);
+
+    // ── Phase 2 (integration program): server-side revocation enforcement.
+    // agent.revoked / device.revoked / device.disabled → bar the agent from
+    // re-authenticating (its still-valid JWT must not outlive revocation) and
+    // kick its live sockets out of the shop room. device.enabled → lift the
+    // bar so the re-enabled device can rejoin.
+    const kickSub = agentSubFromEvent(body.event, body.payload);
+    if (kickSub) {
+      revocations.revoke(kickSub);
+      try {
+        const roomSockets = await io.in(body.channel).fetchSockets();
+        for (const s of roomSockets) {
+          const sub = (s.data?.claims as { sub?: string } | undefined)?.sub;
+          if (sub === kickSub) {
+            s.emit('device.kicked', { reason: body.event });
+            s.disconnect(true);
+          }
+        }
+      } catch {
+        /* kick is best-effort — the broadcast above already went out */
+      }
+    }
+    const reinstateSub = agentSubFromEvent(body.event, body.payload, 'reinstate');
+    if (reinstateSub) {
+      revocations.lift(reinstateSub);
+    }
+
     res.writeHead(200).end('ok');
   } catch {
     res.writeHead(500).end('emit error');

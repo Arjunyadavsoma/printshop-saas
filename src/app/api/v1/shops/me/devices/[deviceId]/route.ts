@@ -163,6 +163,27 @@ export const PATCH = withAuth(async (req, ctx, principal) => {
     ip: req.headers.get('x-forwarded-for') ?? null,
   });
 
+  // Realtime (integration program Phase 2): dashboards refresh immediately,
+  // and the relay KICKS the disabled agent's socket + bars re-authentication
+  // until a matching `device.enabled` — a disabled device must not keep
+  // listening to shop broadcasts on a still-valid JWT. Rename-only PATCHes
+  // publish nothing.
+  if (body.isEnabled !== undefined) {
+    void getContainer().realtime
+      .publish(
+        shopChannel(principal.shopId),
+        body.isEnabled ? 'device.enabled' : 'device.disabled',
+        {
+          agentId: device.id,
+          deviceName: patch.name ?? device.name,
+          isEnabled: patch.isEnabled ?? device.isEnabled,
+        },
+      )
+      .catch(() => {
+        /* best-effort */
+      });
+  }
+
   return ok({
     id: device.id,
     name: patch.name ?? device.name,

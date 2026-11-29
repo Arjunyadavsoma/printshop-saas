@@ -303,6 +303,8 @@ export const SOCKET_SERVER_EVENTS = [
   'delivery.received',
   'device.command.issued',
   'device.revoked',
+  'device.disabled',
+  'device.enabled',
   'device.token_rotated',
   'sync.pushed',
   // ── Queue-v2 dashboard family — envelope {shopId, queueVersion, event, payload, ts}
