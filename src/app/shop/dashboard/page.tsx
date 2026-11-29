@@ -151,6 +151,7 @@ export default function ShopDashboardPage() {
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [agents, setAgents] = useState<AgentRow[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [analyticsBlocked, setAnalyticsBlocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -204,7 +205,8 @@ export default function ShopDashboardPage() {
       if (ordersR.status === 200 && ordersR.data?.data) setOrders(ordersR.data.data);
       else if (ordersR.status === 401) setError('Session expired. Please log in again.');
       if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
-      if (analyticsR.status === 200 && analyticsR.data?.data) setAnalytics(analyticsR.data.data);
+      if (analyticsR.status === 200 && analyticsR.data?.data) { setAnalytics(analyticsR.data.data); setAnalyticsBlocked(false); }
+      else if (analyticsR.status === 403) setAnalyticsBlocked(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error');
     } finally {
@@ -401,6 +403,11 @@ const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, sho
         </Group>
       </div>
       <p className="-mt-1 text-xs text-[var(--label-2)]">
+        {analyticsBlocked && (
+          <p className="text-[12px] text-[var(--shop-ink-2)] mt-1">
+            Analytics requires a Starter plan or above. Upgrade in Settings → Billing.
+          </p>
+        )}
         Page counts come from the analytics endpoint, which has no per-day
         breakdown — if it is unavailable the page figures show “—” rather
         than a guessed number.
