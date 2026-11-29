@@ -43,7 +43,18 @@ cat >> $PGDATA/postgresql.conf << 'EOF'
 listen_addresses = '127.0.0.1'
 port = 5433
 jit = off
+unix_socket_directories = '/tmp'
 EOF
+# NOTE: unix_socket_directories is required on fresh sandboxes where
+# /var/run/postgresql does not exist (verified 2026-11-29, PG 17.12):
+# without it postgres FATALs on ".s.PGSQL.5433.lock: No such file or directory".
+# The unit-tier real-PG tests also need the `postgres` superuser role and
+# the printshop_test / printshop_ci databases:
+#   psql -d postgres -c "CREATE ROLE postgres LOGIN SUPERUSER;"
+#   psql -d postgres -c "CREATE DATABASE printshop_test;"
+#   psql -d postgres -c "CREATE DATABASE printshop_ci;"
+#   DATABASE_URL="postgresql://postgres@127.0.0.1:5433/printshop_test" \
+#     bunx prisma db push --skip-generate   # (repeat per database)
 pg_ctl -D $PGDATA -l /tmp/pg.log start
 psql -d postgres -c "CREATE DATABASE printshop_staging;"
 ```
