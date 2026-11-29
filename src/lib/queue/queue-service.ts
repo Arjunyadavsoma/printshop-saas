@@ -24,7 +24,8 @@ function midpoint(before: string, after: string): string {
 
 export interface QueueItem {
   id: string;
-  orderId: string;
+  /** Resolved via the file (PrintFile.orderId); null when the file row is gone. */
+  orderId: string | null;
   fileId: string;
   status: string;
   priority: number;
@@ -59,9 +60,24 @@ export async function getQueue(shopId: string): Promise<QueueItem[]> {
     order: ['isHeld', 'asc'],
     limit: 200,
   });
+  // Phase 4 (integration program) — `orderId` used to report the FILE id
+  // (TODO left in code). PrintJob has no orderId column; resolve it through
+  // the file with ONE batched lookup (not 200 per-row joins).
+  const fileIds = [...new Set(
+    tasks
+      .map((t: Record<string, unknown>) => t.fileId as string | undefined)
+      .filter((id): id is string => Boolean(id)),
+  )];
+  const files = fileIds.length > 0
+    ? await db.findMany('printFile', { id: { in: fileIds } })
+    : [];
+  const orderIdByFile = new Map<string, string | null>();
+  for (const f of files as Record<string, unknown>[]) {
+    orderIdByFile.set(f.id as string, (f.orderId as string) ?? null);
+  }
   return tasks.map((t: Record<string, unknown>) => ({
     id: t.id as string,
-    orderId: t.fileId as string, // TODO: join to get orderId from file
+    orderId: orderIdByFile.get(t.fileId as string) ?? null,
     fileId: t.fileId as string,
     status: t.status as string,
     priority: (t.priority as number) ?? 0,

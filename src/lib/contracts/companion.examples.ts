@@ -191,6 +191,51 @@ export const EXAMPLES: Record<string, unknown[]> = {
     { success: true, data: { jobId: '0a0b0c0d-1111-4222-8333-444455556666', received: true, cleanupScheduled: true, message: 'Receipt recorded.' } },
     { success: true, data: { jobId: '0a0b0c0d-1111-4222-8333-444455556666', received: true, cleanupScheduled: false } },
   ],
+  claimResponse: [
+    {
+      success: true,
+      data: {
+        taskId: '0a0b0c0d-1111-4222-8333-444455556666',
+        leaseExpiresAt: '2026-11-20T13:01:00.000Z',
+        signedFileUrl: 'https://storage.example.com/signed/tasks/object?sig=…',
+        taskDetails: {
+          kind: 'color_set',
+          copies: 1,
+          colorMode: 'color',
+          paperSize: 'a4',
+          duplex: true,
+          taskPdfStorageKey: 'shops/8476e148/orders/2c3d4e5f/tasks/1b2c3d4e_color_set.pdf',
+        },
+      },
+    },
+    {
+      // A task with no imposed task PDF — signedFileUrl is empty; the client
+      // pulls the original from the pending payload.
+      success: true,
+      data: {
+        taskId: '0a0b0c0d-2222-4222-8333-444455556666',
+        leaseExpiresAt: '2026-11-20T13:01:00.000Z',
+        signedFileUrl: '',
+        taskDetails: {
+          kind: null,
+          copies: null,
+          colorMode: null,
+          paperSize: null,
+          duplex: null,
+          taskPdfStorageKey: null,
+        },
+      },
+    },
+  ],
+  leaseRenewResponse: [
+    { success: true, data: { leaseExpiresAt: '2026-11-20T13:02:00.000Z' } },
+  ],
+  releaseResponse: [
+    { success: true, data: { released: true } },
+  ],
+  pullbackResponse: [
+    { success: true, data: { taskId: '0a0b0c0d-1111-4222-8333-444455556666', commandId: '7a8b9c0d-1111-4222-8333-444455556666', addressedTo: '0f0e6d0a-1111-4222-8333-444455556666', status: 'requested', idempotentReplay: false } },
+  ],
   agentTokenResponse: [
     { success: true, data: { accessToken: 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZ2VudDo…', expiresIn: 900, shopId: '8476e148-37f9-4787-9845-dd0f0ec815a0' } },
   ],

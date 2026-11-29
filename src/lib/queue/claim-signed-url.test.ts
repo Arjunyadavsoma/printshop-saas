@@ -1,0 +1,94 @@
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+
+vi.mock('@/lib/db', () => ({ db: {} }));
+
+process.env.DATABASE_PROVIDER = 'memory';
+process.env.STORAGE_PROVIDER = 'memory';
+process.env.REALTIME_PROVIDER = 'memory';
+process.env.APP_BASE_URL = 'https://shop.example.com';
+
+import { getContainer } from '@/lib/container';
+import { claimTask, renewLease, releaseClaim } from '@/lib/queue/claim-service';
+
+/**
+ * Integration program Phase 4 — the claim response's `signedFileUrl` used to
+ * return the RAW storage key (which no client can GET). It must now be a
+ * real presigned URL resolved against APP_BASE_URL (900s TTL, same policy as
+ * the PC pending route), with a graceful empty-string fallback.
+ */
+
+beforeEach(() => {
+  // Fresh APP_BASE_URL guard (set above; in-memory adapters already selected).
+});
+
+async function insertTask(overrides: Record<string, unknown> = {}): Promise<string> {
+  const id = crypto.randomUUID();
+  await getContainer().db.insert('PrintJob', {
+    id,
+    shopId: 'shop-claim-1',
+    fileId: `file-${id}`,
+    status: 'queued',
+    claimedByAgentId: null,
+    claimLeaseExpiresAt: null,
+    version: 1,
+    isHeld: false,
+    priority: 0,
+    position: 'a0',
+    executorMode: 'AUTO',
+    attempts: 0,
+    taskPdfStorageKey: null,
+    updatedAt: new Date(),
+    ...overrides,
+  });
+  return id;
+}
+
+describe('claimTask — signedFileUrl', () => {
+  it('returns a real presigned URL resolved against APP_BASE_URL (not the raw key)', async () => {
+    const key = 'shops/shop-claim-1/orders/order-1/tasks/file-1_color_set.pdf';
+    const id = await insertTask({ taskPdfStorageKey: key });
+
+    const result = await claimTask(id, 'agent-mobile-1');
+
+    expect(result.signedFileUrl).not.toBe(key);
+    expect(result.signedFileUrl).toMatch(/^https:\/\/shop\.example\.com\/api\/v1\/storage\/get\?/);
+    expect(result.signedFileUrl).toContain(`key=${encodeURIComponent(key)}`);
+    expect(result.taskDetails.taskPdfStorageKey).toBe(key);
+  });
+
+  it('returns an empty signedFileUrl when the task has no imposed task PDF', async () => {
+    const id = await insertTask({ taskPdfStorageKey: null });
+
+    const result = await claimTask(id, 'agent-mobile-2');
+
+    expect(result.signedFileUrl).toBe('');
+    expect(result.taskDetails.taskPdfStorageKey).toBeNull();
+  });
+
+  it('claims atomically and sets the lease + dispatched status', async () => {
+    const id = await insertTask({ taskPdfStorageKey: null });
+
+    const result = await claimTask(id, 'agent-mobile-3');
+
+    expect(result.taskId).toBe(id);
+    expect(result.leaseExpiresAt).toBeTruthy();
+    expect(Number.isNaN(Date.parse(result.leaseExpiresAt))).toBe(false);
+
+    const after = await getContainer().db.findOne('PrintJob', { id });
+    expect((after as Record<string, unknown>).status).toBe('dispatched');
+    expect((after as Record<string, unknown>).claimedByAgentId).toBe('agent-mobile-3');
+  });
+
+  it('renews and releases the lease (round-trip back to queued)', async () => {
+    const id = await insertTask({ taskPdfStorageKey: null });
+    await claimTask(id, 'agent-mobile-4');
+
+    const renewed = await renewLease(id, 'agent-mobile-4');
+    expect(Date.parse(renewed.leaseExpiresAt)).toBeGreaterThan(Date.now());
+
+    await releaseClaim(id, 'agent-mobile-4');
+    const after = await getContainer().db.findOne('PrintJob', { id });
+    expect((after as Record<string, unknown>).status).toBe('queued');
+    expect((after as Record<string, unknown>).claimedByAgentId).toBeNull();
+  });
+});

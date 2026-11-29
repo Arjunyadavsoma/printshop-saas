@@ -240,6 +240,45 @@ export const shopSnapshotResponse = envelope(
   }),
 );
 
+// ─── Mobile executor job control (queue v2) ─────────────────────────────
+
+export const claimResponse = envelope(
+  z.object({
+    taskId: z.string(),
+    leaseExpiresAt: isoDateTime,
+    /** Presigned URL (900s TTL) for the imposed task PDF. Empty string when the
+     *  task has no taskPdfStorageKey or presigning failed — the client then
+     *  re-pulls the URL from the pending payload on its next poll. */
+    signedFileUrl: z.string(),
+    taskDetails: z.object({
+      kind: z.string().nullable(),
+      copies: z.number().int().nullable(),
+      colorMode: z.string().nullable(),
+      paperSize: z.string().nullable(),
+      duplex: z.boolean().nullable(),
+      taskPdfStorageKey: z.string().nullable(),
+    }),
+  }),
+);
+
+export const leaseRenewResponse = envelope(
+  z.object({ leaseExpiresAt: isoDateTime }),
+);
+
+export const releaseResponse = envelope(
+  z.object({ released: z.literal(true) }),
+);
+
+export const pullbackResponse = envelope(
+  z.object({
+    taskId: z.string(),
+    commandId: z.string(),
+    addressedTo: z.string(),
+    status: z.string(),
+    idempotentReplay: z.boolean(),
+  }),
+);
+
 // ─── Registry ────────────────────────────────────────────────────────────────
 
 export interface RouteSpec {
@@ -282,10 +321,10 @@ export const ROUTES: RouteSpec[] = [
   { method: 'POST', path: '/api/v1/devices/register', auth: 'jwt owner/staff', sourceFile: 'src/app/api/v1/devices/register/route.ts' },
   { method: 'POST', path: '/api/v1/shop/printers/sync', auth: 'device-token', sourceFile: 'src/app/api/v1/shop/printers/sync/route.ts' },
   // Mobile-executor job control (device-token; mobile kind required at runtime)
-  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/claim', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/claim/route.ts' },
-  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/lease/renew', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/lease/renew/route.ts' },
-  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/release', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/release/route.ts' },
-  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/pullback', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/pullback/route.ts' },
+  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/claim', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/claim/route.ts', responseSchema: 'claimResponse' },
+  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/lease/renew', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/lease/renew/route.ts', responseSchema: 'leaseRenewResponse' },
+  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/release', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/release/route.ts', responseSchema: 'releaseResponse' },
+  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/pullback', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/pullback/route.ts', responseSchema: 'pullbackResponse' },
 ];
 
 export const SOCKET_SERVER_EVENTS = [
@@ -349,6 +388,10 @@ export const SCHEMAS = {
   jobStatusResponse,
   jobReceivedRequest,
   jobReceivedResponse,
+  claimResponse,
+  leaseRenewResponse,
+  releaseResponse,
+  pullbackResponse,
   agentTokenResponse,
   tokenRotateResponse,
   shopSnapshotResponse,

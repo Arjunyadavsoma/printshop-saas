@@ -12,6 +12,7 @@
 import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { AppError, NotFoundError, ForbiddenError } from '@platform/core/errors';
+import { resolveDownloadUrl, DEVICE_DOWNLOAD_TTL_SECONDS } from '@/lib/api/download-url';
 
 const LEASE_DURATION_MS = 60 * 1000; // 60 seconds
 const LEASE_RENEW_MS = 60 * 1000; // extend by 60s on renewal
@@ -83,14 +84,23 @@ export async function claimTask(taskId: string, agentId: string): Promise<ClaimR
     throw new ForbiddenError('Task was modified by another action. Refresh and try again.');
   }
 
-  // Generate signed file URL (short expiry, order-bound)
+  // Phase 4 (integration program) — the claim response's `signedFileUrl` used
+  // to return the RAW storage key, which no client can GET. Return a real
+  // presigned URL (900s TTL, same policy as the PC pending route), resolved
+  // against APP_BASE_URL for relative dev-adapter URLs. Presign failure does
+  // NOT abort the claim — the task is claimed; the client re-pulls the URL
+  // from the pending payload on its next poll.
   const container = getContainer();
   const taskPdfKey = t.taskPdfStorageKey as string | null;
   let signedFileUrl = '';
   if (taskPdfKey) {
     try {
-      signedFileUrl = taskPdfKey; // return the storage key; the client gets a signed URL separately
-    } catch { /* best-effort */ }
+      const base = process.env.APP_BASE_URL ?? 'http://localhost:3000';
+      const presigned = await container.storage.getPresignedDownloadUrl(taskPdfKey, DEVICE_DOWNLOAD_TTL_SECONDS);
+      signedFileUrl = resolveDownloadUrl(presigned, base);
+    } catch {
+      signedFileUrl = ''; // best-effort — claim still valid
+    }
   }
 
   // Audit

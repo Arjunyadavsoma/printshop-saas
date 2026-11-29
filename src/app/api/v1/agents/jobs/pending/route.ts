@@ -4,6 +4,7 @@ import { ok, fail } from '@/lib/api/envelope';
 import { AppError } from '@platform/core/errors';
 import { shopChannel } from '@platform/core/interfaces';
 import { getDispatchableTasks } from '@/lib/dispatch/dispatcher-gate';
+import { resolveDownloadUrl } from '@/lib/api/download-url';
 
 interface PendingJob {
   jobId: string;
@@ -28,21 +29,6 @@ interface FailedJob {
   code: string;
   /** Operator/device-actionable message — NEVER provider internals. */
   message: string;
-}
-
-/**
- * Resolve a presigned storage URL to a fully-qualified download URL.
- * Storage adapters return EITHER an absolute URL (Supabase/R2/S3 presigned
- * — `https://...`) OR a relative path (the in-memory dev adapter —
- * `/api/v1/storage/get?...`). Concatenating `${base}${url}` unconditionally
- * produces broken URLs like `https://vercel.apphttps://r2.dev/...` on
- * production storage adapters. This helper only prepends the base for
- * relative paths.
- */
-function resolveDownloadUrl(presignedUrl: string, base: string): string {
-  if (/^https?:\/\//i.test(presignedUrl)) return presignedUrl; // already absolute
-  if (presignedUrl.startsWith('/')) return `${base}${presignedUrl}`;
-  return `${base}/${presignedUrl}`;
 }
 
 const logger = () => getContainer().logger;
