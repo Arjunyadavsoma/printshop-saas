@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useApiClient } from '@/components/portal/use-api-client';
 import {
   LayoutDashboard,
   ClipboardList,
@@ -17,6 +19,7 @@ import {
   PanelLeft,
   PanelLeftClose,
   MoreHorizontal,
+  LogOut,
   Home,
   type LucideIcon,
 } from 'lucide-react';
@@ -242,7 +245,37 @@ export function ShopSidebar({
           ))}
         </div>
       </nav>
+
+      {/* Sign-out — Feature 6.7 fix (SHELL-2) */}
+      <div className="shrink-0 border-t border-[var(--shop-side-border)] px-2 py-2">
+        <SignOutButton collapsed={collapsed} />
+      </div>
     </aside>
+  );
+}
+
+function SignOutButton({ collapsed }: { collapsed: boolean }) {
+  const router = useRouter();
+  const api = useApiClient();
+  const handleSignOut = async () => {
+    try { await api.logout(); } catch { /* best-effort */ }
+    api.clearAuth();
+    router.push('/shop/login');
+  };
+  return (
+    <button
+      type="button"
+      onClick={handleSignOut}
+      title={collapsed ? 'Sign out' : undefined}
+      className={[
+        'group flex items-center rounded-[10px] text-[14px] font-medium transition-colors',
+        collapsed ? 'justify-center h-[40px]' : 'gap-3 px-3 h-[36px]',
+        'text-[var(--shop-side-text)] hover:bg-white/[0.06] hover:text-[var(--shop-side-text-on)] w-full',
+      ].join(' ')}
+    >
+      <LogOut className="size-5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+      {!collapsed && <span>Sign out</span>}
+    </button>
   );
 }
 
