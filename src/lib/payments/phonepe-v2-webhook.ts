@@ -169,22 +169,57 @@ export async function processPhonePeV2Webhook(
     // catches refund events that don't trigger a state change but
     // MUST be recorded for financial reconciliation).
     try {
-      const orderId = payload.merchantOrderId ?? null;
-      if (orderId) {
-        const { getContainer } = await import('@/lib/container');
-        const db = getContainer().db;
-        const existingOrder = await db.findOne<{ id: string }>('order', { id: orderId });
-        if (existingOrder) {
-          await db.insert('paymentEvent', {
-            orderId,
-            provider: 'phonepe',
-            eventId: `refund-${Date.now()}`,
-            eventType: `refund:${event}`,
-            amountPaise: payload.amount ?? 0,
-            status: 'recorded',
-            rawData: JSON.stringify(payload).slice(0, 5000),
-            createdAt: new Date(),
-            updatedAt: new Date(),
+      // Feature 9 fix: use the Prisma client (not the schemaless adapter)
+      // with the CORRECT PaymentEvent model fields. The previous code used
+      // db.insert with { orderId, status, rawData } — fields that don't
+      // exist on the model (the model has attemptId, processingStatus,
+      // signatureValid). On Prisma this would fail the FK constraint;
+      // on a schemaless adapter it would insert garbage rows.
+      //
+      // The merchantOrderId IS the PaymentAttempt.merchantOrderId (our
+      // per-attempt UUID that the PSP references). Look up the attempt,
+      // then insert a PaymentEvent with the real attemptId.
+      const merchantOrderId = payload.merchantOrderId ?? null;
+      if (merchantOrderId) {
+        const { db: prisma } = await import('@/lib/db');
+        const attempt = await prisma.paymentAttempt.findUnique({
+          where: { merchantOrderId },
+        });
+        if (attempt) {
+          // Stable eventId for dedup (@@unique([provider, eventId])).
+          // If the PSP redelivers the same refund callback, the second
+          // insert hits P2002 and is treated as idempotent (logged, not
+          // an error).
+          const providerTxnId = payload.paymentDetails?.[0]?.transactionId ?? null;
+          const eventId = `refund-${merchantOrderId}-${providerTxnId ?? payload.state ?? 'unknown'}`;
+          try {
+            await prisma.paymentEvent.create({
+              data: {
+                attemptId: attempt.id,
+                provider: 'phonepe',
+                eventId,
+                merchantOrderId,
+                providerTransactionId: providerTxnId,
+                eventType: `refund:${event}`,
+                signatureValid: true, // the Authorization header was already validated
+                processingStatus: 'processed',
+                receivedAt: new Date(),
+                processedAt: new Date(),
+              },
+            });
+          } catch (dedupErr: unknown) {
+            // P2002 = unique constraint violation (duplicate delivery).
+            // This is expected — treat as idempotent, not an error.
+            const code = (dedupErr as { code?: string }).code;
+            if (code !== 'P2002') {
+              logger.warn('phonepe-v2-webhook: refund PaymentEvent create failed', {
+                code, error: dedupErr instanceof Error ? dedupErr.message : String(dedupErr),
+              });
+            }
+          }
+        } else {
+          logger.warn('phonepe-v2-webhook: refund event — PaymentAttempt not found', {
+            merchantOrderId,
           });
         }
       }
