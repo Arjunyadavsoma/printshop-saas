@@ -86,6 +86,8 @@ export interface Shop {
   phone: string;
   timezone: string;
   isActive: boolean;
+  /** Whether the shop is currently accepting new orders (toggle on dashboard). */
+  acceptingOrders?: boolean;
   subscriptionTier: SubscriptionTier;
   subscriptionExpiresAt: Date | null;
   /** New: free-text shop description shown on the public shop page. */

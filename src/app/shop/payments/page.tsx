@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
+import { PaymentEventAudit } from '@/components/portal/payment-event-audit';
 import {
   Group,
   SegmentedControl,
@@ -351,6 +352,8 @@ export default function ShopPaymentsPage() {
         record has no paid-amount field, only the order total and the UTR.
         Check the amount in your UPI app before tapping Confirm.
       </p>
+      {/* Feature 9: Payment Event Audit Trail */}
+      <PaymentEventAudit />
     </div>
   );
 }

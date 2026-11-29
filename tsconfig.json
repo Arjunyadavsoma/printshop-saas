@@ -55,6 +55,7 @@
     "node_modules",
     "skills",
     "tests", "scripts",
-    "android-app"
+    "android-app",
+    "tmp"
   ]
 }

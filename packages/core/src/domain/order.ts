@@ -31,6 +31,20 @@ export interface Order {
   placedAt: Date | null;
   /** Human-friendly per-shop sequential token (e.g. "A104", "B205"). */
   tokenNumber: string | null;
+  // Feature 6.1 fix (K2): fields that exist in the Prisma Order model but
+  // were previously missing from the domain type, causing the shopkeeper
+  // order LIST to omit orderNumber/pickupCode/customerName/etc.
+  /** 4-6 digit customer-facing tracking number (verified via /api/v1/o/lookup). */
+  orderNumber: string | null;
+  pickupCode: string | null;
+  customerName: string | null;
+  subtotalPaise: number;
+  addonsPaise: number;
+  urgent: boolean;
+  readyAt: Date | null;
+  collectedAt: Date | null;
+  cancelledAt: Date | null;
+  expiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +67,17 @@ export const OrderSchema = z.object({
   notes: z.string().max(1000).nullable(),
   placedAt: z.date().nullable(),
   tokenNumber: z.string().max(20).nullable(),
+  // Feature 6.1 fix (K2): add the missing fields so OrderSchema matches Order.
+  orderNumber: z.string().nullable(),
+  pickupCode: z.string().nullable(),
+  customerName: z.string().max(120).nullable(),
+  subtotalPaise: z.number().int().nonnegative(),
+  addonsPaise: z.number().int().nonnegative(),
+  urgent: z.boolean(),
+  readyAt: z.date().nullable(),
+  collectedAt: z.date().nullable(),
+  cancelledAt: z.date().nullable(),
+  expiresAt: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });

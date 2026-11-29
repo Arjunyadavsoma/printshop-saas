@@ -15,10 +15,24 @@ interface OrderRow {
   paymentUtr: string | null;
   paidAt: Date | null;
   customerPhone: string | null;
+  customerName: string | null;
   customerId: string | null;
   notes: string | null;
   placedAt: Date | null;
   tokenNumber: string | null;
+  // Feature 6.1 fix (K2): these fields exist in the Prisma Order model but
+  // were previously stripped by toDomain(), so the shopkeeper order LIST
+  // response omitted orderNumber/pickupCode/customerName/etc. The DETAIL
+  // endpoint used a richer mapper and worked — now the list matches.
+  orderNumber: string | null;
+  pickupCode: string | null;
+  subtotalPaise: number;
+  addonsPaise: number;
+  urgent: boolean;
+  readyAt: Date | null;
+  collectedAt: Date | null;
+  cancelledAt: Date | null;
+  expiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,10 +50,21 @@ function toDomain(row: OrderRow): Order {
     paymentUtr: row.paymentUtr,
     paidAt: row.paidAt,
     customerPhone: row.customerPhone,
+    customerName: row.customerName ?? null,
     customerId: row.customerId ?? null,
     notes: row.notes,
     placedAt: row.placedAt ?? null,
     tokenNumber: row.tokenNumber,
+    // Feature 6.1 fix (K2): surface the fields the shopkeeper order list needs.
+    orderNumber: row.orderNumber ?? null,
+    pickupCode: row.pickupCode ?? null,
+    subtotalPaise: row.subtotalPaise ?? 0,
+    addonsPaise: row.addonsPaise ?? 0,
+    urgent: row.urgent ?? false,
+    readyAt: row.readyAt ?? null,
+    collectedAt: row.collectedAt ?? null,
+    cancelledAt: row.cancelledAt ?? null,
+    expiresAt: row.expiresAt ?? null,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };

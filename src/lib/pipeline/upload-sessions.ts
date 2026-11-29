@@ -123,6 +123,16 @@ function db() {
 }
 
 function rowToSession(r: SessionRow): UploadSession {
+  const lastChunkAt = new Date(r.lastChunkAt).getTime();
+  // Feature 6.1 fix (S7): enforce session expiry in REAL TIME, not only via
+  // the hourly/daily janitor sweep. Previously, an 'active' session whose
+  // lastChunkAt was older than SESSION_EXPIRY_MS still accepted chunks until
+  // the cron job flipped status→'expired' — a window of up to 24h on the
+  // daily production cron. Now getSession/appendChunk see 'expired' the
+  // moment the TTL elapses, so the chunk route returns 410 immediately.
+  const isExpired =
+    r.status === 'active' &&
+    Date.now() - lastChunkAt > SESSION_EXPIRY_MS;
   return {
     uploadId: r.uploadId,
     fileId: r.fileId,
@@ -134,8 +144,8 @@ function rowToSession(r: SessionRow): UploadSession {
     declaredSize: r.declaredSize,
     chunkSize: r.chunkSize,
     createdAt: new Date(r.createdAt).getTime(),
-    lastChunkAt: new Date(r.lastChunkAt).getTime(),
-    status: (r.status === 'completed' || r.status === 'expired' ? r.status : 'active'),
+    lastChunkAt,
+    status: isExpired ? 'expired' : (r.status === 'completed' || r.status === 'expired' ? r.status : 'active'),
   };
 }
 
@@ -210,7 +220,16 @@ async function legacyCreateSession(input: CreateSessionInput): Promise<string> {
 }
 
 function legacyGetSessionSync(uploadId: string): LegacySession | null {
-  return legacySessions.get(uploadId) ?? null;
+  const s = legacySessions.get(uploadId);
+  if (!s) return null;
+  // Feature 6.1 fix (S7): enforce real-time expiry on the legacy/memory path
+  // too, mirroring the DB-backed rowToSession fix. Without this, local
+  // staging (memory storage) and any env that falls back to the legacy Map
+  // would accept chunks on stale sessions until the janitor sweep runs.
+  if (s.status === 'active' && Date.now() - s.lastChunkAt > SESSION_EXPIRY_MS) {
+    s.status = 'expired';
+  }
+  return s;
 }
 
 function legacyTotalReceived(s: LegacySession): number {

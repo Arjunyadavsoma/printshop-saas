@@ -4,7 +4,7 @@ import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { withRateLimit } from '@/lib/api/with-auth';
-import { finishSession, getSession, abandonSession, cleanupSession, MAX_FILE_BYTES, MAX_ORDER_BYTES } from '@/lib/pipeline/upload-sessions';
+import { finishSession, getSession, abandonSession, MAX_FILE_BYTES, MAX_ORDER_BYTES } from '@/lib/pipeline/upload-sessions';
 import { processUpload } from '@/lib/pipeline/process';
 import { sniffKind, detectKind, sha256Hex, NormalizeError } from '@/lib/pipeline/normalize';
 import { AppError, NotFoundError, ValidationError } from '@platform/core/errors';
@@ -130,14 +130,19 @@ export const POST = withRateLimit('uploads-complete', 60, 60, async (req: NextRe
       checksum: sha256Hex(bytesToStore),
       status: 'converting',
     });
-    // Defect-1 fix (Feature 6): NOW the upload is durable (bytes are in
-    // the StorageProvider + the printFile row is updated) — safe to drop
-    // the session + chunk rows. finishSession no longer deletes them
-    // itself: a failure between the finish and this point (type sniff,
-    // storage hiccup) used to leave no session, forcing a full re-upload;
-    // now the client can simply retry complete and the session
-    // re-assembles.
-    await cleanupSession(body.uploadId).catch(() => {}); // best-effort: the janitor sweeps leftovers
+    // Feature 6.1 fix (S9): do NOT call cleanupSession() here. Previously
+    // the session + chunk rows were deleted immediately after storage.put
+    // succeeded, so a client retry (network drop after success) got 404
+    // instead of an idempotent 200. Now the session stays 'completed'
+    // (finishSession already marked it) with its chunk rows intact, so:
+    //   - re-complete → getSession returns 'completed' → finishSession
+    //     re-assembles from the still-present chunks → storage.put
+    //     overwrites the same key (idempotent) → 200 with the same fileId.
+    //   - uploads/status → returns 'completed' with the fileId.
+    // The janitor (expireOldSessions, called by the /api/v1/cron/cleanup-uploads
+    // cron) sweeps 'completed' sessions + their chunks after the TTL,
+    // preventing unbounded row growth. RECOMMEND: switch that cron from
+    // daily (0 4 * * *) to hourly in vercel.json for tighter cleanup.
 
     const run = processUpload(s.fileId);
     if (body.wait) {

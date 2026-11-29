@@ -39,7 +39,9 @@ import { ClipboardList, Plus } from 'lucide-react';
 interface OrderRow {
   id: string;
   customerToken: string;
+  orderNumber?: string | null;
   tokenNumber?: string | null;
+  customerName?: string | null;
   status:
     | 'awaiting_payment'
     | 'paid'
@@ -142,6 +144,10 @@ export default function ShopOrdersPage() {
   const [view, setView] = useState<DesktopView>('table');
   const [search, setSearch] = useState('');
   const [tableFilter, setTableFilter] = useState<'all' | 'unpaid'>('all');
+  // Feature 6.7: date + payment + sort filters
+  const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all');
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'unpaid' | 'refunded'>('all');
+  const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc' | 'amount_asc'>('newest');
 
   useEffect(() => {
     document.title = 'Orders · Printelyx';
@@ -172,15 +178,40 @@ export default function ShopOrdersPage() {
 
   const searched = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return orders;
     const digits = q.replace(/\D/g, '');
-    return orders.filter((o) => {
-      if ((o.tokenNumber ?? '').toLowerCase().includes(q)) return true;
-      if ((o.customerPhone ?? '').toLowerCase().includes(q)) return true;
-      if (digits && (o.customerPhone ?? '').replace(/\D/g, '').includes(digits)) return true;
-      return false;
+    let result = orders;
+    // Text search
+    if (q) {
+      result = result.filter((o) => {
+        if ((o.tokenNumber ?? '').toLowerCase().includes(q)) return true;
+        if ((o.orderNumber ?? '').toLowerCase().includes(q)) return true;
+        if ((o.customerPhone ?? '').toLowerCase().includes(q)) return true;
+        if ((o.customerName ?? '').toLowerCase().includes(q)) return true;
+        if (digits && (o.customerPhone ?? '').replace(/\D/g, '').includes(digits)) return true;
+        return false;
+      });
+    }
+    // Date filter (Feature 6.7)
+    if (dateFilter !== 'all') {
+      const now = Date.now();
+      const cutoff = dateFilter === 'today' ? now - 86400000 : dateFilter === '7d' ? now - 7 * 86400000 : now - 30 * 86400000;
+      result = result.filter((o) => new Date(o.createdAt).getTime() >= cutoff);
+    }
+    // Payment filter (Feature 6.7)
+    if (paymentFilter !== 'all') {
+      if (paymentFilter === 'paid') result = result.filter((o) => o.paidAt !== null);
+      else if (paymentFilter === 'unpaid') result = result.filter((o) => o.paidAt === null && o.status !== 'refunded');
+      else if (paymentFilter === 'refunded') result = result.filter((o) => o.status === 'refunded');
+    }
+    // Sort (Feature 6.7)
+    result = [...result].sort((a, b) => {
+      if (sortBy === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      if (sortBy === 'amount_desc') return b.totalAmountPaise - a.totalAmountPaise;
+      return a.totalAmountPaise - b.totalAmountPaise;
     });
-  }, [orders, search]);
+    return result;
+  }, [orders, search, dateFilter, paymentFilter, sortBy]);
 
   const mobileRows = useMemo(() => {
     switch (tab) {
@@ -262,9 +293,53 @@ export default function ShopOrdersPage() {
         label="Search orders"
         value={search}
         onChange={setSearch}
-        placeholder="Name, phone or code"
-        hint="Search by phone number or the order code (e.g. A104)."
+        placeholder="Name, phone, order number or code"
+        hint="Search by name, phone, order number (e.g. 4123) or code (e.g. A104)."
       />
+
+      {/* Feature 6.7: date + payment + sort filters */}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1">
+          <span className="text-[12px] font-semibold text-[var(--shop-ink-2)]">Date</span>
+          <select
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value as typeof dateFilter)}
+            className="h-[36px] rounded-[8px] border border-[var(--shop-border)] bg-[var(--shop-surface)] px-3 text-[14px] text-[var(--shop-ink)] focus:outline-2 focus:outline-[var(--shop-accent)]"
+          >
+            <option value="all">All time</option>
+            <option value="today">Today</option>
+            <option value="7d">Last 7 days</option>
+            <option value="30d">Last 30 days</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[12px] font-semibold text-[var(--shop-ink-2)]">Payment</span>
+          <select
+            value={paymentFilter}
+            onChange={(e) => setPaymentFilter(e.target.value as typeof paymentFilter)}
+            className="h-[36px] rounded-[8px] border border-[var(--shop-border)] bg-[var(--shop-surface)] px-3 text-[14px] text-[var(--shop-ink)] focus:outline-2 focus:outline-[var(--shop-accent)]"
+          >
+            <option value="all">All payments</option>
+            <option value="paid">Paid</option>
+            <option value="unpaid">Unpaid</option>
+            <option value="refunded">Refunded</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1">
+          <span className="text-[12px] font-semibold text-[var(--shop-ink-2)]">Sort by</span>
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+            className="h-[36px] rounded-[8px] border border-[var(--shop-border)] bg-[var(--shop-surface)] px-3 text-[14px] text-[var(--shop-ink)] focus:outline-2 focus:outline-[var(--shop-accent)]"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="amount_desc">Amount: high to low</option>
+            <option value="amount_asc">Amount: low to high</option>
+          </select>
+        </label>
+        <span className="text-[13px] text-[var(--shop-ink-2)] pb-[7px]">{searched.length} orders</span>
+      </div>
 
       {/* ── Mobile list (< lg): segmented tabs ── */}
       <div className="flex flex-col gap-4 lg:hidden">

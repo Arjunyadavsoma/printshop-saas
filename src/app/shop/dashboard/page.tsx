@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
+import { useShopRealtime } from '@/lib/hooks/use-shop-realtime';
 import {
   Group,
   Switch,
@@ -36,7 +37,7 @@ import {
   TintedButton,
   EmptyState,
 } from '@/components/clear';
-import { ClipboardList, Printer, CreditCard, Plus, Inbox } from 'lucide-react';
+import { ClipboardList, Printer, CreditCard, Plus, Inbox, Wifi, WifiOff } from 'lucide-react';
 
 const OPEN_KEY = 'printshop:shop-open';
 const ACCEPTING_KEY = 'printshop:shop-accepting';
@@ -76,17 +77,18 @@ interface ShopInfo {
   name: string;
   slug: string;
   isActive: boolean;
+  acceptingOrders?: boolean;
+  timezone?: string | null;
 }
 
-function isToday(iso: string): boolean {
+function isToday(iso: string, tz: string = 'Asia/Kolkata'): boolean {
   try {
-    const d = new Date(iso);
-    const now = new Date();
-    return (
-      d.getFullYear() === now.getFullYear() &&
-      d.getMonth() === now.getMonth() &&
-      d.getDate() === now.getDate()
-    );
+// Feature 6.7 fix: compare dates in the SHOP's timezone, not browser local.
+    const fmt = new Intl.DateTimeFormat('en-CA', {
+      timeZone: tz,
+      year: 'numeric', month: '2-digit', day: '2-digit',
+    });
+return fmt.format(new Date(iso)) === fmt.format(new Date());
   } catch {
     return false;
   }
@@ -150,6 +152,7 @@ export default function ShopDashboardPage() {
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [agents, setAgents] = useState<AgentRow[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
+  const [analyticsBlocked, setAnalyticsBlocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -160,23 +163,29 @@ export default function ShopDashboardPage() {
     document.title = 'Today · Printelyx';
   }, []);
 
-  // Restore device-local toggle values; the server value (isActive) seeds
-  // `open` on first load when nothing is stored yet.
+  // Feature 6.7 fix (DASH-2): seed toggle state from the SERVER.
+  // The PATCH /api/v1/shops/me endpoint now accepts isActive + acceptingOrders.
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const storedOpen = window.localStorage.getItem(OPEN_KEY);
-    if (storedOpen !== null) setOpen(storedOpen === '1');
-    const storedAccepting = window.localStorage.getItem(ACCEPTING_KEY);
-    if (storedAccepting !== null) setAccepting(storedAccepting === '1');
-  }, []);
+    if (shop) {
+      setOpen(Boolean(shop.isActive));
+      setAccepting(Boolean(shop.acceptingOrders ?? true));
+    }
+  }, [shop]);
+  // Persist toggle changes to the server (localStorage as offline cache).
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(OPEN_KEY, open ? '1' : '0');
-  }, [open]);
+    if (typeof window === 'undefined' || !shop) return;
+    if (open !== Boolean(shop.isActive)) {
+      api.request('PATCH', '/api/v1/shops/me', { body: { isActive: open } }).catch(() => {});
+      window.localStorage.setItem(OPEN_KEY, open ? '1' : '0');
+    }
+  }, [open, shop, api]);
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(ACCEPTING_KEY, accepting ? '1' : '0');
-  }, [accepting]);
+    if (typeof window === 'undefined' || !shop) return;
+    if (accepting !== Boolean(shop.acceptingOrders ?? true)) {
+      api.request('PATCH', '/api/v1/shops/me', { body: { acceptingOrders: accepting } }).catch(() => {});
+      window.localStorage.setItem(ACCEPTING_KEY, accepting ? '1' : '0');
+    }
+  }, [accepting, shop, api]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -197,7 +206,8 @@ export default function ShopDashboardPage() {
       if (ordersR.status === 200 && ordersR.data?.data) setOrders(ordersR.data.data);
       else if (ordersR.status === 401) setError('Session expired. Please log in again.');
       if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
-      if (analyticsR.status === 200 && analyticsR.data?.data) setAnalytics(analyticsR.data.data);
+      if (analyticsR.status === 200 && analyticsR.data?.data) { setAnalytics(analyticsR.data.data); setAnalyticsBlocked(false); }
+      else if (analyticsR.status === 403) setAnalyticsBlocked(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error');
     } finally {
@@ -210,12 +220,30 @@ export default function ShopDashboardPage() {
     void load();
   }, [api.token, load]);
 
+  // Feature 8: realtime shop-channel listener. When an order:new / order:ready
+  // (or order.paid / order.cancelled) event arrives via socket.io, refetch the
+  // dashboard data. The refetch is idempotent -- the server is the source of
+  // truth, so duplicate deliveries produce the same state. Falls back to the
+  // mount-time load() above when the relay is unavailable.
+  const realtime = useShopRealtime(api.token, () => { void load(); });
+
+  // Connection-status badge (Live / Connecting / hidden when offline).
+  const realtimeBadge = realtime.authed ? (
+    <span className="inline-flex items-center gap-1 align-middle text-[11px] font-medium" style={{ color: 'var(--color-success, #16a34a)' }} title="Live updates connected" aria-label="Live updates connected">
+      <Wifi className="size-3" aria-hidden="true" /> Live
+    </span>
+  ) : realtime.connected ? (
+    <span className="inline-flex items-center gap-1 align-middle text-[11px] font-medium text-[var(--label-2)]" title="Authenticating..." aria-label="Connecting to live updates">
+      <Wifi className="size-3" aria-hidden="true" /> Connecting
+    </span>
+  ) : null;
+
   // ── Derived metrics (real data only) ──
   const paymentQueue = useMemo(
     () => orders.filter((o) => o.status === 'awaiting_payment'),
     [orders],
   );
-  const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt)), [orders]);
+const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, shop?.timezone ?? undefined)), [orders]);
   const collectedTodayPaise = useMemo(
     () =>
       todaysOrders
@@ -247,7 +275,7 @@ export default function ShopDashboardPage() {
         <div>
           <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Today</h1>
           <p className="text-sm text-[var(--label-2)]">
-            {shop ? shop.name : 'Your shop'} · Manage orders, payments and printers.
+            {shop ? shop.name : 'Your shop'} · Manage orders, payments and printers. {realtimeBadge}
           </p>
         </div>
         <Link href="/shop/walk-in">
@@ -394,6 +422,11 @@ export default function ShopDashboardPage() {
         </Group>
       </div>
       <p className="-mt-1 text-xs text-[var(--label-2)]">
+        {analyticsBlocked && (
+          <p className="text-[12px] text-[var(--shop-ink-2)] mt-1">
+            Analytics requires a Starter plan or above. Upgrade in Settings → Billing.
+          </p>
+        )}
         Page counts come from the analytics endpoint, which has no per-day
         breakdown — if it is unavailable the page figures show “—” rather
         than a guessed number.
