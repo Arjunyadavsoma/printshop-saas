@@ -76,21 +76,33 @@ interface ShopInfo {
   name: string;
   slug: string;
   isActive: boolean;
+<<<<<<< Updated upstream
+=======
+  acceptingOrders?: boolean;
+>>>>>>> Stashed changes
   timezone?: string | null;
 }
 
 function isToday(iso: string, tz: string = 'Asia/Kolkata'): boolean {
   try {
+<<<<<<< Updated upstream
     // Feature 6.7 fix: compare dates in the SHOP's timezone, not the
     // browser's local timezone. A shop in Mumbai (UTC+5:30) considers
     // 11pm IST as "today" even if the browser is in a different tz.
+=======
+    // Feature 6.7 fix: compare dates in the SHOP's timezone, not browser local.
+>>>>>>> Stashed changes
     const fmt = new Intl.DateTimeFormat('en-CA', {
       timeZone: tz,
       year: 'numeric', month: '2-digit', day: '2-digit',
     });
+<<<<<<< Updated upstream
     const orderDate = fmt.format(new Date(iso));
     const nowDate = fmt.format(new Date());
     return orderDate === nowDate;
+=======
+    return fmt.format(new Date(iso)) === fmt.format(new Date());
+>>>>>>> Stashed changes
   } catch {
     return false;
   }
@@ -219,7 +231,11 @@ export default function ShopDashboardPage() {
     () => orders.filter((o) => o.status === 'awaiting_payment'),
     [orders],
   );
+<<<<<<< Updated upstream
   const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, shop?.timezone ?? undefined)), [orders, shop]);
+=======
+  const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, shop?.timezone ?? undefined)), [orders]);
+>>>>>>> Stashed changes
   const collectedTodayPaise = useMemo(
     () =>
       todaysOrders

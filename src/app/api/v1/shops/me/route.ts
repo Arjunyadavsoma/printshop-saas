@@ -42,6 +42,9 @@ const PatchShopSchema = z.object({
   pamphletEnabled: z.boolean().optional(),
   pamphletPricePaise: z.number().int().min(0).max(100000).optional(),
   pamphletName: z.string().max(100).nullable().optional(),
+  // Feature 6.7 fix (DASH-2): allow toggling shop active status + order acceptance from dashboard.
+  isActive: z.boolean().optional(),
+  acceptingOrders: z.boolean().optional(),
   // ── Shop location ──
   // Full display address (separate from the legacy `address` field),
   // city / state / PIN, and WGS-84 coordinates. All optional; empty
@@ -104,6 +107,7 @@ export const GET = withAuth(async (_req, _ctx, principal) => {
     phone: shop.phone,
     timezone: shop.timezone,
     isActive: shop.isActive,
+    acceptingOrders: shop.acceptingOrders ?? true,
     subscriptionTier: shop.subscriptionTier,
     subscriptionExpiresAt: shop.subscriptionExpiresAt,
     subscription: {
