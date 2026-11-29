@@ -29,6 +29,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
+import { useShopRealtime } from '@/lib/hooks/use-shop-realtime';
 import {
   Group,
   Switch,
@@ -36,7 +37,7 @@ import {
   TintedButton,
   EmptyState,
 } from '@/components/clear';
-import { ClipboardList, Printer, CreditCard, Plus, Inbox } from 'lucide-react';
+import { ClipboardList, Printer, CreditCard, Plus, Inbox, Wifi, WifiOff } from 'lucide-react';
 
 const OPEN_KEY = 'printshop:shop-open';
 const ACCEPTING_KEY = 'printshop:shop-accepting';
@@ -219,6 +220,24 @@ export default function ShopDashboardPage() {
     void load();
   }, [api.token, load]);
 
+  // Feature 8: realtime shop-channel listener. When an order:new / order:ready
+  // (or order.paid / order.cancelled) event arrives via socket.io, refetch the
+  // dashboard data. The refetch is idempotent -- the server is the source of
+  // truth, so duplicate deliveries produce the same state. Falls back to the
+  // mount-time load() above when the relay is unavailable.
+  const realtime = useShopRealtime(api.token, () => { void load(); });
+
+  // Connection-status badge (Live / Connecting / hidden when offline).
+  const realtimeBadge = realtime.authed ? (
+    <span className="inline-flex items-center gap-1 align-middle text-[11px] font-medium" style={{ color: 'var(--color-success, #16a34a)' }} title="Live updates connected" aria-label="Live updates connected">
+      <Wifi className="size-3" aria-hidden="true" /> Live
+    </span>
+  ) : realtime.connected ? (
+    <span className="inline-flex items-center gap-1 align-middle text-[11px] font-medium text-[var(--label-2)]" title="Authenticating..." aria-label="Connecting to live updates">
+      <Wifi className="size-3" aria-hidden="true" /> Connecting
+    </span>
+  ) : null;
+
   // ── Derived metrics (real data only) ──
   const paymentQueue = useMemo(
     () => orders.filter((o) => o.status === 'awaiting_payment'),
@@ -256,7 +275,7 @@ const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, sho
         <div>
           <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Today</h1>
           <p className="text-sm text-[var(--label-2)]">
-            {shop ? shop.name : 'Your shop'} · Manage orders, payments and printers.
+            {shop ? shop.name : 'Your shop'} · Manage orders, payments and printers. {realtimeBadge}
           </p>
         </div>
         <Link href="/shop/walk-in">
