@@ -1,0 +1,22 @@
+{
+  "name": "impeccable",
+  "version": "4.12.0",
+  "description": "Official Impeccable frontend design skill (pbakaus/impeccable v4.12.0): design vocabulary (bolder, quieter, colorize, typeset, layout, animate, distill, delight, overdrive), UX critique with heuristic scoring, technical audit (a11y, perf, responsive), polish, and deterministic anti-slop detection. Use for any frontend design, redesign, critique, audit, polish, or design-system (DESIGN.md) work on this project.",
+  "author": "pbakaus",
+  "license": "Apache-2.0",
+  "triggers": [
+    "impeccable",
+    "design",
+    "redesign",
+    "critique",
+    "audit",
+    "polish",
+    "bolder",
+    "quieter",
+    "DESIGN.md",
+    "design system"
+  ],
+  "dependencies": [],
+  "allowed-tools": [],
+  "language": ["en"]
+}

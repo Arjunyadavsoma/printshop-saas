@@ -17,10 +17,10 @@
     },
     "impeccable": {
       "source": "pbakaus/impeccable",
-      "commit": "b49177d32788f2dc585c42831d845dacf1ebed2c",
+      "commit": "89dd7ea1627fa5a68fc528212293fa9e46ee8972",
       "sourceType": "github",
       "skillPath": ".agents/skills/impeccable/SKILL.md",
-      "computedHash": "08bd5bf141cb507f46bd8347890cd985865606f15adf88295ed3a73bc9ad5d96"
+      "computedHash": "b69d3f062ce53334a5527415e68a970e3c01ef84ad7513ca1c062e21bad2bbc7"
     },
     "neon-postgres": {
       "source": "neondatabase/agent-skills",
