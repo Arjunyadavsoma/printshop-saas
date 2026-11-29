@@ -17,6 +17,7 @@ interface ShopRow {
   phone: string;
   timezone: string;
   isActive: boolean;
+  acceptingOrders: boolean;
   subscriptionTier: string;
   subscriptionExpiresAt: Date | null;
   description: string | null;
@@ -82,6 +83,7 @@ function toDomain(row: ShopRow): Shop {
     phone: row.phone,
     timezone: row.timezone,
     isActive: row.isActive,
+      acceptingOrders: row.acceptingOrders ?? true,
     subscriptionTier: row.subscriptionTier as SubscriptionTier,
     subscriptionExpiresAt: row.subscriptionExpiresAt,
     description: row.description,
