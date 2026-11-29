@@ -172,15 +172,40 @@ export default function ShopOrdersPage() {
 
   const searched = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return orders;
     const digits = q.replace(/\D/g, '');
-    return orders.filter((o) => {
-      if ((o.tokenNumber ?? '').toLowerCase().includes(q)) return true;
-      if ((o.customerPhone ?? '').toLowerCase().includes(q)) return true;
-      if (digits && (o.customerPhone ?? '').replace(/\D/g, '').includes(digits)) return true;
-      return false;
+    let result = orders;
+    // Text search
+    if (q) {
+      result = result.filter((o) => {
+        if ((o.tokenNumber ?? '').toLowerCase().includes(q)) return true;
+        if ((o.orderNumber ?? '').toLowerCase().includes(q)) return true;
+        if ((o.customerPhone ?? '').toLowerCase().includes(q)) return true;
+        if ((o.customerName ?? '').toLowerCase().includes(q)) return true;
+        if (digits && (o.customerPhone ?? '').replace(/\D/g, '').includes(digits)) return true;
+        return false;
+      });
+    }
+    // Date filter (Feature 6.7)
+    if (dateFilter !== 'all') {
+      const now = Date.now();
+      const cutoff = dateFilter === 'today' ? now - 86400000 : dateFilter === '7d' ? now - 7 * 86400000 : now - 30 * 86400000;
+      result = result.filter((o) => new Date(o.createdAt).getTime() >= cutoff);
+    }
+    // Payment filter (Feature 6.7)
+    if (paymentFilter !== 'all') {
+      if (paymentFilter === 'paid') result = result.filter((o) => o.paidAt !== null);
+      else if (paymentFilter === 'unpaid') result = result.filter((o) => o.paidAt === null && o.status !== 'refunded');
+      else if (paymentFilter === 'refunded') result = result.filter((o) => o.status === 'refunded');
+    }
+    // Sort (Feature 6.7)
+    result = [...result].sort((a, b) => {
+      if (sortBy === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      if (sortBy === 'amount_desc') return b.totalAmountPaise - a.totalAmountPaise;
+      return a.totalAmountPaise - b.totalAmountPaise;
     });
-  }, [orders, search]);
+    return result;
+  }, [orders, search, dateFilter, paymentFilter, sortBy]);
 
   const mobileRows = useMemo(() => {
     switch (tab) {
