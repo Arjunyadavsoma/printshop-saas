@@ -3,6 +3,7 @@ import { repos } from '@/lib/repositories';
 import { planPrintJob } from '@/lib/printing/planner';
 import type { PlannerPrinter, PlannerSpec } from '@/lib/printing/planner';
 import { buildTaskPdf } from '@/lib/printing/task-pdf';
+import { createHash } from 'node:crypto';
 import { computeOrderPrice } from '@/lib/pricing/price-engine';
 import type { RuleLike, PricingBreakdown } from '@/lib/pricing/price-engine';
 import { shouldMarkReady } from '@/lib/orders/state-machine';
@@ -70,11 +71,16 @@ export async function buildTasksForOrder(orderId: string, opts?: { skipTaskPdfs?
       }
 
       let taskPdfKey: string | null = null;
+      let taskPdfSha256: string | null = null;
       if (!opts?.skipTaskPdfs && sourceBytes) {
         try {
           const pdfBytes = await buildTaskPdf(sourceBytes, task);
           taskPdfKey = `shops/${shopId}/orders/${orderId}/tasks/${file.id}_${task.kind}.pdf`;
           await storage.put?.(taskPdfKey, pdfBytes, 'application/pdf');
+          // v1.2: checksum of the imposed task PDF — the companion verifies
+          // its taskDownloadUrl download against this (pdfSha256 refers to
+          // the ORIGINAL file bytes and would never match).
+          taskPdfSha256 = createHash('sha256').update(pdfBytes).digest('hex');
         } catch { /* task PDF unavailable — the agent can still fetch the normalized pdf */ }
       }
 
@@ -85,6 +91,7 @@ export async function buildTasksForOrder(orderId: string, opts?: { skipTaskPdfs?
         kind: task.kind,
         sourcePages: task.sourcePages,
         taskPdfStorageKey: taskPdfKey,
+        taskPdfSha256,
         sheetCount: task.sheetCount,
         copies: task.copies,
         colorMode: task.colorMode,

@@ -15,7 +15,7 @@ import { z } from 'zod';
  * included) because that is what the wire carries and what the client parses.
  */
 
-export const CONTRACT_VERSION = '1.1';
+export const CONTRACT_VERSION = '1.2';
 
 // ─── Shared primitives ───────────────────────────────────────────────────────
 
@@ -133,6 +133,21 @@ export const failedJob = z.object({
   message: z.string(),
 });
 
+/** Task-level print settings (v1.2 task-aware payload) — the TRUTHFUL
+ *  settings for planner-built tasks; the client PREFERS this object over the
+ *  file-level fields when non-null. */
+export const taskInfo = z.object({
+  kind: z.string().nullable(),
+  copies: z.number().int().nullable(),
+  colorMode: z.string().nullable(),
+  paperSize: z.string().nullable(),
+  duplex: z.boolean().nullable(),
+  sheetCount: z.number().int().nullable(),
+  pagesPerSheet: z.number().int().nullable(),
+  setLabel: z.string().nullable(),
+  pageRange: z.string().nullable(),
+});
+
 export const printJob = z.object({
   jobId: z.string(),
   fileId: z.string(),
@@ -146,6 +161,13 @@ export const printJob = z.object({
   pageRange: z.string().nullable(),
   /** B-010: server-side SHA-256 hex for pre-print verification (null when the storage adapter cannot expose bytes). */
   pdfSha256: z.string().nullable(),
+  // ── v1.2 task-aware fields (additive; old clients ignore them) ──
+  task: taskInfo.nullable(),
+  /** Presigned URL (900s) for the IMPOSED task PDF (duplex/n-up already
+   *  applied). Prefer over downloadUrl when non-null; verify against
+   *  taskPdfSha256 (NOT pdfSha256 — that hashes the original bytes). */
+  taskDownloadUrl: z.string().nullable(),
+  taskPdfSha256: z.string().nullable(),
 });
 
 export const pendingJobsResponse = envelope(
@@ -381,6 +403,7 @@ export const SCHEMAS = {
   commandIssueRequest,
   commandIssuedResponse,
   failedJob,
+  taskInfo,
   printJob,
   pendingJobsResponse,
   jobStatusRequest,

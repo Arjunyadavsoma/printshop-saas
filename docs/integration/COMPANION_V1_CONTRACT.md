@@ -1,6 +1,6 @@
 # PrintShop Companion API Contract v1
 
-**Version:** 1.1
+**Version:** 1.2
 **Status:** ACTIVE — single source of truth (SSOT)
 **Machine-readable artifact:** [`companion-v1.schema.json`](./companion-v1.schema.json) (generated from `src/lib/contracts/companion.ts` Zod schemas — do not edit by hand)
 **Last verified against code:** 2026-11-20 (commit `74188c4` + Phase 1) — every claim below was checked against the route handlers; drift found in v1.0 is fixed and marked in the changelog (§17).
@@ -362,6 +362,7 @@ Only commands with `status = 'requested'` and `expiresAt > now` are returned (`p
 - Returns up to 10 queued jobs (oldest first)
 - `downloadUrl` is a presigned URL with 900-second (15-min) TTL
 - `pdfSha256` is the server-side SHA-256 (64 hex chars) for pre-print verification — `null` when the storage adapter cannot expose bytes; the companion must refuse to print on mismatch
+- **v1.2 task-aware fields (additive):** `task` (nullable) carries the TRUTHFUL settings for planner-built tasks (`kind`, `copies`, `colorMode`, `paperSize`, `duplex`, `sheetCount`, `pagesPerSheet`, `setLabel`, `pageRange` derived from `sourcePages`); `taskDownloadUrl` (nullable) is a presigned URL (900 s) for the IMPOSED task PDF (duplex/n-up already applied); `taskPdfSha256` hashes THOSE bytes. A v1.2 companion PREFERS `task` + `taskDownloadUrl` + `taskPdfSha256` when non-null and falls back to the file-level fields + `downloadUrl` + `pdfSha256` otherwise. Legacy companions ignore the new fields (the file-level fields are unchanged).
 - `failedJobs` lists queued jobs the backend could NOT dispatch this poll (NOT re-queued failures): `DOCUMENT_MISSING` (row gone — operator must resolve), `JOB_INVALID` (no stored file), `STORAGE_UNAVAILABLE` (transient — the job stays queued and will be offered again). `failedJobs` items are `{ jobId, fileId, code, message }` records, NOT the print-job shape. The agent logs them and must NOT enqueue them.
 - Jobs are shop-scoped (only jobs for the device's shop)
 - Each poll publishes an `agent.heartbeat` realtime event (cheap liveness signal)

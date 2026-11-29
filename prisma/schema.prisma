@@ -297,6 +297,9 @@ model PrintJob {
   // int[] — original page numbers inside this task, in order
   sourcePages Json?
   taskPdfStorageKey String?
+  // SHA-256 hex of the imposed task PDF bytes (v1.2 task-aware payload —
+  // the companion verifies the taskDownloadUrl download against this).
+  taskPdfSha256 String?
   sheetCount  Int?
   copies      Int?
   colorMode   String?

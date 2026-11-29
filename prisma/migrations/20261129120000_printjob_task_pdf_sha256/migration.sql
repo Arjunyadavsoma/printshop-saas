@@ -1,0 +1,13 @@
+-- Integration program Phase 6 (contract v1.2 task-aware payload).
+-- Additive column: the SHA-256 hex of the imposed task PDF bytes, so the
+-- companion can verify a `taskDownloadUrl` download the same way it
+-- verifies the original (`pdfSha256`). Nullable — legacy/unsynced tasks
+-- have no imposed task PDF and no checksum.
+--
+-- Forward-compatible: depends only on the PrintJob table (created by the
+-- init migration), never edits or reorders existing columns. NOTE: the
+-- migration chain BEFORE this point still cannot replay on a fresh DB
+-- (BUG-LIST P1-14: 20251124000001 references the Printer table created by
+-- a later-dated migration) — that repair is tracked separately and this
+-- migration must stay append-only regardless.
+ALTER TABLE "PrintJob" ADD COLUMN "taskPdfSha256" TEXT;

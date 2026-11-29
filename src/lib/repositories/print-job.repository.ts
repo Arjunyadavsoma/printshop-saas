@@ -11,6 +11,8 @@ interface PrintJobRow {
   kind?: string | null;
   sourcePages?: number[] | null;
   taskPdfStorageKey?: string | null;
+  /** SHA-256 hex of the imposed task PDF bytes (v1.2). */
+  taskPdfSha256?: string | null;
   sheetCount?: number | null;
   copies?: number | null;
   colorMode?: string | null;
@@ -73,6 +75,8 @@ export type CreatePrintJobInput = {
   kind?: string | null;
   sourcePages?: number[] | null;
   taskPdfStorageKey?: string | null;
+  /** SHA-256 hex of the imposed task PDF bytes (v1.2). */
+  taskPdfSha256?: string | null;
   sheetCount?: number | null;
   copies?: number | null;
   colorMode?: string | null;

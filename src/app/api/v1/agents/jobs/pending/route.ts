@@ -19,6 +19,50 @@ interface PendingJob {
   pageRange: string | null;
   /** B-010: server-side SHA-256 hex for pre-print verification (null when unavailable). */
   pdfSha256: string | null;
+  // ── v1.2 task-aware fields (additive — contract v1.2) ──
+  /** The TRUTHFUL print settings for planner-built tasks (studio orders).
+   *  The file-level fields above remain for legacy companions and jobs
+   *  built by the legacy enqueueFilePrint path; a v1.2 companion PREFERS
+   *  this object when non-null. */
+  task: TaskInfo | null;
+  /** Presigned URL (900s) for the IMPOSED task PDF (duplex/n-up already
+   *  applied). Prefer over downloadUrl when non-null; verify against
+   *  taskPdfSha256 (NOT pdfSha256 — that hashes the original bytes). */
+  taskDownloadUrl: string | null;
+  /** SHA-256 hex of the imposed task PDF bytes (null when not computed). */
+  taskPdfSha256: string | null;
+}
+
+/** Task-level print settings (contract v1.2). */
+interface TaskInfo {
+  /** color_set | bw_set | full */
+  kind: string | null;
+  copies: number | null;
+  colorMode: string | null;
+  paperSize: string | null;
+  duplex: boolean | null;
+  sheetCount: number | null;
+  pagesPerSheet: number | null;
+  setLabel: string | null;
+  /** The original page numbers inside this task (derived from sourcePages). */
+  pageRange: string | null;
+}
+
+/** Format sorted page numbers as a compact range string ("1-3,5"). */
+function formatPages(pages: number[]): string {
+  const sorted = [...pages].sort((a, b) => a - b);
+  const parts: string[] = [];
+  let start = sorted[0];
+  let prev = sorted[0];
+  for (let i = 1; i <= sorted.length; i++) {
+    const p = sorted[i];
+    if (p !== prev + 1) {
+      parts.push(start === prev ? `${start}` : `${start}-${prev}`);
+      start = p;
+    }
+    prev = p;
+  }
+  return parts.join(',');
 }
 
 /** Machine-readable per-job failure record (Phase 3 §4 / P2-1). */
@@ -90,6 +134,37 @@ export const GET = withDeviceAuth(async (_req, _ctx, { agent, shopId }) => {
         await container.storage.getPresignedDownloadUrl(file.storageKey, 900),
         base,
       );
+      // ── v1.2 task-aware payload: expose the job row's TRUTHFUL settings and
+      // the imposed task PDF (additive — legacy companions ignore these). ──
+      const hasTaskLevel =
+        j.kind != null || j.copies != null || j.colorMode != null ||
+        j.paperSize != null || j.duplex != null;
+      const task: TaskInfo | null = hasTaskLevel
+        ? {
+            kind: j.kind ?? null,
+            copies: j.copies ?? null,
+            colorMode: j.colorMode ?? null,
+            paperSize: j.paperSize ?? null,
+            duplex: j.duplex ?? null,
+            sheetCount: j.sheetCount ?? null,
+            pagesPerSheet: j.pagesPerSheet ?? null,
+            setLabel: j.setLabel ?? null,
+            pageRange: Array.isArray(j.sourcePages) ? formatPages(j.sourcePages as number[]) : null,
+          }
+        : null;
+      let taskDownloadUrl: string | null = null;
+      if (j.taskPdfStorageKey) {
+        try {
+          taskDownloadUrl = resolveDownloadUrl(
+            await container.storage.getPresignedDownloadUrl(j.taskPdfStorageKey, 900),
+            base,
+          );
+        } catch {
+          // Task-PDF presign failed: leave null — the companion falls back to
+          // the original downloadUrl (degraded fidelity, still functional;
+          // the original presign above already succeeded).
+        }
+      }
       jobs.push({
         jobId: j.id,
         fileId: file.id,
@@ -104,6 +179,9 @@ export const GET = withDeviceAuth(async (_req, _ctx, { agent, shopId }) => {
         // B-010: server-side SHA-256 (null when the storage adapter can't
         // expose bytes) so the companion verifies the download BEFORE printing.
         pdfSha256: file.sha256 ?? null,
+        task,
+        taskDownloadUrl,
+        taskPdfSha256: j.taskPdfSha256 ?? null,
       });
     } catch (cause) {
       // Presign failure: storage misconfiguration, expired/invalid provider
