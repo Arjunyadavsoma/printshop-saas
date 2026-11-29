@@ -303,7 +303,16 @@ export async function placeOrder(shop: Record<string, unknown>, order: { id: str
   // is alerted immediately (not just on payment_submitted). Previously the
   // shopkeeper had to watch the dashboard — now they get a push the moment
   // an order is placed, exactly like they do when a UTR is submitted.
-  await repos.notifications.createForShop(shopId, {
+  // Feature 8: emit realtime event to the shop's channel so connected
+    // shopkeeper dashboards update live (no manual refresh needed).
+    try {
+      getContainer().realtime.publish(`shop:${shopId}`, 'order:new', {
+        orderNumber: orderNumber,
+        status: nextStatus,
+        totalPaise: quote.totalPaise,
+      }).catch(() => { /* best-effort: realtime failure must not block order placement */ });
+    } catch { /* container not initialized in some test contexts */ }
+    await repos.notifications.createForShop(shopId, {
     kind: 'new_order',
     orderId: order.id,
     payload: { totalPaise: quote.totalPaise, files: printable.length, urgent, orderNumber },
@@ -693,6 +702,12 @@ export async function refreshOrderPrintState(orderId: string): Promise<string> {
     target = assertOrderTransition(order.status as Parameters<typeof assertOrderTransition>[0], 'ready');
     await db.update('order', { id: order.id }, { status: 'ready', readyAt: new Date(), updatedAt: new Date() });
     await repos.orderEvents.append(orderId, { type: 'ready', actorType: 'system', actorId: null, data: null });
+    // Feature 8: emit realtime event for order ready
+    try {
+      getContainer().realtime.publish(`shop:${(await repos.orders.findById(orderId))?.shopId ?? ''}`, 'order:ready', {
+        orderId, orderNumber: (await repos.orders.findById(orderId))?.orderNumber,
+      }).catch(() => {});
+    } catch {}
     await repos.notifications.createForShop(order.shopId, { kind: 'order_ready', orderId, payload: {} });
   } else if (anyProgress && ['queued', 'printing'].includes(order.status)) {
     const somePrinted = statuses.some(s => s === 'printed' || s === 'completed');

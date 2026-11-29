@@ -164,7 +164,37 @@ export async function processPhonePeV2Webhook(
       merchantOrderId: payload.merchantOrderId ?? null,
       state: payload.state ?? null,
     });
-    // TODO: when PaymentEvent model is wired, persist this event.
+    // Feature 9: persist the refund event for the audit trail (the
+    // lifecycle service persists state-transition PaymentEvents; this
+    // catches refund events that don't trigger a state change but
+    // MUST be recorded for financial reconciliation).
+    try {
+      const orderId = payload.merchantOrderId ?? null;
+      if (orderId) {
+        const { getContainer } = await import('@/lib/container');
+        const db = getContainer().db;
+        const existingOrder = await db.findOne<{ id: string }>('order', { id: orderId });
+        if (existingOrder) {
+          await db.insert('paymentEvent', {
+            orderId,
+            provider: 'phonepe',
+            eventId: `refund-${Date.now()}`,
+            eventType: `refund:${event}`,
+            amountPaise: payload.amount ?? 0,
+            status: 'recorded',
+            rawData: JSON.stringify(payload).slice(0, 5000),
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+        }
+      }
+    } catch (persistErr) {
+      // Best-effort: never fail the webhook response because the audit
+      // trail write failed — the event is already logged above.
+      logger.warn('phonepe-v2-webhook: refund PaymentEvent persist failed', {
+        error: persistErr instanceof Error ? persistErr.message : String(persistErr),
+      });
+    }
     return {
       statusCode: 200,
       summary: `refund event '${event}' processed (order NOT marked paid)`,
