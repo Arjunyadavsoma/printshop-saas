@@ -50,7 +50,6 @@ const ReceiptSchema = z.object({
  *       "jobId": "...",
  *       "received": true,
  *       "cleanupScheduled": true,
- *       "cleanupScheduledAt": "2025-11-07T10:15:00Z",
  *       "message": "Receipt acknowledged. Cloud cleanup scheduled for ..."
  *     }
  *   }

@@ -49,9 +49,9 @@ export const pairingBeginResponse = envelope(
 
 export const pairRequest = z.object({
   ticket: z.string().length(64),
-  deviceName: z.string().min(1).max(255),
+  deviceName: z.string().min(1).max(120),
   version: z.string().max(40).optional(),
-  os: z.string().max(80).optional(),
+  os: z.string().max(40).optional(),
   printerName: z.string().max(200).optional(),
 });
 
@@ -71,7 +71,13 @@ export const pairResponse = envelope(
 export const heartbeatRequest = z.object({
   printerName: z.string().max(200).optional(),
   version: z.string().max(40).optional(),
-  os: z.string().max(80).optional(),
+  os: z.string().max(40).optional(),
+  // ── Mobile executor / queue v2 (additive; the route accepts these) ──
+  appVersion: z.string().max(40).optional(),
+  platform: z.string().max(40).optional(),
+  capabilities: z.union([z.array(z.string().max(60)).max(50), z.string().max(2048)]).optional(),
+  agentName: z.string().max(120).optional(),
+  printersOnline: z.number().int().min(0).max(50).optional(),
 });
 
 export const heartbeatResponse = envelope(
@@ -116,6 +122,17 @@ export const commandIssuedResponse = envelope(
 
 // ─── Print jobs ──────────────────────────────────────────────────────────────
 
+/** A job the backend could NOT dispatch, returned in `failedJobs` (200) by
+ *  GET /agents/jobs/pending. Codes: DOCUMENT_MISSING | JOB_INVALID |
+ *  STORAGE_UNAVAILABLE. Dead server-side — the agent logs them and must NOT
+ *  enqueue them. */
+export const failedJob = z.object({
+  jobId: z.string(),
+  fileId: z.string().nullable(),
+  code: z.string(),
+  message: z.string(),
+});
+
 export const printJob = z.object({
   jobId: z.string(),
   fileId: z.string(),
@@ -127,20 +144,30 @@ export const printJob = z.object({
   duplex: z.boolean(),
   paperSize: z.string(),
   pageRange: z.string().nullable(),
+  /** B-010: server-side SHA-256 hex for pre-print verification (null when the storage adapter cannot expose bytes). */
+  pdfSha256: z.string().nullable(),
 });
 
 export const pendingJobsResponse = envelope(
   z.object({
     jobs: z.array(printJob),
-    failedJobs: z.array(printJob),
+    failedJobs: z.array(failedJob),
     agentId: z.string(),
   }),
 );
 
 export const jobStatusRequest = z.object({
   status: z.enum(['printing', 'completed', 'failed', 'needs_review']),
-  lastError: z.string().nullable().optional(),
+  /** Optional — omit when null (a literal JSON null is rejected by the route). */
+  lastError: z.string().max(500).optional(),
   printerName: z.string().max(200).optional(),
+  // ── Mobile executor / queue v2 (additive; old clients keep working) ──
+  /** 1-based attempt number — the idempotency guard dedupes (taskId, attempt, status) for 24 h. */
+  attempt: z.number().int().min(1).optional(),
+  /** IPP job id for cross-reference with the printer's job panel (audit log only). */
+  ippJobId: z.string().max(120).optional(),
+  /** Free-form detail (stack trace, IPP status, paper jam description; audit log only). */
+  detail: z.string().max(2000).optional(),
 });
 
 export const jobStatusApplied = envelope(
@@ -151,11 +178,29 @@ export const jobStatusSkipped = envelope(
   z.object({ jobId: z.string(), skipped: z.literal(true), reason: z.string() }),
 );
 
-/** The status route returns applied OR skipped — the client must handle both. */
-export const jobStatusResponse = z.union([jobStatusApplied, jobStatusSkipped]);
+/** Duplicate (taskId, attempt, status) report — absorbed idempotently. */
+export const jobStatusDuplicate = envelope(
+  z.object({
+    jobId: z.string(),
+    status: z.string(),
+    applied: z.literal(false),
+    idempotent: z.literal(true),
+    reason: z.string(),
+  }),
+);
+
+/** The status route returns applied, skipped (race/crash), or duplicate — the client must handle all three. */
+export const jobStatusResponse = z.union([jobStatusApplied, jobStatusSkipped, jobStatusDuplicate]);
 
 export const jobReceivedRequest = z.object({
-  checksum: z.string().min(1),
+  /** From the job.dispatch event payload, when delivered via push. */
+  deliveryAttemptId: z.uuid().optional(),
+  /** Reserved for future direct transfers. */
+  transferId: z.uuid().optional(),
+  /** Pure 64-char lowercase/uppercase SHA-256 hex — no "sha256:" prefix. */
+  checksum: z.string().regex(/^[a-f0-9]{64}$/i, 'must be a SHA-256 hex string').optional(),
+  fileSize: z.number().int().positive().optional(),
+  receivedAt: isoDateTime.optional(),
 });
 
 export const jobReceivedResponse = envelope(
@@ -227,6 +272,20 @@ export const ROUTES: RouteSpec[] = [
   { method: 'POST', path: '/api/v1/sync/push', auth: 'device-token', sourceFile: 'src/app/api/v1/sync/push/route.ts' },
   { method: 'GET', path: '/api/v1/sync/pull', auth: 'device-token', sourceFile: 'src/app/api/v1/sync/pull/route.ts' },
   { method: 'GET', path: '/api/v1/sync/status', auth: 'device-token', sourceFile: 'src/app/api/v1/sync/status/route.ts' },
+  // ── Registry completion (integration program Phase 1): real routes that
+  //    existed in code but were missing from the machine registry. ──
+  { method: 'POST', path: '/api/v1/agents/register', auth: 'jwt owner/staff', sourceFile: 'src/app/api/v1/agents/register/route.ts' },
+  { method: 'DELETE', path: '/api/v1/agents/:id', auth: 'jwt owner/staff', sourceFile: 'src/app/api/v1/agents/[id]/route.ts' },
+  { method: 'GET', path: '/api/v1/shops/me/agents', auth: 'jwt owner/staff', sourceFile: 'src/app/api/v1/shops/me/agents/route.ts' },
+  { method: 'GET', path: '/api/v1/shops/me/jobs', auth: 'jwt owner/staff', sourceFile: 'src/app/api/v1/shops/me/jobs/route.ts' },
+  { method: 'POST', path: '/api/v1/shops/me/jobs/:jobId/resolve', auth: 'jwt owner/staff', sourceFile: 'src/app/api/v1/shops/me/jobs/[jobId]/resolve/route.ts' },
+  { method: 'POST', path: '/api/v1/devices/register', auth: 'jwt owner/staff', sourceFile: 'src/app/api/v1/devices/register/route.ts' },
+  { method: 'POST', path: '/api/v1/shop/printers/sync', auth: 'device-token', sourceFile: 'src/app/api/v1/shop/printers/sync/route.ts' },
+  // Mobile-executor job control (device-token; mobile kind required at runtime)
+  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/claim', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/claim/route.ts' },
+  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/lease/renew', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/lease/renew/route.ts' },
+  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/release', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/release/route.ts' },
+  { method: 'POST', path: '/api/v1/agents/jobs/:jobId/pullback', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/pullback/route.ts' },
 ];
 
 export const SOCKET_SERVER_EVENTS = [
@@ -235,8 +294,10 @@ export const SOCKET_SERVER_EVENTS = [
   'job.completed',
   'job.failed',
   'job.needs_review',
+  'order:new',
   'order.paid',
   'order.ready',
+  'order.cancelled',
   'agent.heartbeat',
   'agent.revoked',
   'delivery.received',
@@ -244,9 +305,21 @@ export const SOCKET_SERVER_EVENTS = [
   'device.revoked',
   'device.token_rotated',
   'sync.pushed',
+  // ── Queue-v2 dashboard family — envelope {shopId, queueVersion, event, payload, ts}
+  //    (queue-events.ts); clients reconcile by refetching on version gaps. ──
+  'queue.updated',
+  'task.claimed',
+  'task.released',
+  'task.priority.changed',
+  'task.held',
+  'task.status',
+  'printer.status',
+  'agent.status',
 ] as const;
 
-export const SOCKET_CLIENT_EVENTS = ['auth'] as const;
+/** Events the relay accepts FROM clients. `auth` authenticates a shop agent;
+ *  `auth:order` authenticates a customer order token; `ping` is a liveness probe. */
+export const SOCKET_CLIENT_EVENTS = ['auth', 'auth:order', 'ping'] as const;
 
 // ─── Schemas registry (name → full-body schema) ─────────────────────────────
 
@@ -263,9 +336,11 @@ export const SCHEMAS = {
   commandAckResponse,
   commandIssueRequest,
   commandIssuedResponse,
+  failedJob,
   printJob,
   pendingJobsResponse,
   jobStatusRequest,
+  jobStatusDuplicate,
   jobStatusResponse,
   jobReceivedRequest,
   jobReceivedResponse,

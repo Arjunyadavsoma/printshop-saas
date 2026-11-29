@@ -48,7 +48,11 @@ export const EXAMPLES: Record<string, unknown[]> = {
       },
     },
   ],
-  heartbeatRequest: [{ printerName: 'HP LaserJet Pro', version: '1.0.0', os: 'Windows 11' }, {}],
+  heartbeatRequest: [
+    { printerName: 'HP LaserJet Pro', version: '1.0.0', os: 'Windows 11' },
+    {},
+    { printerName: 'Front iPad', appVersion: '2.3.1', platform: 'android', capabilities: ['queue.v2', 'ipp.lan'], agentName: 'Front iPad', printersOnline: 1 },
+  ],
   heartbeatResponse: [
     { success: true, data: { agentId: '0f0e6d0a-1111-4222-8333-444455556666', online: true, ts: '2026-11-20T13:00:00.000Z' } },
   ],
@@ -89,6 +93,20 @@ export const EXAMPLES: Record<string, unknown[]> = {
   commandIssuedResponse: [
     { success: true, data: { commandId: 'c1d2e3f4-1111-4222-8333-444455556666', status: 'requested', expiresAt: '2026-11-20T12:35:00.000Z' } },
   ],
+  failedJob: [
+    {
+      jobId: '3d4e5f6a-1111-4222-8333-444455556666',
+      fileId: null,
+      code: 'DOCUMENT_MISSING',
+      message: 'The document for this job no longer exists. Ask the shop operator to resolve the job.',
+    },
+    {
+      jobId: '4e5f6a70-1111-4222-8333-444455556666',
+      fileId: '5f6a7081-1111-4222-8333-444455556666',
+      code: 'STORAGE_UNAVAILABLE',
+      message: 'The document store is temporarily unavailable — this job stays queued and will be offered again.',
+    },
+  ],
   printJob: [
     {
       jobId: '0a0b0c0d-1111-4222-8333-444455556666',
@@ -101,6 +119,20 @@ export const EXAMPLES: Record<string, unknown[]> = {
       duplex: false,
       paperSize: 'a4',
       pageRange: null,
+      pdfSha256: 'a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8',
+    },
+    {
+      jobId: '0a0b0c0d-2222-4222-8333-444455556666',
+      fileId: '1b2c3d4e-2222-4222-8333-444455556666',
+      orderId: '2c3d4e5f-2222-4222-8333-444455556666',
+      filename: 'photo-print.pdf',
+      downloadUrl: 'https://storage.example.com/signed/object?sig=…',
+      copies: 2,
+      colorMode: 'color',
+      duplex: true,
+      paperSize: 'a4',
+      pageRange: '1-3,5',
+      pdfSha256: null,
     },
   ],
   pendingJobsResponse: [
@@ -119,9 +151,17 @@ export const EXAMPLES: Record<string, unknown[]> = {
             duplex: false,
             paperSize: 'a4',
             pageRange: null,
+            pdfSha256: 'a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8',
           },
         ],
-        failedJobs: [],
+        failedJobs: [
+          {
+            jobId: '3d4e5f6a-1111-4222-8333-444455556666',
+            fileId: null,
+            code: 'DOCUMENT_MISSING',
+            message: 'The document for this job no longer exists. Ask the shop operator to resolve the job.',
+          },
+        ],
         agentId: '0f0e6d0a-1111-4222-8333-444455556666',
       },
     },
@@ -130,12 +170,23 @@ export const EXAMPLES: Record<string, unknown[]> = {
     { status: 'printing', printerName: 'HP LaserJet Pro' },
     { status: 'failed', lastError: 'Printer offline' },
     { status: 'needs_review' },
+    { status: 'completed', attempt: 1 },
+    { status: 'failed', lastError: 'Spooler confirmation timed out after 5 minutes', attempt: 2, detail: 'SpoolerOutcomeTracker never saw spooler job 4242', ippJobId: '4242' },
   ],
   jobStatusResponse: [
     { success: true, data: { jobId: '0a0b0c0d-1111-4222-8333-444455556666', status: 'printing', applied: true } },
     { success: true, data: { jobId: '0a0b0c0d-1111-4222-8333-444455556666', skipped: true, reason: "job is 'printing' — not in 'queued' state" } },
+    { success: true, data: { jobId: '0a0b0c0d-1111-4222-8333-444455556666', status: 'completed', applied: false, idempotent: true, reason: 'duplicate (taskId, attempt, status) report — already applied' } },
   ],
-  jobReceivedRequest: [{ checksum: 'sha256-abc123def456' }],
+  jobReceivedRequest: [
+    { checksum: 'a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8' },
+    {
+      deliveryAttemptId: '6a708192-1111-4222-8333-444455556666',
+      checksum: 'a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8',
+      fileSize: 123456,
+      receivedAt: '2026-11-20T13:00:00.000Z',
+    },
+  ],
   jobReceivedResponse: [
     { success: true, data: { jobId: '0a0b0c0d-1111-4222-8333-444455556666', received: true, cleanupScheduled: true, message: 'Receipt recorded.' } },
     { success: true, data: { jobId: '0a0b0c0d-1111-4222-8333-444455556666', received: true, cleanupScheduled: false } },

@@ -342,10 +342,18 @@ Only commands with `status = 'requested'` and `expiresAt > now` are returned (`p
         "colorMode": "bw",
         "duplex": false,
         "paperSize": "a4",
-        "pageRange": null
+        "pageRange": null,
+        "pdfSha256": "<64-hex sha256 or null>"
       }
     ],
-    "failedJobs": [],
+    "failedJobs": [
+      {
+        "jobId": "uuid",
+        "fileId": "uuid or null",
+        "code": "DOCUMENT_MISSING",
+        "message": "The document for this job no longer exists. Ask the shop operator to resolve the job."
+      }
+    ],
     "agentId": "uuid"
   }
 }
@@ -353,7 +361,8 @@ Only commands with `status = 'requested'` and `expiresAt > now` are returned (`p
 
 - Returns up to 10 queued jobs (oldest first)
 - `downloadUrl` is a presigned URL with 900-second (15-min) TTL
-- `failedJobs` lists this agent's jobs that previously failed and were re-queued for attention (same job shape) — empty when none
+- `pdfSha256` is the server-side SHA-256 (64 hex chars) for pre-print verification — `null` when the storage adapter cannot expose bytes; the companion must refuse to print on mismatch
+- `failedJobs` lists queued jobs the backend could NOT dispatch this poll (NOT re-queued failures): `DOCUMENT_MISSING` (row gone — operator must resolve), `JOB_INVALID` (no stored file), `STORAGE_UNAVAILABLE` (transient — the job stays queued and will be offered again). `failedJobs` items are `{ jobId, fileId, code, message }` records, NOT the print-job shape. The agent logs them and must NOT enqueue them.
 - Jobs are shop-scoped (only jobs for the device's shop)
 - Each poll publishes an `agent.heartbeat` realtime event (cheap liveness signal)
 
@@ -369,10 +378,15 @@ Only commands with `status = 'requested'` and `expiresAt > now` are returned (`p
 ```json
 {
   "status": "printing",
-  "lastError": null,
   "printerName": "HP LaserJet Pro"
 }
 ```
+
+Optional request fields (all additive — old clients keep working):
+- `lastError` (string ≤500) — required in practice when `status = "failed"`; OMIT it when unknown (a literal JSON `null` is rejected)
+- `attempt` (int ≥1) — 1-based attempt number; when present, the server dedupes `(taskId, attempt, status)` for 24 h
+- `ippJobId` (string ≤120) — IPP job id for cross-reference (stored on the audit log only)
+- `detail` (string ≤2000) — free-form diagnostics (audit log only)
 
 **Status values:** `printing`, `completed`, `failed`, `needs_review`
 
@@ -385,6 +399,14 @@ Only commands with `status = 'requested'` and `expiresAt > now` are returned (`p
 ```
 
 Duplicate acknowledgements are ALWAYS safe: reporting a status the job is not eligible to transition to returns `{ jobId, skipped: true, reason }` instead of erroring (e.g. completing an already-completed job, `needs_review` on a `completed` job).
+
+Duplicate `(taskId, attempt, status)` reports (when `attempt` is sent) are absorbed idempotently:
+```json
+{
+  "success": true,
+  "data": { "jobId": "uuid", "status": "completed", "applied": false, "idempotent": true, "reason": "duplicate (taskId, attempt, status) report — already applied" }
+}
+```
 
 **Completion:** When `status = "completed"`, the server:
 1. Updates `PrintJob.status = 'completed'`
