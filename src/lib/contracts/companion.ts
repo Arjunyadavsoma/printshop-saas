@@ -306,6 +306,9 @@ export const SOCKET_SERVER_EVENTS = [
   'device.disabled',
   'device.enabled',
   'device.token_rotated',
+  // Emitted directly by the RELAY (not via /emit publish) to a socket it is
+  // about to disconnect: { reason: 'agent.revoked'|'device.revoked'|'device.disabled' }.
+  'device.kicked',
   'sync.pushed',
   // ── Queue-v2 dashboard family — envelope {shopId, queueVersion, event, payload, ts}
   //    (queue-events.ts); clients reconcile by refetching on version gaps. ──

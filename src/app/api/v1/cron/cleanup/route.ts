@@ -1,4 +1,5 @@
 import { processCleanupTasks } from '@/lib/services/delivery-coordinator';
+import { checkLeaseExpiry } from '@/lib/queue/claim-service';
 import { db } from '@/lib/db';
 
 /**
@@ -7,6 +8,12 @@ import { db } from '@/lib/db';
  * Processes pending FileCleanupTask records whose scheduledAt has passed.
  * Deletes the corresponding cloud storage objects (PDFs that have been
  * durably received by PrintEXE + 15-minute grace period elapsed).
+ *
+ * Integration program Phase 3 — this cron ALSO sweeps expired mobile-claim
+ * leases (claim-service.checkLeaseExpiry): a task left in 'dispatched'/
+ * 'printing' with a dead lease becomes 'uncertain' (never auto-retried) so
+ * it surfaces for operator resolution instead of starving the dispatcher
+ * gate forever.
  *
  * Authentication: CRON_SECRET env var (Authorization: Bearer <secret> header
  * ONLY). Vercel Cron automatically sends the Authorization header.
@@ -48,6 +55,15 @@ export async function GET(req: Request) {
   const limit = Math.min(parseInt(new URL(req.url).searchParams.get('limit') ?? String(MAX_BATCH), 10), 50);
 
   try {
+    // Phase 3 — sweep expired mobile-claim leases first (uncertain, never
+    // auto-retried) so the operator sees them in the same cadence.
+    let expiredLeases = 0;
+    try {
+      expiredLeases = await checkLeaseExpiry();
+    } catch {
+      // Non-fatal — the startup sweep also covers this.
+    }
+
     // Process due cleanup tasks
     const result = await processCleanupTasks(limit);
 
@@ -81,6 +97,7 @@ export async function GET(req: Request) {
       success: true,
       data: {
         ...result,
+        expiredLeases,
         ...stats,
         timestamp: new Date().toISOString(),
       },

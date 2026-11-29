@@ -39,20 +39,40 @@ export class InMemoryDatabaseAdapter implements DatabaseAdapter {
         if ('not' in op) {
           return row[k] !== op.not;
         }
-        if ('lt' in op) {
+        if ('lt' in op || 'lte' in op || 'gt' in op || 'gte' in op) {
+          // Date-like values must compare CHRONOLOGICALLY, not
+          // lexicographically — String(Date) produces "Sun Nov 30 2026…",
+          // which sorts by weekday name, not time. Numbers keep numeric
+          // comparison; everything else keeps the historical string
+          // comparison. ISO-8601 strings compare identically both ways, so
+          // only previously-garbage mixed comparisons change.
+          const asTime = (x: unknown): number | null => {
+            if (x instanceof Date) return x.getTime();
+            if (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}[T ]/.test(x)) {
+              const t = Date.parse(x);
+              return Number.isNaN(t) ? null : t;
+            }
+            return null;
+          };
           const rv = row[k];
-          return typeof rv === 'number' && typeof op.lt === 'number' ? rv < op.lt : String(rv) < String(op.lt);
-        }
-        if ('lte' in op) {
-          const rv = row[k];
-          return typeof rv === 'number' && typeof op.lte === 'number' ? rv <= op.lte : String(rv) <= String(op.lte);
-        }
-        if ('gt' in op) {
-          const rv = row[k];
-          return typeof rv === 'number' && typeof op.gt === 'number' ? rv > op.gt : String(rv) > String(op.gt);
-        }
-        if ('gte' in op) {
-          const rv = row[k];
+          if ('lt' in op) {
+            const a = asTime(rv); const b = asTime(op.lt);
+            if (a !== null && b !== null) return a < b;
+            return typeof rv === 'number' && typeof op.lt === 'number' ? rv < op.lt : String(rv) < String(op.lt);
+          }
+          if ('lte' in op) {
+            const a = asTime(rv); const b = asTime(op.lte);
+            if (a !== null && b !== null) return a <= b;
+            return typeof rv === 'number' && typeof op.lte === 'number' ? rv <= op.lte : String(rv) <= String(op.lte);
+          }
+          if ('gt' in op) {
+            const a = asTime(rv); const b = asTime(op.gt);
+            if (a !== null && b !== null) return a > b;
+            return typeof rv === 'number' && typeof op.gt === 'number' ? rv > op.gt : String(rv) > String(op.gt);
+          }
+          // gte
+          const a = asTime(rv); const b = asTime(op.gte);
+          if (a !== null && b !== null) return a >= b;
           return typeof rv === 'number' && typeof op.gte === 'number' ? rv >= op.gte : String(rv) >= String(op.gte);
         }
         // Prisma-style substring match. `mode: 'insensitive'` makes it

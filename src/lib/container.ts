@@ -464,6 +464,18 @@ export async function recoverStaleJobsOnStartup(): Promise<void> {
   } catch {
     // Non-fatal — the queue recovery is best-effort.
   }
+  // Integration program Phase 3 — expired mobile-claim leases must be swept
+  // to 'uncertain' (NEVER auto-retried): without this, a mobile agent that
+  // crashed mid-claim leaves the task in 'dispatched' with a dead lease, and
+  // the dispatcher gate (which excludes any task with claimedByAgentId set)
+  // starves it of every executor forever. Also wired into the cleanup cron.
+  try {
+    const { checkLeaseExpiry } = await import('@/lib/queue/claim-service');
+    const expired = await checkLeaseExpiry();
+    if (expired > 0) console.log(`[startup] swept ${expired} expired claim lease(s) → uncertain`);
+  } catch {
+    // Non-fatal — the cron sweep also covers this.
+  }
   // Prune audit logs older than 30 days (keeps DB small for free tier).
   try {
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
