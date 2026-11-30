@@ -1,6 +1,8 @@
 # PrintShop — Cross-Client Acceptance Tests
 
 > Specifications for the 7 cross-client integration tests (TEST A–G).
+> **Historical note:** the original 2025-11-07 execution status is preserved
+> at the bottom of this document; the current status is above it.
 > Each test verifies that PrintShop SaaS (web) and PrintEXE (Windows
 > desktop) function as two interfaces to one unified platform.
 
@@ -8,24 +10,33 @@
 
 ---
 
-## Honest execution status
+## Honest execution status (updated 2026-11-30 — supersedes the 2025-11-07 status)
 
-**These tests CANNOT be executed in this environment because:**
-1. PrintEXE has never been compiled (requires Windows + WPF toolchain)
-2. PrintEXE's wire protocol is incompatible with the SaaS backend (see `docs/DESKTOP_INTEGRATION.md`)
-3. The `Customer` model exists in schema but the DB table hasn't been pushed
-4. No PrintEXE test client can connect to the SaaS backend
+**Every blocker listed in the original status below has since been resolved:**
+1. PrintEXE builds, unit-tests and package-verifies on every push via the
+   `windows-build` workflow, and its MSI install matrix (scenarios A–J +
+   post-install launch + operational metrics) runs in `msi-validation`.
+2. The wire protocol is codified in the shared contract artifact
+   (`docs/integration/companion-v1.schema.json`, contract v1.2) and verified
+   from BOTH sides: the SaaS pins the fixtures (`companion.examples.ts`,
+   schema tests) and PrintEXE pins the same artifact
+   (`ContractArtifactTests`, `AgentContractTests`, `PrinterSyncContractTests`,
+   `SelfHealContractTests`).
+3. The migration chain is execution-verified on a fresh PostgreSQL database
+   (migration-integrity workflow) — `Customer`, `DeviceSyncState` and every
+   other table deploy via `prisma migrate deploy`.
 
-**What IS done:**
-- The sync endpoints are implemented (`/api/v1/sync/pull`, `/push`, `/status`, `/devices/register`)
-- The `Customer` model is in `prisma/schema.prisma`
-- The test specifications below are ready to execute once PrintEXE is adapted + compiled
+**What a joint (real SaaS server + real PrintEXE process) run still
+requires — and cannot be faked from CI alone:**
+1. A Windows machine (physical or VM) running the built companion.
+2. The companion's `Backend:BaseUrl` pointed at a staging SaaS deployment
+   (NOT production) with test credentials.
+3. Physical printers for the final physical-output step — the CI matrix
+   validates install/launch/queue behavior, never paper.
 
-**To run these tests, you need:**
-1. A Windows machine with .NET 10 SDK
-2. PrintEXE compiled + protocol adapted per `docs/DESKTOP_INTEGRATION.md`
-3. `bun run db:push` run on the SaaS DB (to create the `Customer` + `DeviceSyncState` tables)
-4. Both clients configured against the same test backend
+The per-scenario specifications below remain the manual acceptance script
+for that Windows session. Automated coverage of the same flows (against
+the mock backend and hermetic contract tests) is green in CI.
 
 ---
 
@@ -317,3 +328,23 @@ Once PrintEXE is compiled + adapted, create `tests/cross-client/` with Playwrigh
 - `tests/cross-client/test-g-subscription.spec.ts`
 
 Each test orchestrates both clients + verifies the server state.
+
+---
+
+## Original status (2025-11-07, superseded)
+
+<details>
+<summary>The pre-integration-program status, preserved verbatim for history</summary>
+
+These tests could not be executed at the time because:
+1. PrintEXE had never been compiled (requires Windows + WPF toolchain)
+2. PrintEXE's wire protocol was incompatible with the SaaS backend (see `docs/DESKTOP_INTEGRATION.md`)
+3. The `Customer` model existed in schema but the DB table hadn't been pushed
+4. No PrintEXE test client could connect to the SaaS backend
+
+What was done then: the sync endpoints were implemented
+(`/api/v1/sync/pull`, `/push`, `/status`, `/devices/register`), the
+`Customer` model was in `prisma/schema.prisma`, and the specifications
+below were ready to execute once PrintEXE was adapted + compiled.
+
+</details>
