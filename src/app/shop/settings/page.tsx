@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
 import { useApiClient } from '@/components/portal/use-api-client';
 import {
   Card,
@@ -135,9 +137,11 @@ const DAYS: { key: string; label: string }[] = [
 
 const TIMEZONES = [
   'Asia/Kolkata',
-  'Asia/Mumbai',
-  'Asia/Delhi',
-  'Asia/Calcutta',
+  'Asia/Calcutta', // Deprecated IANA alias for Kolkata — resolves fine in
+  // Intl; kept so shops saved with it still display. Asia/Mumbai and
+  // Asia/Delhi are NOT valid IANA zones (Intl.DateTimeFormat throws
+  // RangeError) — they were removed because a shop saved with them
+  // silently loses timezone-correct "today" analytics.
   'Asia/Karachi',
   'Asia/Dhaka',
   'Asia/Dubai',
@@ -174,6 +178,7 @@ function parseHours(json: string | null): BusinessHours {
 
 export default function ShopSettingsPage() {
   const api = useApiClient();
+  const router = useRouter();
   const [shop, setShop] = useState<ShopInfo | null>(null);
   const [qr, setQr] = useState<QrResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -664,8 +669,14 @@ export default function ShopSettingsPage() {
   const downloadShopQr = async (format: 'png' | 'svg') => {
     if (!shop) return;
     const url = `/api/v1/shops/me/qr?format=${format}${format === 'svg' ? '&download=true' : ''}`;
-    const res = await fetch(url, { headers: { Authorization: `Bearer ${api.token ?? ''}` } });
-    if (!res.ok) return;
+    try {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${api.token ?? ''}` } });
+      if (!res.ok) {
+        toast.error('Could not download the QR', {
+          description: `The server returned ${res.status}. Please try again.`,
+        });
+        return;
+      }
     if (format === 'png' && qr?.pngDataUrl) {
       // Use the already-loaded data URL (no second fetch).
       const a = document.createElement('a');
@@ -685,13 +696,23 @@ export default function ShopSettingsPage() {
     a.click();
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(objUrl), 1000);
+    } catch {
+      toast.error('Could not download the QR', {
+        description: 'You appear to be offline. Please try again.',
+      });
+    }
   };
 
   const copyUrl = async () => {
     if (!qr?.customerUrl) return;
     try {
       await navigator.clipboard.writeText(qr.customerUrl);
-    } catch { /* ignore */ }
+      toast.success('Order link copied', { description: qr.customerUrl });
+    } catch {
+      toast.error('Copy failed', {
+        description: 'Please select the link text and copy it manually.',
+      });
+    }
   };
 
   const printQr = () => {
@@ -716,7 +737,9 @@ export default function ShopSettingsPage() {
     const printWin = window.open('', '_blank', 'width=480,height=640,noopener,noreferrer');
     if (!printWin) {
       // Popup blocked — surface to the user instead of silently failing.
-      console.warn('[printQr] popup blocked by browser');
+      toast.error('Popup blocked', {
+        description: 'Your browser blocked the print window. Allow popups for this site and try again.',
+      });
       return;
     }
     const doc = printWin.document;
@@ -773,19 +796,20 @@ export default function ShopSettingsPage() {
     // Trigger print after the image has a chance to decode. Without this,
     // some browsers print a blank page because the data: URL image hasn't
     // loaded yet when print() fires synchronously.
-    img.addEventListener('load', () => {
-      printWin.focus();
-      printWin.print();
-    });
-    // Fallback in case 'load' already fired (cached image) or fails.
-    setTimeout(() => {
+    let printed = false; // one-shot guard — 'load' + fallback must not both print
+    const doPrint = () => {
+      if (printed) return;
+      printed = true;
       try {
         printWin.focus();
         printWin.print();
       } catch {
         // Best-effort — the user can also Ctrl+P.
       }
-    }, 250);
+    };
+    img.addEventListener('load', doPrint);
+    // Fallback in case 'load' already fired (cached image) or fails.
+    setTimeout(doPrint, 250);
   };
 
   // ── Render ──
@@ -843,8 +867,8 @@ export default function ShopSettingsPage() {
       />
 
       {error && (
-        <Card className="border-brand/30 bg-brand-soft">
-          <CardContent className="p-4 text-sm text-brand">⚠ {error}</CardContent>
+        <Card className="border-warning/30 bg-warning-soft">
+          <CardContent className="p-4 text-sm text-warning-foreground">⚠ {error}</CardContent>
         </Card>
       )}
 
@@ -1496,7 +1520,7 @@ export default function ShopSettingsPage() {
                         disabled={upiQrUploading}
                       />
                       <span
-                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md bg-brand px-4 text-sm font-medium text-brand hover:bg-brand/90 ${
+                        className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-md bg-brand px-4 text-sm font-medium text-brand-foreground hover:bg-brand/90 ${
                           upiQrUploading ? 'opacity-50' : ''
                         }`}
                       >
@@ -1685,7 +1709,7 @@ export default function ShopSettingsPage() {
             className="min-h-[44px] gap-1.5"
             onClick={async () => {
               await api.logout();
-              window.location.href = '/shop/login';
+              router.push('/shop/login');
             }}
           >
             <LogOut className="size-4" aria-hidden="true" /> Sign out

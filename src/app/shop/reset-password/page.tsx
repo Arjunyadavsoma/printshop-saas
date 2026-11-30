@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,6 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Loader2, ArrowLeft, ArrowRight, Eye, EyeOff, CheckCircle2, AlertCircle } from 'lucide-react';
 
@@ -46,6 +45,15 @@ export default function ResetPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Cleared on unmount — the success redirect timer previously leaked and
+  // fired router.push after the component was gone.
+  const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (redirectTimer.current) clearTimeout(redirectTimer.current);
+    },
+    [],
+  );
 
   // Basic password strength meter — not a hard gate, just visual guidance.
   // The server enforces min 8 chars; we mirror that here for the meter.
@@ -88,7 +96,7 @@ export default function ResetPasswordPage() {
       }
       setSuccess(true);
       // Redirect to login after a short delay so the user sees the success state.
-      setTimeout(() => router.push('/shop/login'), 2000);
+      redirectTimer.current = setTimeout(() => router.push('/shop/login'), 2000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error — please try again.');
     } finally {
@@ -97,7 +105,7 @@ export default function ResetPasswordPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-page px-4 py-10">
+    <div className="relative flex min-h-screen items-center justify-center bg-[var(--shop-bg)] px-4 py-10">
 
       <div className="w-full max-w-md">
         <Link
@@ -121,7 +129,9 @@ export default function ResetPasswordPage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Printelyx for shops
               </p>
-              <CardTitle className="text-lg font-semibold text-foreground">Choose a new password</CardTitle>
+              {/* Single h1 — CardTitle renders a div; the page previously
+                  had zero headings. */}
+              <h1 className="text-lg font-semibold text-foreground">Choose a new password</h1>
               <CardDescription className="text-sm text-muted-foreground">
                 Enter a new password for your Printelyx account. This link can only be used once
                 and expires 15 minutes after it was sent.

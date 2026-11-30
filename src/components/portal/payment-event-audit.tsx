@@ -17,7 +17,7 @@
  * PaymentEvent model does not store them).
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatINRFromPaise } from '@platform/utils';
 import {
   Group,
@@ -48,9 +48,9 @@ interface PaymentEventRow {
 
 const STATUS_STYLES: Record<string, string> = {
   received: 'text-[var(--label-2)]',
-  processed: 'text-[var(--color-success, #16a34a)]',
+  processed: 'text-[var(--success-text)]',
   skipped: 'text-[var(--label-3)]',
-  failed: 'text-[var(--danger-text, #dc2626)]',
+  failed: 'text-[var(--danger-text)]',
 };
 
 const PAGE_SIZE = 25;
@@ -65,13 +65,19 @@ export function PaymentEventAudit() {
   const [search, setSearch] = useState('');
   const [eventTypeFilter, setEventTypeFilter] = useState('');
   const [providerFilter, setProviderFilter] = useState('');
+  // The debounced search value actually sent to the server. `load` reads
+  // this ref so its identity does not change on every keystroke — the
+  // primary effect below fires once per token/filter/page change, and the
+  // 300ms debounce effect is the ONLY trigger for search changes. Without
+  // this, each keystroke fired two requests (immediate + debounced).
+  const searchRef = useRef('');
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
-      if (search) params.set('q', search);
+      if (searchRef.current) params.set('q', searchRef.current);
       if (eventTypeFilter) params.set('eventType', eventTypeFilter);
       if (providerFilter) params.set('provider', providerFilter);
       const res = await api.request<{ data?: PaymentEventRow[]; pagination?: { total: number } }>(
@@ -91,16 +97,20 @@ export function PaymentEventAudit() {
     } finally {
       setLoading(false);
     }
-  }, [api, offset, search, eventTypeFilter, providerFilter]);
+  }, [api, offset, eventTypeFilter, providerFilter]);
 
   useEffect(() => {
     if (!api.token) return;
     void load();
   }, [api.token, load]);
 
-  // Debounce search (300ms)
+  // Debounce search (300ms) — the only trigger for search changes.
   useEffect(() => {
-    const t = setTimeout(() => { if (offset !== 0) setOffset(0); else void load(); }, 300);
+    const t = setTimeout(() => {
+      searchRef.current = search;
+      if (offset !== 0) setOffset(0); // primary effect refetches via offset
+      else void load();
+    }, 300);
     return () => clearTimeout(t);
   }, [search]);
 
@@ -182,13 +192,13 @@ export function PaymentEventAudit() {
         <>
           {/* Event list */}
           <div className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label="Payment event audit">
+            <table className="w-full min-w-[720px] text-sm" aria-label="Payment event audit">
               <thead>
                 <tr className="border-b border-[var(--hairline)] text-left text-[12px] text-[var(--label-3)]">
                   <th className="py-2 pr-3 font-medium">Event</th>
                   <th className="py-2 pr-3 font-medium">Provider</th>
                   <th className="py-2 pr-3 font-medium">Order</th>
-                  <th className="py-2 pr-3 font-medium">Amount</th>
+                  <th className="py-2 pr-3 font-medium text-right">Amount</th>
                   <th className="py-2 pr-3 font-medium">Status</th>
                   <th className="py-2 pr-3 font-medium">Sig</th>
                   <th className="py-2 pr-3 font-medium">Time</th>
@@ -207,7 +217,7 @@ export function PaymentEventAudit() {
                     <td className="py-2.5 pr-3 text-[var(--label-2)]">
                       {e.orderNumber ?? e.merchantOrderId ?? '—'}
                     </td>
-                    <td className="py-2.5 pr-3 text-[var(--label-2)]">
+                    <td className="py-2.5 pr-3 text-right tabular-nums text-[var(--label-2)]">
                       {e.amountPaise != null ? formatINRFromPaise(e.amountPaise) : '—'}
                     </td>
                     <td className="py-2.5 pr-3">
@@ -217,9 +227,9 @@ export function PaymentEventAudit() {
                     </td>
                     <td className="py-2.5 pr-3">
                       {e.signatureValid ? (
-                        <ShieldCheck className="size-4 text-[var(--color-success, #16a34a)]" aria-label="Signature valid" />
+                        <ShieldCheck className="size-4 text-[var(--success-text)]" aria-label="Signature valid" />
                       ) : (
-                        <ShieldAlert className="size-4 text-[var(--danger-text, #dc2626)]" aria-label="Signature invalid" />
+                        <ShieldAlert className="size-4 text-[var(--danger-text)]" aria-label="Signature invalid" />
                       )}
                     </td>
                     <td className="py-2.5 pr-3 text-[12px] text-[var(--label-2)]">{formatTime(e.receivedAt)}</td>

@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { createDefaultPricingConfig } from '@platform/core/domain';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { Group, TintedButton, PrimaryButton } from '@/components/clear';
@@ -45,11 +46,13 @@ interface Step {
 
 export default function ShopSetupPage() {
   const api = useApiClient();
+  const router = useRouter();
   const [shop, setShop] = useState<ShopInfo | null>(null);
   const [hasPrinter, setHasPrinter] = useState(false);
   const [qrDone, setQrDone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [softError, setSoftError] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = 'Set up your shop · Printelyx';
@@ -63,6 +66,7 @@ export default function ShopSetupPage() {
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setSoftError(null);
     try {
       const [shopR, agentsR, devicesR] = await Promise.all([
         api.request<{ data?: ShopInfo }>('GET', '/api/v1/shops/me'),
@@ -74,6 +78,14 @@ export default function ShopSetupPage() {
       const agents = agentsR.status === 200 && Array.isArray(agentsR.data?.data) ? agentsR.data.data : [];
       const devices = devicesR.status === 200 && Array.isArray(devicesR.data?.data) ? devicesR.data.data : [];
       setHasPrinter(agents.length > 0 || devices.length > 0);
+      // Non-401 failures previously coerced silently to "not done" — the
+      // shopkeeper was told to redo setup that was actually complete.
+      // Surface it as a soft banner (the checklist may still be usable).
+      if (shopR.status !== 200 || agentsR.status !== 200 || devicesR.status !== 200) {
+        setSoftError(
+          'Could not verify every setup step — some may already be done. Check each step on its page before redoing it.',
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error');
     } finally {
@@ -147,6 +159,14 @@ export default function ShopSetupPage() {
         </Group>
       ) : null}
 
+      {softError && !error ? (
+        <Group>
+          <p className="text-sm text-[var(--warning-text)]" role="status">
+            {softError}
+          </p>
+        </Group>
+      ) : null}
+
       <Group padding="rows">
         {steps.map((s) => (
           <Link
@@ -183,11 +203,12 @@ export default function ShopSetupPage() {
       </p>
 
       <div className="flex flex-col gap-2 sm:flex-row">
-        <Link href="/shop/dashboard" className="sm:flex-1">
-          <PrimaryButton className="w-full">
-            {doneCount === steps.length ? 'Go to dashboard' : 'Skip setup for now'}
-          </PrimaryButton>
-        </Link>
+        {/* onClick + router.push instead of <Link> wrapping a <button> —
+            nested interactive elements are invalid HTML (double tab stops,
+            double activation) and flagged by heading/a11y audits. */}
+        <PrimaryButton className="w-full sm:flex-1" onClick={() => router.push('/shop/dashboard')}>
+          {doneCount === steps.length ? 'Go to dashboard' : 'Skip setup for now'}
+        </PrimaryButton>
       </div>
     </div>
   );

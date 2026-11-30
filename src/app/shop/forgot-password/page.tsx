@@ -11,7 +11,6 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Loader2, ArrowLeft, ArrowRight, MailCheck } from 'lucide-react';
 
@@ -60,7 +59,7 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-page px-4 py-10">
+    <div className="relative flex min-h-screen items-center justify-center bg-[var(--shop-bg)] px-4 py-10">
 
       <div className="w-full max-w-md">
         <Link
@@ -84,7 +83,9 @@ export default function ForgotPasswordPage() {
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 Printelyx for shops
               </p>
-              <CardTitle className="text-lg font-semibold text-foreground">Reset your password</CardTitle>
+              {/* Single h1 — CardTitle renders a div; the page previously
+                  had zero headings (screen readers had no page title). */}
+              <h1 className="text-lg font-semibold text-foreground">Reset your password</h1>
               <CardDescription className="text-sm text-muted-foreground">
                 Enter your shop account email and we&apos;ll send you a link to choose a new password.
                 The link lasts 15 minutes and can only be used once.

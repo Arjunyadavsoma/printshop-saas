@@ -42,6 +42,7 @@ import {
   Receipt,
   Users,
   FileBarChart,
+  Calendar,
   TrendingUp,
 } from 'lucide-react';
 
@@ -234,7 +235,11 @@ export default function ReportsPage() {
   }, [rangedOrders]);
 
   // ── Top customers by order value ──
-  const topCustomers = useMemo<CustomerAgg[]>(() => {
+  // The aggregation map is kept separate from the displayed top-10 slice:
+  // "Unique customers" reports the TRUE distinct count. Previously the KPI
+  // read topCustomers.length (hard-capped at 10 by the display slice), so
+  // a shop with 40 customers reported 10.
+  const customerAgg = useMemo(() => {
     const map = new Map<string, CustomerAgg>();
     for (const o of rangedOrders) {
       const phone = (o.customerPhone ?? '').trim();
@@ -255,10 +260,17 @@ export default function ReportsPage() {
         });
       }
     }
-    return Array.from(map.values())
-      .sort((a, b) => b.totalValuePaise - a.totalValuePaise)
-      .slice(0, 10);
+    return map;
   }, [rangedOrders]);
+
+  const topCustomers = useMemo(
+    () =>
+      Array.from(customerAgg.values())
+        .sort((a, b) => b.totalValuePaise - a.totalValuePaise)
+        .slice(0, 10),
+    [customerAgg],
+  );
+  const uniqueCustomers = customerAgg.size;
 
   // ── CSV export of the ranged orders ──
   const exportCSV = () => {
@@ -563,13 +575,18 @@ export default function ReportsPage() {
             </div>
           ) : (
             <div className="px-4 pb-4">
+              {/* Long ranges (e.g. All time) produce many bars; without the
+                  scroll container + per-bar min width they compressed to
+                  ~0px on mobile (40 days × 8px of gap alone exceeds the
+                  card). */}
+              <div className="overflow-x-auto">
               <div
-                className="flex h-48 items-end gap-2"
+                className="flex h-48 min-w-[320px] items-end gap-2"
                 role="img"
                 aria-label={`Bar chart of collected amount per day, ${daily.length} days`}
               >
                 {daily.map((d) => (
-                  <div key={d.date} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+                  <div key={d.date} className="flex min-w-[28px] flex-1 flex-col items-center gap-1">
                     <span className="text-[11px] tabular-nums text-muted-foreground">
                       {d.orders}
                     </span>
@@ -588,6 +605,7 @@ export default function ReportsPage() {
                     </span>
                   </div>
                 ))}
+              </div>
               </div>
               <p className="pt-3 text-xs text-muted-foreground">
                 Bar height = collected amount that day; number above each bar = orders.
@@ -690,7 +708,7 @@ export default function ReportsPage() {
             />
             <TotalCell
               label="Unique customers"
-              value={String(topCustomers.length)}
+              value={String(uniqueCustomers)}
             />
             <TotalCell
               label="Refund rate"
@@ -710,7 +728,7 @@ export default function ReportsPage() {
 /* ── Local UI helpers ────────────────────────────────────────────────── */
 
 function CalendarIcon() {
-  return <FileBarChart className="size-4 opacity-70" aria-hidden="true" />;
+  return <Calendar className="size-4 opacity-70" aria-hidden="true" />;
 }
 
 function RevenueCard({

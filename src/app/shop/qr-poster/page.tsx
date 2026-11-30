@@ -14,6 +14,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { toast } from 'sonner';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { Group, TintedButton, PrimaryButton } from '@/components/clear';
 import { Download, Printer, QrCode, Copy, Check } from 'lucide-react';
@@ -88,7 +89,11 @@ export default function ShopQrPosterPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      /* clipboard unavailable — the URL is visible below */
+      // Clipboard API blocked (e.g. insecure context) — the shopkeeper
+      // needs to know WHY nothing happened, not a silent no-op.
+      toast.error('Copy failed', {
+        description: 'Select the link text below and copy it manually.',
+      });
     }
   };
 

@@ -973,7 +973,7 @@ export default function ShopRegisterPage() {
                   {error && (
                     <div
                       role="alert"
-                      className="rounded-[10px] border border-[var(--shop-danger)]/30 bg-[#FEF2F2] px-3 py-2 text-[14px] text-[var(--shop-danger)]"
+                      className="rounded-[10px] border border-[var(--shop-danger)]/30 bg-[var(--danger-tint)] px-3 py-2 text-[14px] text-[var(--shop-danger)]"
                     >
                       {error}
                     </div>

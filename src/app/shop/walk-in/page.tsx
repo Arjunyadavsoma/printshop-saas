@@ -104,26 +104,42 @@ export default function ShopWalkInPage() {
   const [serverTotalPaise, setServerTotalPaise] = useState<number | null>(null);
   const [serverPages, setServerPages] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [setupError, setSetupError] = useState<string | null>(null);
 
   useEffect(() => {
     document.title = 'Print a file · Printelyx';
   }, []);
 
-  useEffect(() => {
+  const loadSetup = useCallback(async () => {
     if (!api.token) return;
-    void (async () => {
-      try {
-        const [shopR, agentsR] = await Promise.all([
-          api.request<{ data?: ShopInfo }>('GET', '/api/v1/shops/me'),
-          api.request<{ data?: AgentRow[] }>('GET', '/api/v1/shops/me/agents'),
-        ]);
-        if (shopR.status === 200 && shopR.data?.data) setShop(shopR.data.data);
-        if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
-      } catch {
-        /* estimate falls back to "—" without pricing */
+    setSetupError(null);
+    try {
+      const [shopR, agentsR] = await Promise.all([
+        api.request<{ data?: ShopInfo }>('GET', '/api/v1/shops/me'),
+        api.request<{ data?: AgentRow[] }>('GET', '/api/v1/shops/me/agents'),
+      ]);
+      if (shopR.status === 200 && shopR.data?.data) setShop(shopR.data.data);
+      if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
+      if (shopR.status !== 200) {
+        // The Print button stays disabled without the shop (no price list
+        // to estimate against) — the shopkeeper must see WHY, not a dead
+        // button. Previously this failed silently.
+        setSetupError(
+          shopR.status === 401
+            ? 'Session expired — please log in again.'
+            : `Could not load your shop profile (server returned ${shopR.status}). Printing needs it for pricing.`,
+        );
       }
-    })();
+    } catch {
+      setSetupError(
+        'Could not load your shop profile — you appear to be offline. Printing needs it for pricing.',
+      );
+    }
   }, [api, api.token]);
+
+  useEffect(() => {
+    void loadSetup();
+  }, [loadSetup]);
 
   // Live estimate from the price list (single-sided A4 rates).
   const estimatePaise = useMemo(() => {
@@ -347,6 +363,17 @@ export default function ShopWalkInPage() {
           <p className="text-sm text-[var(--danger-text)]" role="alert">
             {error}
           </p>
+        </Group>
+      ) : null}
+
+      {setupError ? (
+        <Group>
+          <p className="text-sm text-[var(--danger-text)]" role="alert">
+            {setupError}
+          </p>
+          <div className="mt-3">
+            <TintedButton onClick={() => void loadSetup()}>Try again</TintedButton>
+          </div>
         </Group>
       ) : null}
 

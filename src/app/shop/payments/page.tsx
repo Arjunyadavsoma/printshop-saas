@@ -228,7 +228,7 @@ export default function ShopPaymentsPage() {
           </p>
         </div>
         {pending.length > 0 ? (
-          <div className="hidden md:block">
+          <div>
             <TintedButton disabled={confirmingAll} onClick={() => void confirmAll()}>
               <CheckCheck className="size-4" aria-hidden="true" />
               {confirmingAll ? 'Confirming…' : `Confirm all (${pending.length})`}
@@ -326,7 +326,7 @@ export default function ShopPaymentsPage() {
       </Group>
 
       {/* Summary */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-3">
         <Group>
           <p className="text-xs text-[var(--label-2)]">UPI today</p>
           <p className="mt-1 text-xl font-bold tabular-nums text-[var(--label)]">

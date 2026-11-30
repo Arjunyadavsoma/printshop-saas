@@ -20,7 +20,7 @@
  * Phase 10). The old "device-only" limitation note was stale and is gone.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatINRFromPaise } from '@platform/utils';
@@ -170,9 +170,16 @@ export default function ShopDashboardPage() {
   }, []);
 
   // Feature 6.7 fix (DASH-2): seed toggle state from the SERVER.
-  // The PATCH /api/v1/shops/me endpoint now accepts isActive + acceptingOrders.
+  // Phase 10 fix (toggle race): seed ONCE per shop id, not on every `shop`
+  // object identity change. A silent realtime refetch that returns
+  // pre-PATCH state used to re-seed the switches mid-save, visibly
+  // flipping the user's change back; the persist effect then re-PATCHed.
+  // Seeding once per shop keeps the user's position authoritative until
+  // the server confirms it (persistToggle reconciles `shop` on success).
+  const seededShopIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (shop) {
+    if (shop && seededShopIdRef.current !== shop.id) {
+      seededShopIdRef.current = shop.id;
       setOpen(Boolean(shop.isActive));
       setAccepting(Boolean(shop.acceptingOrders ?? true));
     }
@@ -190,6 +197,9 @@ export default function ShopDashboardPage() {
           if (res.status !== 200) {
             setSaveError(`Could not save (server responded ${res.status}). Check your connection and try again.`);
           } else {
+            // Reconcile the local shop snapshot so a later stale refetch
+            // (raced against this PATCH) cannot resurrect the old value.
+            setShop((prev) => (prev ? { ...prev, ...body } : prev));
             window.localStorage.setItem(cacheKey, value ? '1' : '0');
           }
         })
@@ -237,6 +247,11 @@ export default function ShopDashboardPage() {
         }
         if (ordersR.status === 200 && ordersR.data?.data) setOrders(ordersR.data.data);
         else if (ordersR.status === 401) setError('Session expired. Please log in again.');
+        else if (!silent) {
+          // Phase 10 fix (swallowed load errors): an orders 500 used to
+          // leave stale numbers looking live with zero feedback.
+          setError(`Could not load orders (server returned ${ordersR.status}).`);
+        }
         if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
         if (analyticsR.status === 200 && analyticsR.data?.data) { setAnalytics(analyticsR.data.data); setAnalyticsBlocked(false); }
         else if (analyticsR.status === 403) setAnalyticsBlocked(true);
@@ -287,11 +302,19 @@ export default function ShopDashboardPage() {
     () => orders.filter((o) => o.status === 'awaiting_payment'),
     [orders],
   );
-const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, shop?.timezone ?? undefined)), [orders]);
+const todaysOrders = useMemo(
+    () => orders.filter((o) => isToday(o.createdAt, shop?.timezone ?? undefined)),
+    // Phase 10: include shop?.timezone in deps — when the shop profile
+    // arrives after the orders (one fetch retried), "today" no longer
+    // recomputes against the default zone until the next orders change.
+    [orders, shop?.timezone],
+  );
   const collectedTodayPaise = useMemo(
     () =>
       todaysOrders
-        .filter((o) => o.paidAt !== null)
+        // Phase 10: refunded money was returned — counting it inflates
+        // "Collected so far". Paid-and-refunded orders leave the takings.
+        .filter((o) => o.paidAt !== null && o.status !== 'refunded')
         .reduce((acc, o) => acc + o.totalAmountPaise, 0),
     [todaysOrders],
   );

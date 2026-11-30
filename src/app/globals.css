@@ -321,6 +321,25 @@
 }
 
 /* ════════════════════════════════════════════════════════════════════
+   STEEL COUNTER SCOPE (shopkeeper surfaces)
+   Applied on ShopShell's root and the bare-auth branch of
+   shop/layout.tsx — every /shop surface. Remaps the consumer Clear
+   accent family to the shopkeeper violet so shared Clear components
+   (TintedButton, Switch, StatusPill, Badge), bg-brand / bg-primary
+   theme utilities, and the *:focus-visible ring resolve to the shop
+   identity without touching the consumer storefront or admin console.
+   The cascade resolves these on the wrapper, so dark-mode :root values
+   do not leak into shop surfaces either. Never apply outside /shop.
+   ════════════════════════════════════════════════════════════════════ */
+.shop-surface {
+  --accent: var(--shop-accent);
+  --accent-press: var(--shop-accent-press);
+  --accent-tint: var(--shop-accent-soft);
+  --accent-tint-text: var(--shop-accent);
+  --on-accent: #ffffff;
+}
+
+/* ════════════════════════════════════════════════════════════════════
    DARK MODE
    Layered surfaces from ~#000 to ~#1C1C1E (not flat grey slabs).
    AA re-verified. Dots and colour gradient still obvious.

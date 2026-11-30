@@ -471,7 +471,10 @@ export default function ShopDevicesPage() {
     () => devices.filter((d) => d.isOnline && d.isEnabled).length,
     [devices],
   );
-  const offlineCount = devices.length - onlineCount;
+  // A device flagged online but paused (isEnabled=false) is NOT offline —
+  // it has its own Paused tile. Previously every paused device was counted
+  // here, inflating the Offline number.
+  const offlineCount = useMemo(() => devices.filter((d) => !d.isOnline).length, [devices]);
   const enabledCount = devices.filter((d) => d.isEnabled).length;
   const disabledCount = devices.length - enabledCount;
 
@@ -614,7 +617,7 @@ export default function ShopDevicesPage() {
       <Card className="bg-surface">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
-            <Printer className="size-4 text-brand" aria-hidden="true" />
+            <Printer className="size-4 text-muted-foreground" aria-hidden="true" />
             Add printer
           </CardTitle>
           <CardDescription className="text-sm text-muted-foreground">
@@ -891,18 +894,41 @@ interface DeviceCommandView {
 }
 
 const COMMAND_STATUS_META: Record<string, { label: string; cls: string }> = {
+  // Status Trinity only (DESIGN.md): violet tint for in-flight toward the
+  // device, success for completed, danger for failed/rejected, muted for
+  // neutral/terminal-no-op. Raw sky/amber/emerald/rose/zinc Tailwind colors
+  // were replaced — they sat outside the --shop token set and outside the
+  // trinity (#16A34A / #D97706 / #DC2626).
   requested: { label: 'Requested', cls: 'bg-muted text-muted-foreground border-border' },
-  delivered: { label: 'Delivered', cls: 'bg-sky-100 text-sky-800 border-sky-300' },
-  accepted: { label: 'Accepted', cls: 'bg-sky-100 text-sky-800 border-sky-300' },
-  executing: { label: 'Executing', cls: 'bg-amber-100 text-amber-900 border-amber-300' },
-  succeeded: { label: 'Succeeded', cls: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
-  failed: { label: 'Failed', cls: 'bg-rose-100 text-rose-800 border-rose-300' },
-  expired: { label: 'Expired', cls: 'bg-zinc-100 text-zinc-600 border-zinc-300' },
-  cancelled: { label: 'Cancelled', cls: 'bg-zinc-100 text-zinc-600 border-zinc-300' },
+  delivered: { label: 'Delivered', cls: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)] border-[var(--accent-tint)]' },
+  accepted: { label: 'Accepted', cls: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)] border-[var(--accent-tint)]' },
+  executing: { label: 'Executing', cls: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)] border-[var(--accent-tint)]' },
+  succeeded: { label: 'Succeeded', cls: 'bg-[var(--success-tint)] text-[var(--success-text)] border-[var(--success-tint)]' },
+  failed: { label: 'Failed', cls: 'bg-[var(--danger-tint)] text-[var(--danger-text)] border-[var(--danger-tint)]' },
+  rejected: { label: 'Rejected', cls: 'bg-[var(--danger-tint)] text-[var(--danger-text)] border-[var(--danger-tint)]' },
+  expired: { label: 'Expired', cls: 'bg-muted text-muted-foreground border-border' },
+  cancelled: { label: 'Cancelled', cls: 'bg-muted text-muted-foreground border-border' },
 };
 
+/* Mirrors src/lib/queue/device-health.ts (the server-side single source of
+ * truth): a device is STALE when it is flagged online but its heartbeat
+ * predates 90s (3× the 15s cadence) — e.g. the PC crashed and the sweep
+ * has not flipped isOnline yet. The shopkeeper sees "Stale" (warning)
+ * instead of a green "Online" badge that lies. */
+const DEVICE_STALE_MS = 90_000;
+
+type DeviceHealth = 'online' | 'stale' | 'offline';
+
+function deviceHealth(d: { isOnline: boolean; lastSeenAt: string | null }): DeviceHealth {
+  if (!d.isOnline) return 'offline';
+  if (!d.lastSeenAt || Date.now() - new Date(d.lastSeenAt).getTime() > DEVICE_STALE_MS) {
+    return 'stale';
+  }
+  return 'online';
+}
+
 function CommandStatusBadge({ status }: { status: string }) {
-  const v = COMMAND_STATUS_META[status] ?? { label: status, cls: 'bg-zinc-100 text-zinc-700 border-zinc-300' };
+  const v = COMMAND_STATUS_META[status] ?? { label: status, cls: 'bg-muted text-muted-foreground border-border' };
   return (
     <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${v.cls}`}>
       {v.label}
@@ -1014,7 +1040,11 @@ function CommandsPanel({ api, deviceId }: { api: ReturnType<typeof useApiClient>
             {resultText && (
               <p
                 className={`mt-1 text-[11px] ${
-                  c.status === 'failed' ? 'text-rose-700' : c.status === 'succeeded' ? 'text-emerald-700' : 'text-muted-foreground'
+                  c.status === 'failed' || c.status === 'rejected'
+                    ? 'text-[var(--danger-text)]'
+                    : c.status === 'succeeded'
+                      ? 'text-[var(--success-text)]'
+                      : 'text-muted-foreground'
                 }`}
               >
                 {resultText}
@@ -1058,6 +1088,7 @@ function DeviceCard({
   }, [renameOpen, device.name]);
 
   const lastSeen = device.lastSeenAt ? timeAgo(device.lastSeenAt) : 'Never';
+  const health = deviceHealth(device);
   const isBusy = isToggling;
   const activeCommandKey = sendingCommandKey;
   const commandDropdownBusy =
@@ -1070,24 +1101,31 @@ function DeviceCard({
     <Card
       className={cn(
         'flex flex-col bg-surface',
-        device.isOnline ? 'border-success/30' : 'border-border',
+        health === 'online'
+          ? 'border-success/30'
+          : health === 'stale'
+            ? 'border-warning/30'
+            : 'border-border',
         !device.isEnabled && 'opacity-80',
       )}
     >
       <CardHeader className="gap-2 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 flex-col gap-1">
-            {/* Online indicator dot + name */}
+            {/* Online indicator dot + name — decorative: the labelled badge
+                below carries the state, so the dot is aria-hidden (it used to
+                duplicate the announcement). */}
             <div className="flex items-center gap-2">
               <span
                 className={cn(
                   'inline-block size-2.5 shrink-0 rounded-full',
-                  device.isOnline
+                  health === 'online'
                     ? 'bg-success'
-                    : 'bg-muted-foreground/40',
+                    : health === 'stale'
+                      ? 'bg-warning'
+                      : 'bg-muted-foreground/40',
                 )}
-                role="img"
-                aria-label={device.isOnline ? 'Online' : 'Offline'}
+                aria-hidden="true"
               />
               {renameOpen ? (
                 <Input
@@ -1119,13 +1157,15 @@ function DeviceCard({
                 variant="outline"
                 className={cn(
                   'gap-1.5',
-                  device.isOnline
+                  health === 'online'
                     ? 'border-success/30 bg-success-soft text-success'
-                    : 'border-border bg-muted text-muted-foreground',
+                    : health === 'stale'
+                      ? 'border-warning/30 bg-warning-soft text-warning-foreground'
+                      : 'border-border bg-muted text-muted-foreground',
                 )}
               >
                 <Wifi className="size-3" aria-hidden="true" />
-                {device.isOnline ? 'Online' : 'Offline'}
+                {health === 'online' ? 'Online' : health === 'stale' ? 'Stale' : 'Offline'}
               </Badge>
               <Badge
                 variant="outline"
@@ -1388,7 +1428,7 @@ function PairingDialog({
       <DialogContent className="max-w-[95vw] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Monitor className="size-5 text-brand" aria-hidden="true" />
+            <Monitor className="size-5 text-muted-foreground" aria-hidden="true" />
             Pair a PrintEXE PC
           </DialogTitle>
           <DialogDescription>
@@ -1421,13 +1461,15 @@ function PairingDialog({
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Countdown banner */}
+            {/* Countdown banner — a non-interactive status surface, so it
+                uses neutral ink (not the violet accent, which DESIGN.md
+                reserves for clickable/active/focused elements). */}
             <div
               className={cn(
                 'flex items-center gap-2 rounded-md border px-3 py-2 text-xs',
                 expired
                   ? 'border-danger/30 bg-danger-soft text-danger'
-                  : 'border-brand/30 bg-brand-soft text-brand',
+                  : 'border-border bg-muted text-foreground',
               )}
               role="status"
               aria-live="polite"

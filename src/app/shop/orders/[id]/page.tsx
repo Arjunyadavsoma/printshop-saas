@@ -144,7 +144,7 @@ function PageTiles({ file }: { file: PrintFile }) {
           className={[
             'flex h-8 w-6 items-end justify-start rounded-[4px] p-0.5 text-[9px] font-semibold',
             isColor
-              ? 'bg-gradient-to-br from-[#E6D9F3] via-[#DFDCF7] to-[#F7EFD2] text-[#5B4A8A]'
+              ? 'bg-[var(--pg-colour-bg)] text-[var(--label)]'
               : 'bg-[var(--fill)] text-[var(--label-3)]',
           ].join(' ')}
         >
@@ -176,6 +176,10 @@ export default function ShopOrderDetailPage() {
   const [rejectReason, setRejectReason] = useState(
     'Payment not received. Please re-check the UTR and try again.',
   );
+  // Two-state Reject guard: the first click arms the destructive action
+  // (label changes to the explicit consequence), the second click fires it.
+  // Rejecting notifies the customer — it must never be a single mis-click.
+  const [rejectArmed, setRejectArmed] = useState(false);
   const [method, setMethod] = useState<'upi' | 'counter_cash' | 'counter_upi'>('upi');
 
   useEffect(() => {
@@ -302,7 +306,7 @@ export default function ShopOrderDetailPage() {
   if (loading) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-[28px] font-bold text-[var(--label)]">Loading…</h1>
+        <p className="text-[28px] font-bold text-[var(--label)]">Loading…</p>
         <p className="text-sm text-[var(--label-2)]">Fetching the order detail.</p>
       </div>
     );
@@ -472,10 +476,16 @@ export default function ShopOrderDetailPage() {
                       <span className="block text-sm text-[var(--label-2)]">Colour printer</span>
                     </span>
                     <StatusPill
-                      status={order.status === 'ready' || order.status === 'collected' ? 'ready' : 'printing'}
+                      status={
+                        order.status === 'awaiting_payment'
+                          ? 'pending'
+                          : order.status === 'ready' || order.status === 'collected'
+                            ? 'ready'
+                            : 'printing'
+                      }
                       label={
                         order.status === 'awaiting_payment'
-                          ? 'Queued'
+                          ? 'Waiting on payment'
                           : order.status === 'ready' || order.status === 'collected'
                             ? 'Done'
                             : 'Queued'
@@ -496,10 +506,16 @@ export default function ShopOrderDetailPage() {
                       <span className="block text-sm text-[var(--label-2)]">B&amp;W printer</span>
                     </span>
                     <StatusPill
-                      status={order.status === 'ready' || order.status === 'collected' ? 'ready' : 'printing'}
+                      status={
+                        order.status === 'awaiting_payment'
+                          ? 'pending'
+                          : order.status === 'ready' || order.status === 'collected'
+                            ? 'ready'
+                            : 'printing'
+                      }
                       label={
                         order.status === 'awaiting_payment'
-                          ? 'Queued'
+                          ? 'Waiting on payment'
                           : order.status === 'ready' || order.status === 'collected'
                             ? 'Done'
                             : 'Queued'
@@ -543,10 +559,21 @@ export default function ShopOrderDetailPage() {
             <div className="flex flex-col gap-2 sm:flex-row">
               <DestructiveButton
                 disabled={busy !== null}
-                onClick={onReject}
+                onClick={() => {
+                  if (!rejectArmed) {
+                    setRejectArmed(true);
+                    return;
+                  }
+                  setRejectArmed(false);
+                  onReject();
+                }}
                 className="sm:flex-1"
               >
-                {busy === 'reject' ? 'Rejecting…' : 'Reject'}
+                {busy === 'reject'
+                  ? 'Rejecting…'
+                  : rejectArmed
+                    ? 'Really reject? Customer is notified'
+                    : 'Reject'}
               </DestructiveButton>
               <PrimaryButton
                 disabled={busy !== null}

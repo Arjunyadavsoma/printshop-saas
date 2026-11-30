@@ -104,10 +104,12 @@ export default function ShopBillingPage() {
           <p className="text-sm text-[var(--label-2)]">Loading billing…</p>
         ) : (
           <dl className="flex flex-col gap-3 text-[15px]">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-3">
               <dt className="text-[var(--label-2)]">Plan</dt>
               <dd className="font-semibold text-[var(--label)]">
-                {tier === '—' ? 'Standard' : tier.charAt(0).toUpperCase() + tier.slice(1)}
+                {/* Honest data: an unset tier is shown as "Not set", not
+                    silently upgraded to "Standard". */}
+                {tier === '—' ? 'Not set' : tier.charAt(0).toUpperCase() + tier.slice(1)}
                 <span className="block text-right text-xs font-normal text-[var(--label-2)]">
                   Flat monthly fee, no commission
                 </span>
@@ -120,9 +122,18 @@ export default function ShopBillingPage() {
             <div className="flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-3">
               <dt className="text-[var(--label-2)]">Status</dt>
               <dd>
+                {/* Only genuinely bad states render danger; trial/grace are
+                    warnings, not errors (previously EVERY inactive state
+                    rendered the danger pill). */}
                 <StatusPill
-                  status={active ? 'ready' : 'error'}
-                  label={active ? 'Active' : state}
+                  status={
+                    active
+                      ? 'ready'
+                      : state === 'past_due' || state === 'suspended' || state === 'cancelled'
+                        ? 'error'
+                        : 'pending'
+                  }
+                  label={active ? 'Active' : state === 'trialing' ? 'Trial' : state}
                 />
               </dd>
             </div>

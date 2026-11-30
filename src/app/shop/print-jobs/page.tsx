@@ -18,6 +18,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
 import {
   Group,
@@ -32,7 +33,9 @@ interface PrintJob {
   jobId: string;
   fileId: string;
   fileName: string | null;
-  status: 'queued' | 'printing' | 'completed' | 'failed' | 'needs_review' | 'cancelled';
+  // Backend TaskStatus (state-machine.ts) is 12 states; the API returns
+  // status verbatim, so type it as the full string set, not a UI subset.
+  status: string;
   attempts: number;
   lastError: string | null;
   startedAt: string | null;
@@ -42,6 +45,14 @@ interface PrintJob {
   deviceId: string | null;
   deviceName: string | null;
   devicePrinterName: string | null;
+}
+
+/** Job statuses the shopkeeper must review (unknown physical outcome —
+ * never auto-retried; the operator records what actually happened). */
+const REVIEW_STATUSES = ['needs_review', 'uncertain'];
+
+function isReviewStatus(s: string): boolean {
+  return REVIEW_STATUSES.includes(s);
 }
 
 type Filter = 'needs_review' | 'all';
@@ -61,21 +72,38 @@ function timeAgoShort(iso: string | null): string {
   }
 }
 
-const STATUS_LABEL: Record<PrintJob['status'], string> = {
+/* Complete TaskStatus coverage (12 backend states) + safe fallback so an
+ * unknown value can never render an empty/uncoloured pill. Status Trinity:
+ * violet tint = in flight toward/inside the printer, success = printed,
+ * warning = unknown outcome needing the operator, danger = failed,
+ * muted = neutral/terminal-no-op. Every pill carries a text label. */
+const STATUS_LABEL: Record<string, string> = {
   queued: 'Queued',
+  dispatched: 'Dispatched',
+  assigned: 'Assigned',
+  received: 'Received',
   printing: 'Printing',
+  spooled: 'Sent to printer',
+  printed: 'Printed',
   completed: 'Completed',
-  failed: 'Failed',
+  uncertain: 'Uncertain — needs review',
   needs_review: 'Needs review',
+  failed: 'Failed',
   cancelled: 'Cancelled',
 };
 
-const STATUS_TONE: Record<PrintJob['status'], string> = {
+const STATUS_TONE: Record<string, string> = {
   queued: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]',
+  dispatched: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]',
+  assigned: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]',
+  received: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]',
   printing: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]',
+  spooled: 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]',
+  printed: 'bg-[var(--success-tint)] text-[var(--success-text)]',
   completed: 'bg-[var(--success-tint)] text-[var(--success-text)]',
-  failed: 'bg-[var(--danger-tint)] text-[var(--danger-text)]',
+  uncertain: 'bg-[var(--warning-tint)] text-[var(--warning-text)]',
   needs_review: 'bg-[var(--warning-tint)] text-[var(--warning-text)]',
+  failed: 'bg-[var(--danger-tint)] text-[var(--danger-text)]',
   cancelled: 'bg-[var(--fill)] text-[var(--label-2)]',
 };
 
@@ -93,18 +121,20 @@ export default function ShopPrintJobsPage() {
     document.title = 'Print jobs · Printelyx';
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    // Silent refresh keeps the current rows on screen (post-resolve reload
+    // must not blank the list to "Loading jobs…").
+    if (!opts?.silent) setLoading(true);
     setError(null);
     try {
       const r = await api.request<{ data?: PrintJob[] }>('GET', '/api/v1/shops/me/jobs');
       if (r.status === 200 && r.data?.data) setJobs(r.data.data);
       else if (r.status === 401) setError('Session expired. Please log in again.');
-      else setError('Could not load print jobs.');
+      else if (!opts?.silent) setError('Could not load print jobs.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error');
+      if (!opts?.silent) setError(err instanceof Error ? err.message : 'Network error');
     } finally {
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     }
   }, [api]);
 
@@ -114,11 +144,14 @@ export default function ShopPrintJobsPage() {
   }, [api.token, load]);
 
   const visible = useMemo(
-    () => (filter === 'needs_review' ? jobs.filter((j) => j.status === 'needs_review') : jobs),
+    () =>
+      filter === 'needs_review'
+        ? jobs.filter((j) => isReviewStatus(j.status))
+        : jobs,
     [jobs, filter],
   );
   const needsReviewCount = useMemo(
-    () => jobs.filter((j) => j.status === 'needs_review').length,
+    () => jobs.filter((j) => isReviewStatus(j.status)).length,
     [jobs],
   );
 
@@ -145,7 +178,7 @@ export default function ShopPrintJobsPage() {
             ? `"${job.fileName ?? 'Job'}" recorded as printed.`
             : `"${job.fileName ?? 'Job'}" recorded as not printed.`,
         );
-        await load();
+        await load({ silent: true });
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'Network error');
       } finally {
@@ -162,9 +195,9 @@ export default function ShopPrintJobsPage() {
         <p className="text-sm text-[var(--label-2)]">
           Jobs the printer couldn&apos;t confirm — check the paper, then record what actually
           happened. The order queue lives at{' '}
-          <a href="/shop/orders" className="font-medium text-[var(--accent)]">
+          <Link href="/shop/orders" className="font-medium text-[var(--accent)]">
             Orders
-          </a>
+          </Link>
           .
         </p>
       </div>
@@ -238,14 +271,22 @@ export default function ShopPrintJobsPage() {
                       {j.lastError}
                     </span>
                   ) : null}
+                  {j.status === 'uncertain' ? (
+                    <span className="mt-1 block text-sm text-[var(--warning-text)]">
+                      The device never reported back — the paper may or may not
+                      have printed. Check the tray before recording the outcome.
+                    </span>
+                  ) : null}
                 </span>
                 <span
-                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${STATUS_TONE[j.status]}`}
+                  className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${
+                    STATUS_TONE[j.status] ?? 'bg-[var(--fill)] text-[var(--label-2)]'
+                  }`}
                 >
-                  {STATUS_LABEL[j.status]}
+                  {STATUS_LABEL[j.status] ?? j.status}
                 </span>
               </div>
-              {j.status === 'needs_review' ? (
+              {isReviewStatus(j.status) ? (
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <PrimaryButton
                     size="compact"
@@ -256,6 +297,7 @@ export default function ShopPrintJobsPage() {
                     {resolvingId === j.jobId ? 'Saving…' : 'It printed'}
                   </PrimaryButton>
                   <TintedButton
+                    size="compact"
                     disabled={resolvingId === j.jobId}
                     onClick={() => void resolve(j, 'failed')}
                   >

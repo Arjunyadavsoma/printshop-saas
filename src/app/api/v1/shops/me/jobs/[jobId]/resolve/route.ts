@@ -15,21 +15,25 @@ const ResolveSchema = z.object({
 /**
  * POST /api/v1/shops/me/jobs/{jobId}/resolve — shopkeeper-authed (JWT).
  *
- * Operator resolution for a job parked in `needs_review` by a device whose
- * spooler outcome could not be established (uncertain physical print). This
- * is the authoritative website-side counterpart of the device's local
- * resolution: the shopkeeper checks the printer, decides whether the paper
- * actually printed, and records the outcome here.
+ * Operator resolution for a job parked in `needs_review` (device could
+ * not establish the spooler outcome) OR `uncertain` (lease-expiry sweep
+ * flipped a dispatched/printing job whose device never reported back —
+ * crash, power loss, network cut). Both states mean the same thing to
+ * the operator: the physical outcome is UNKNOWN and must never be
+ * auto-retried; the shopkeeper checks the printer and records what
+ * actually happened. This is the authoritative website-side counterpart
+ * of the device's local resolution.
  *
- * Guarantees (Phase D):
- * - Only jobs in `needs_review` can be resolved (conditional update — a
- *   concurrent device report that already moved the job wins and we return
- *   409 JOB_NOT_IN_NEEDS_REVIEW).
+ * Guarantees (Phase D + Phase 10):
+ * - Only jobs in `needs_review` or `uncertain` can be resolved
+ *   (conditional update on the job's CURRENT status — a concurrent
+ *   device report or sweep that already moved the job wins and we
+ *   return 409 JOB_NOT_IN_NEEDS_REVIEW).
  * - The resolved job is terminal: a later duplicate device report is
  *   idempotent-skipped, and the job can never be re-queued by the device
- *   (no automatic retry exists for needs_review).
- * - WHO resolved it, WHEN, the outcome and the optional note are recorded in
- *   the audit log (`job.resolved`).
+ *   (no automatic retry exists for either review state).
+ * - WHO resolved it, WHEN, the outcome and the optional note are recorded
+ *   in the audit log (`job.resolved`).
  * - Realtime job.completed / job.failed keeps dashboards in sync.
  *
  * Explicit confirmation is inherent: another physical attempt requires the
@@ -60,24 +64,29 @@ export const POST = withRateLimit(
       const body = ResolveSchema.parse(await req.json());
       const job = await repos.printJobs.findByIdAndShop(id, shopId);
       if (!job) throw new NotFoundError('Job not found in your shop.');
-      if (job.status !== 'needs_review') {
+      // Phase 10: `uncertain` joins `needs_review` as operator-resolvable.
+      // Phase 9's cancel_job rejection already directs uncertain jobs here —
+      // before this fix the endpoint itself rejected them (contract bug).
+      if (job.status !== 'needs_review' && job.status !== 'uncertain') {
         throw new AppError(
-          `Job is '${job.status}' — only jobs parked in needs_review can be resolved.`,
+          `Job is '${job.status}' — only jobs parked in needs_review or uncertain (unknown print outcome) can be resolved.`,
           'JOB_NOT_IN_NEEDS_REVIEW',
           409,
         );
       }
 
       const now = new Date();
+      // Conditional update on the job's CURRENT status preserves the
+      // read-check-write race guarantee for both resolvable states.
       const resolved = body.outcome === 'completed'
         ? await container.db.update(
             'printJob',
-            { id, shopId, status: 'needs_review' },
+            { id, shopId, status: job.status },
             { status: 'completed', completedAt: now },
           )
         : await container.db.update(
             'printJob',
-            { id, shopId, status: 'needs_review' },
+            { id, shopId, status: job.status },
             { status: 'failed', lastError: body.note ?? 'Resolved by operator as failed', attempts: (job.attempts ?? 0) + 1 },
           );
       if (resolved.length === 0) {
@@ -114,7 +123,7 @@ export const POST = withRateLimit(
             note: body.note ?? null,
             resolvedAt: now.toISOString(),
             resolvedByRole: claims.role,
-            priorStatus: 'needs_review',
+            priorStatus: job.status,
           }),
           ip: req.headers.get('x-forwarded-for') || null,
           createdAt: now,

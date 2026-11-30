@@ -24,6 +24,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
 import {
@@ -141,6 +142,7 @@ const COLUMN_DEFS: Array<{ key: Column; label: string }> = [
 
 export default function ShopOrdersPage() {
   const api = useApiClient();
+  const router = useRouter();
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -155,6 +157,14 @@ export default function ShopOrdersPage() {
 
   useEffect(() => {
     document.title = 'Orders · Printelyx';
+  }, []);
+
+  // The customers directory links here as /shop/orders?phone=<number> so a
+  // row click filters to that customer's orders. Seed the search box from
+  // the URL once on mount (window access must stay client-side).
+  useEffect(() => {
+    const phone = new URLSearchParams(window.location.search).get('phone');
+    if (phone) setSearch(phone);
   }, []);
 
   const load = useCallback(async () => {
@@ -276,11 +286,11 @@ export default function ShopOrdersPage() {
             {hiddenCount > 0 ? ` · ${hiddenCount} cancelled / refunded (table only)` : ''}
           </p>
         </div>
-        <Link href="/shop/walk-in">
-          <TintedButton>
-            <Plus className="size-4" aria-hidden="true" /> Add walk-in
-          </TintedButton>
-        </Link>
+        {/* onClick + router.push — a <Link> wrapping a <button> is invalid
+            nested-interactive HTML (double tab stop, double activation). */}
+        <TintedButton onClick={() => router.push('/shop/walk-in')}>
+          <Plus className="size-4" aria-hidden="true" /> Add walk-in
+        </TintedButton>
       </div>
 
       {error ? (
@@ -424,7 +434,7 @@ export default function ShopOrdersPage() {
               value={tableFilter}
               onChange={(v) => setTableFilter(v as 'all' | 'unpaid')}
               options={[
-                { value: 'all', label: 'All printers' },
+                { value: 'all', label: 'All orders' },
                 { value: 'unpaid', label: 'Unpaid' },
               ]}
             />
@@ -498,7 +508,7 @@ export default function ShopOrdersPage() {
             )}
           </Group>
         ) : (
-          <div className="grid grid-cols-4 items-start gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 items-start gap-3">
             {COLUMN_DEFS.map((col) => {
               const rows = buckets[col.key];
               return (

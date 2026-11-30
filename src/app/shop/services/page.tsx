@@ -329,7 +329,14 @@ export default function ShopServicesPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void load()}
+            onClick={() => {
+              // Reloading re-hydrates every draft — one misclick would
+              // silently discard a full unsaved price sheet.
+              if (isDirty && !window.confirm('Reload pricing? You have unsaved changes that will be lost.')) {
+                return;
+              }
+              void load();
+            }}
             disabled={saving}
             className="min-h-[44px] gap-1.5"
             aria-label="Reload pricing"

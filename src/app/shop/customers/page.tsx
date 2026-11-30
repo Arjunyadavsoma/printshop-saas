@@ -34,6 +34,7 @@ import {
   Users,
   Phone,
   ArrowRight,
+  ClipboardList,
   IndianRupee,
   Download,
 } from 'lucide-react';
@@ -71,13 +72,18 @@ interface CustomerAgg {
  */
 function aggregateCustomers(orders: OrderRow[]): CustomerAgg[] {
   const map = new Map<string, CustomerAgg>();
+  // Mirrors reports' PAID_STATUSES: lifetime value counts money the shop
+  // actually received (paid/printing/ready/collected). Cancelled, refunded
+  // and still-awaiting-payment orders are real orders (they still count in
+  // totalOrders and recency) but never counted as value.
+  const PAID_STATUSES = new Set(['paid', 'printing', 'ready', 'collected']);
   for (const o of orders) {
     const phone = (o.customerPhone ?? '').trim();
     if (!phone) continue;
     const existing = map.get(phone);
     if (existing) {
       existing.totalOrders += 1;
-      existing.totalValuePaise += o.totalAmountPaise;
+      if (PAID_STATUSES.has(o.status)) existing.totalValuePaise += o.totalAmountPaise;
       if (new Date(o.createdAt).getTime() > new Date(existing.lastOrderAt).getTime()) {
         existing.lastOrderAt = o.createdAt;
         existing.lastStatus = o.status;
@@ -86,7 +92,7 @@ function aggregateCustomers(orders: OrderRow[]): CustomerAgg[] {
       map.set(phone, {
         phone,
         totalOrders: 1,
-        totalValuePaise: o.totalAmountPaise,
+        totalValuePaise: PAID_STATUSES.has(o.status) ? o.totalAmountPaise : 0,
         lastOrderAt: o.createdAt,
         lastStatus: o.status,
       });
@@ -296,7 +302,7 @@ export default function ShopCustomersPage() {
         <Card className="bg-surface">
           <CardContent className="p-5">
             <div className="flex items-center gap-2 text-muted-foreground">
-              <ArrowRight className="size-4" aria-hidden="true" />
+              <ClipboardList className="size-4" aria-hidden="true" />
               <p className="text-sm">Total orders</p>
             </div>
             <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">

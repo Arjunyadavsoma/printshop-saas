@@ -29,7 +29,14 @@ export const GET = withRateLimit('jobs-list', 60, 60, async (req): Promise<NextR
 
     const url = new URL(req.url);
     const status = url.searchParams.get('status');
-    const allowed = ['queued', 'printing', 'completed', 'failed', 'needs_review', 'cancelled'];
+    // Full TaskStatus set (state-machine.ts) — the list route returns
+    // status verbatim, so filtering must accept every state the queue can
+    // produce. `uncertain` was missing (Phase 10): the UI could not filter
+    // to the operator-review states that need attention.
+    const allowed = [
+      'queued', 'dispatched', 'received', 'printing', 'spooled', 'printed',
+      'completed', 'uncertain', 'failed', 'cancelled', 'needs_review', 'assigned',
+    ];
     if (status && !allowed.includes(status)) {
       return fail(toAppError(new AppError(`Unknown job status filter '${status}'`, 'VALIDATION_ERROR', 400)));
     }

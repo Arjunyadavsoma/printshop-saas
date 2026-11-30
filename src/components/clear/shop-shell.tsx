@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useApiClient } from '@/components/portal/use-api-client';
 import {
@@ -11,7 +12,6 @@ import {
   Users,
   Wrench,
   Monitor,
-  Printer,
   BarChart3,
   UserCog,
   Receipt,
@@ -71,7 +71,6 @@ const NAV_SECTIONS: NavSection[] = [
       { href: '/shop/customers', label: 'Customers', icon: Users },
       { href: '/shop/services', label: 'Services', icon: Wrench },
       { href: '/shop/devices', label: 'Devices', icon: Monitor },
-      { href: '/shop/printer', label: 'Printers', icon: Printer },
     ],
   },
   {
@@ -93,7 +92,6 @@ const PAGE_TITLES: Record<string, string> = {
   '/shop/customers': 'Customers',
   '/shop/services': 'Services',
   '/shop/devices': 'Devices',
-  '/shop/printer': 'Printers',
   '/shop/reports': 'Reports',
   '/shop/staff': 'Staff',
   '/shop/billing': 'Billing',
@@ -165,7 +163,7 @@ export function ShopSidebar({
         style={{ height: 'var(--shop-topbar-h)' }}
       >
         <span
-          className="size-7 rounded-[8px] bg-[var(--shop-accent)] grid place-items-center shrink-0 shadow-[0_0_0_3px_rgba(99,102,241,0.18)]"
+          className="size-7 rounded-[8px] bg-[var(--shop-accent)] grid place-items-center shrink-0 shadow-[0_0_0_3px_rgba(91,75,196,0.18)]"
           aria-hidden="true"
         >
           <span className="size-2 rounded-full bg-white" />
@@ -211,7 +209,7 @@ export function ShopSidebar({
                       ? paymentCount
                       : 0;
                 return (
-                  <a
+                  <Link
                     key={item.href}
                     href={item.href}
                     title={collapsed ? item.label : undefined}
@@ -238,7 +236,7 @@ export function ShopSidebar({
                         aria-hidden="true"
                       />
                     )}
-                  </a>
+                  </Link>
                 );
               })}
             </div>
@@ -267,6 +265,7 @@ function SignOutButton({ collapsed }: { collapsed: boolean }) {
       type="button"
       onClick={handleSignOut}
       title={collapsed ? 'Sign out' : undefined}
+      aria-label={collapsed ? 'Sign out' : undefined}
       className={[
         'group flex items-center rounded-[10px] text-[14px] font-medium transition-colors',
         collapsed ? 'justify-center h-[40px]' : 'gap-3 px-3 h-[36px]',
@@ -315,9 +314,9 @@ function ShopTopBar({ activePath, shopName, collapsed, onToggleCollapse }: ShopT
       <div className="text-[var(--shop-ink-3)] select-none" aria-hidden="true">
         /
       </div>
-      <h1 className="text-[15px] font-semibold tracking-tight text-[var(--shop-ink)] truncate">
+      <span className="text-[15px] font-semibold tracking-tight text-[var(--shop-ink)] truncate" aria-hidden="true">
         {pageTitle(activePath)}
-      </h1>
+      </span>
 
       <div className="ml-auto flex items-center gap-2">
         <a
@@ -326,14 +325,14 @@ function ShopTopBar({ activePath, shopName, collapsed, onToggleCollapse }: ShopT
         >
           View customer app
         </a>
-        <a
+        <Link
           href="/shop/settings"
           aria-label={`Open settings for ${shopName}`}
           title="Settings"
           className="grid place-items-center size-9 rounded-full text-white text-[13px] font-semibold bg-[var(--shop-accent)] hover:bg-[var(--shop-accent-press)] transition-colors select-none"
         >
           {initial}
-        </a>
+        </Link>
       </div>
     </header>
   );
@@ -354,7 +353,7 @@ const TABS: Tab[] = [
   { href: '/shop/dashboard', label: 'Home', icon: Home },
   { href: '/shop/orders', label: 'Orders', icon: ClipboardList },
   { href: '/shop/payments', label: 'Payments', icon: CreditCard },
-  { href: '/shop/devices', label: 'Printers', icon: Monitor },
+  { href: '/shop/devices', label: 'Devices', icon: Monitor },
   { href: '/shop/settings', label: 'More', icon: MoreHorizontal },
 ];
 
@@ -387,7 +386,7 @@ export function ShopBottomTabBar({
           const isActive = isActivePath(activePath, tab.href);
           const Icon = tab.icon;
           return (
-            <a
+            <Link
               key={tab.href}
               href={tab.href}
               aria-current={isActive ? 'page' : undefined}
@@ -406,7 +405,7 @@ export function ShopBottomTabBar({
               >
                 {tab.label}
               </span>
-            </a>
+            </Link>
           );
         })}
       </div>
@@ -464,7 +463,14 @@ export function ShopShell({
   const effectiveCollapsed = hydrated ? collapsed : false;
 
   return (
-    <div className="min-h-[100dvh] bg-[var(--shop-bg)] flex">
+    <div className="shop-surface min-h-[100dvh] bg-[var(--shop-bg)] flex">
+      {/* Keyboard users land here first — one jump past the 12+ nav links. */}
+      <a
+        href="#shop-main"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:top-2 focus:left-2 focus:px-4 focus:py-2 focus:rounded-[8px] focus:bg-[var(--shop-steel)] focus:text-white focus:text-sm focus:font-medium focus:shadow-pop"
+      >
+        Skip to content
+      </a>
       <ShopSidebar
         activePath={activePath}
         shopName={shopName}
@@ -488,7 +494,7 @@ export function ShopShell({
         >
           <p className="text-[17px] font-semibold text-[var(--shop-ink)] truncate flex-1">{shopName}</p>
         </header>
-        <main className="flex-1 overflow-x-hidden">{children}</main>
+        <main id="shop-main" className="flex-1 overflow-x-hidden">{children}</main>
         <ShopBottomTabBar activePath={activePath} orderCount={orderCount} paymentCount={paymentCount} />
       </div>
     </div>

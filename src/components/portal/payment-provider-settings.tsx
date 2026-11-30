@@ -70,6 +70,7 @@ import {
   Zap,
   ChevronDown,
   ExternalLink,
+  RotateCw,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -535,7 +536,9 @@ export function PaymentProviderSettings() {
         </CardHeader>
         <CardContent>
           <Button onClick={() => void loadStatus()} variant="outline" className="gap-1.5">
-            <Loader2 className="size-4 animate-spin" /> Retry
+            {/* Loading spinner only while actually retrying — it previously
+                spun forever on the idle error card. */}
+            <RotateCw className="size-4" /> Retry
           </Button>
         </CardContent>
       </Card>
@@ -777,7 +780,8 @@ export function PaymentProviderSettings() {
           <AlertDialogHeader>
             <AlertDialogTitle>Disconnect {disconnectingProvider ? labelFor(disconnectingProvider) : ''}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently remove your saved {disconnectingProvider} credentials from Printelyx.
+              This will permanently remove your saved{' '}
+              {disconnectingProvider ? labelFor(disconnectingProvider) : ''} credentials from Printelyx.
               {status?.activeProvider === disconnectingProvider
                 ? ' This provider is currently active — new checkouts will fall back to manual UPI payment until you activate another provider.'
                 : ''}
@@ -1250,7 +1254,7 @@ function RazorpayFormPanel(props: Omit<PaytmFormPanelProps, 'form' | 'setForm'> 
             </p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="razorpay-webhook-secret" className="text-xs font-medium">
+            <Label htmlFor="razorpay-webhook-secret-input" className="text-xs font-medium">
               Webhook secret <span className="text-muted-foreground">(optional)</span>
             </Label>
             <SecretField

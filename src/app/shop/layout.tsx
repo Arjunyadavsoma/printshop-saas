@@ -117,14 +117,16 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
 
   // Login + register pages render bare — no sidebar, no auth check.
   if (isLoginPage) {
-    return <div className="min-h-screen bg-page">{children}</div>;
+    return (
+      <div className="shop-surface min-h-screen bg-[var(--shop-bg)]">{children}</div>
+    );
   }
 
   // While we wait for the auth state to settle, show a minimal spinner.
   if (!api.ready || !api.token || api.role !== 'owner') {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-page">
-        <div className="flex flex-col items-center gap-2 text-muted-foreground">
+      <div className="shop-surface flex min-h-screen items-center justify-center bg-[var(--shop-bg)]">
+        <div className="flex flex-col items-center gap-2 text-[var(--shop-ink-2)]">
           <div className="size-5 animate-spin rounded-full border-2 border-current border-t-transparent" aria-hidden="true" />
           <span className="text-sm">Loading shop portal…</span>
         </div>
