@@ -460,9 +460,16 @@ export default function ShopRegisterPage() {
               <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--shop-ink-3)]">
                 Printelyx for shops
               </p>
-              <h1 className="mt-1 text-[22px] font-bold tracking-tight text-[var(--shop-ink)]">
+              {/* Phase 10 fix (duplicate h1): the desktop hero column already
+                  carries the page's single h1 — the mobile brand header is
+                  visual reinforcement only, so it is a styled paragraph. */}
+              <p
+                role="heading"
+                aria-level={1}
+                className="mt-1 text-[22px] font-bold tracking-tight text-[var(--shop-ink)]"
+              >
                 Start your print shop
-              </h1>
+              </p>
               <p className="mt-1 text-[14px] text-[var(--shop-ink-2)]">
                 Set up in four quick steps — no credit card, no commission.
               </p>
