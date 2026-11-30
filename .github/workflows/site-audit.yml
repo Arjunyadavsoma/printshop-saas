@@ -83,4 +83,19 @@ jobs:
         continue-on-error: true
         run: bunx vitest run --config vitest.postgres.config.ts
       - name: Lighthouse budgets
+        # Phase 18: the budgets gate with `error` severity (performance
+        # >=0.85, accessibility >=0.95, CLS <=0.1) — but the step is allowed
+        # to fail (`|| true`) so a budget miss never blocks the audit. The
+        # CURRENT baseline (2026-11-30, run 46535251462): homepage perf 0.53
+        # (LCP 4.70s, TBT 3.38s) vs the 0.85 budget — the shop page passes
+        # all budgets. Optimization is a named follow-up; the reports are
+        # uploaded below so every future run has a comparable baseline.
         run: bunx @lhci/cli autorun --config=./lighthouserc.json || true
+      - name: Upload Lighthouse reports (Phase 18 evidence)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci
+          if-no-files-found: ignore
+          retention-days: 30
