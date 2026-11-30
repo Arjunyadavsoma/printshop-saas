@@ -43,6 +43,12 @@ async function seed(pool: Pool, moid: string, orderId: string) {
 /** Full lifecycle delivery over its OWN connection (like a webhook handler). */
 async function deliver(moid: string, eventId: string, orderId: string): Promise<'applied' | 'duplicate' | 'skipped'> {
   const c = new Pool({ connectionString: DB_URL, max: 1 });
+  // A pool with no 'error' listener turns async socket failures (including
+  // deliberate pg_terminate_backend kills from other tests in this suite)
+  // into UNHANDLED exceptions — vitest fails the whole run for those even
+  // when every test passes. Every pool in this file kills or survives kills;
+  // every pool gets a no-op error handler (the queries assert the behavior).
+  c.on('error', () => {});
   try {
     const client = await c.connect();
     try {
@@ -91,6 +97,9 @@ describe('Phase 4 §2 — payment under connection loss and rollback (real Postg
   let pool: Pool;
   beforeAll(async () => {
     pool = new Pool({ connectionString: DB_URL });
+    // See deliver(): the main pool also survives backend terminations of
+    // sibling pools — keep its async socket errors from becoming unhandled.
+    pool.on('error', () => {});
     await pool.query('SELECT 1');
   }, TIMEOUT);
   afterAll(async () => { await pool.end(); }, TIMEOUT);

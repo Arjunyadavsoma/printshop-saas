@@ -185,6 +185,9 @@ describe('Phase 3 (P2-2) — payment webhook idempotency on real PostgreSQL', ()
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: DB_URL, max: 30 });
+    // Async socket failures must not surface as unhandled exceptions
+    // (vitest fails the run for them even when all tests pass).
+    pool.on('error', () => {});
     const v = await pool.query('SELECT version()');
     expect(v.rows[0].version).toContain('PostgreSQL');
   }, TIMEOUT);

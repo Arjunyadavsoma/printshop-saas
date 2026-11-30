@@ -17,6 +17,9 @@ import { Pool } from 'pg';
 
 const DB_URL = process.env.TEST_DATABASE_URL || 'postgresql://postgres:postgres@127.0.0.1:5433/printshop_test';
 const pool = new Pool({ connectionString: DB_URL, max: 5 });
+// Async socket failures must not surface as unhandled exceptions
+// (vitest fails the run for them even when all tests pass).
+pool.on('error', () => {});
 
 // Import the functions under test (dynamic import after env setup)
 async function loadModule() {
