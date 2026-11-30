@@ -1,45 +1,32 @@
 -- Phase 17 — forward-compatibility shim for the 20251124000001 migration's
 -- Printer / PrinterPath dependencies.
 --
--- CONFIRMED DEFECT (P1-14):
---   20251124000001_mobile_executor_queue_v2 (timestamp 2025-11-24) executes:
---     ALTER TABLE "Printer" ADD COLUMN IF NOT EXISTS "printerUuid"   (line 25)
---     CREATE TABLE IF NOT EXISTS "PrinterPath" (... FK REFERENCES "Printer")  (lines 29-59)
+-- HISTORICAL DEFECT (P1-14):
+--   20251124000001_mobile_executor_queue_v2 (timestamp 2025-11-24) executed:
+--     ALTER TABLE "Printer" ADD COLUMN IF NOT EXISTS "printerUuid"
+--     CREATE TABLE IF NOT EXISTS "PrinterPath" (FK REFERENCES "Printer")
 --   But the "Printer" table is CREATED by a LATER-timestamped migration:
---     20261121000000_product_phase1_models (timestamp 2026-11-21, line 67).
+--     20261121000000_product_phase1_models (timestamp 2026-11-21).
 --   Prisma applies migrations in ascending timestamp order, so 20251124000001
---   runs FIRST and its ALTER TABLE "Printer" fails on a FRESH deploy with
---   `relation "Printer" does not exist` (ADD COLUMN IF NOT EXISTS guards the
---   column, NOT the table existence).
+--   ran FIRST and failed on a FRESH `migrate deploy` with 42P01
+--   `relation "Printer" does not exist` (execution-proven on a disposable
+--   PostgreSQL 17 — docs/integration/PHASE-17-MIGRATION-SAFETY.md).
 --
--- PRODUCTION IMPACT:
---   None. Production already has the Printer + PrinterPath tables (they exist
---   in the deployed schema), so 20251124000001 was historically applied after
---   the tables existed (out-of-order or via a prior manual CREATE). This
---   migration is a NO-OP in production (every statement is IF NOT EXISTS).
+-- REPAIR (same review): 20251124000001's Printer-dependent statements are now
+-- table-existence-guarded (to_regclass), so a fresh chain SKIPS them here and
+-- this shim — which runs AFTER 20261121000000 creates "Printer" — adds:
+--   the printerUuid column + index, and the PrinterPath→Printer FK.
+-- The 20261130130000_chain_schema_convergence migration then aligns the FK
+-- referential actions with the datamodel (RESTRICT) and completes the
+-- remaining chain→schema.prisma convergence (zero drift, execution-verified).
 --
--- WHAT THIS MIGRATION DOES:
---   - Ensures PrinterPath exists with its indexes + FKs (idempotent).
---   - Ensures Printer.printerUuid exists with its index (idempotent).
---   It runs AFTER 20261121000000 (Printer creation) in timestamp order, so
---   the ALTER TABLE "Printer" statements here are safe (Printer exists by
---   the time this migration runs).
+-- PRODUCTION IMPACT: none. Production does not use `prisma migrate deploy`
+-- (Vercel build = prisma db push + surgical ensure-*.sql scripts; production's
+-- `_prisma_migrations` verified EMPTY in Phase 6.6). This shim is a no-op on
+-- production (every statement IF NOT EXISTS-guarded) and only materializes
+-- objects on chain-fresh databases.
 --
--- WHAT THIS MIGRATION DOES NOT DO:
---   It does NOT fix the fresh-deploy ordering defect in 20251124000001
---   itself. The release policy FORBIDS editing an already-applied migration.
---   On a FRESH `prisma migrate deploy`, 20251124000001 still runs before
---   20261121000000 and still fails. The authorized recovery procedure for a
---   fresh deploy is documented in docs/integration/PHASE-17-MIGRATION-SAFETY.md
---   (apply 20261121000000's Printer creation manually before re-running
---   migrate deploy, OR — pending explicit authorization + a verified backup —
---   reorder 20251124000001 to a timestamp after 20261121000000).
---
--- This migration is the safe, additive, idempotent net that catches any
--- database that reached the current schema via a non-standard apply order
--- (e.g. a staging replica that partially applied 20251124000001 before
--- failing, then continued). It never drops, never resets, never edits an
--- applied migration.
+-- This migration never drops, never resets, never edits another migration.
 
 -- Ensure PrinterPath exists (no-op if 20251124000001 already created it
 -- successfully, or if this DB applied 20261121000000 first and then this
