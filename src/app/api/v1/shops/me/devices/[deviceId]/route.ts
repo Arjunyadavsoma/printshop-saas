@@ -5,6 +5,7 @@ import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { NotFoundError } from '@platform/core/errors';
 import { shopChannel } from '@platform/core/interfaces';
+import { deriveHealth } from '@/lib/queue/device-health';
 
 /**
  * Per-device management routes for the shopkeeper portal's "Devices" page.
@@ -31,6 +32,12 @@ interface PrintAgentRow {
   isEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
+  // ── Mobile executor / queue v2 (additive) ──
+  kind?: string | null;
+  platform?: string | null;
+  appVersion?: string | null;
+  capabilities?: string | null;
+  agentName?: string | null;
 }
 
 interface DeviceCommandRow {
@@ -49,6 +56,33 @@ interface DeviceCommandRow {
   createdAt: Date;
   updatedAt: Date;
 }
+
+interface PrinterRow {
+  id: string;
+  shopId: string;
+  agentId: string | null;
+  systemName: string;
+  displayName: string;
+  supportsColor: boolean;
+  supportsDuplex: boolean;
+  paperSizes: string[];
+  status: string;
+  enabled: boolean;
+  lastSeenAt: Date | null;
+}
+
+interface PrintJobRow {
+  id: string;
+  shopId: string;
+  status: string;
+  claimedByAgentId: string | null;
+  claimLeaseExpiresAt: Date | null;
+  version: number;
+  updatedAt: Date;
+}
+
+/** A device is considered stale (likely disconnected) if no heartbeat for 90s. */
+// (imported from '@/lib/queue/device-health' — single source of truth)
 
 /** Resolve the device row, tenant-scoped, or throw 404. */
 async function requireDevice(shopId: string, deviceId: string): Promise<PrintAgentRow> {
@@ -84,11 +118,32 @@ export const GET = withAuth(async (_req, ctx, principal) => {
   const device = await requireDevice(principal.shopId, deviceId);
 
   const db = getContainer().db;
+
+  // Recent commands addressed to this device (audit trail).
   const commandRows = await db.findMany<DeviceCommandRow>(
     'deviceCommand',
     { agentId: device.id },
     { order: ['createdAt', 'desc'], limit: 20 },
   );
+
+  // Connected printers — Printer rows claimed by this device via /shop/printers/sync.
+  // Surfaces capabilities (color/duplex/paperSizes) + honest status (ONLINE only
+  // if a path reported online; never "ready because it exists").
+  const printerRows = await db.findMany<PrinterRow>(
+    'printer',
+    { agentId: device.id },
+    { order: ['displayName', 'asc'] },
+  );
+
+  // Active/pending tasks claimed by this device — surfaced so the shopkeeper
+  // can see what this device is working on right now (and spot a stuck claim).
+  const activeTaskRows = await db.findMany<PrintJobRow>(
+    'printJob',
+    { claimedByAgentId: device.id, status: { in: ['dispatched', 'printing'] } },
+    { order: ['updatedAt', 'desc'], limit: 50 },
+  );
+
+  const health = deriveHealth(device.isOnline, device.isEnabled, device.lastSeenAt);
 
   return ok({
     device: {
@@ -96,13 +151,38 @@ export const GET = withAuth(async (_req, ctx, principal) => {
       name: device.name,
       isOnline: device.isOnline,
       isEnabled: device.isEnabled,
+      health,
       lastSeenAt: device.lastSeenAt ? device.lastSeenAt.toISOString() : null,
       printerName: device.printerName,
       version: device.version,
       os: device.os,
+      // ── Mobile executor / queue v2 fields (additive) ──
+      kind: device.kind ?? 'PC',
+      platform: device.platform ?? null,
+      appVersion: device.appVersion ?? null,
+      capabilities: safeParse(device.capabilities ?? '[]'),
+      agentName: device.agentName ?? null,
       createdAt: device.createdAt.toISOString(),
       updatedAt: device.updatedAt.toISOString(),
     },
+    printers: printerRows.map((p) => ({
+      id: p.id,
+      systemName: p.systemName,
+      displayName: p.displayName,
+      supportsColor: p.supportsColor,
+      supportsDuplex: p.supportsDuplex,
+      paperSizes: p.paperSizes,
+      status: p.status, // ONLINE only if a sync path reported online
+      enabled: p.enabled,
+      lastSeenAt: p.lastSeenAt ? p.lastSeenAt.toISOString() : null,
+    })),
+    activeTasks: activeTaskRows.map((j) => ({
+      id: j.id,
+      status: j.status,
+      claimLeaseExpiresAt: j.claimLeaseExpiresAt ? j.claimLeaseExpiresAt.toISOString() : null,
+      version: j.version,
+      updatedAt: j.updatedAt.toISOString(),
+    })),
     commands: commandRows.map((c) => ({
       id: c.id,
       commandType: c.commandType,
