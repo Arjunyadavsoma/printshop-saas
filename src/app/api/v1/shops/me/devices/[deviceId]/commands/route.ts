@@ -92,6 +92,33 @@ export const POST = withAuth(async (req, ctx, principal) => {
   const expiresAt = new Date(now.getTime() + 5 * 60 * 1000); // 5-minute TTL
   const payloadJson = JSON.stringify(body.payload ?? {});
 
+  // Phase 9 — server-side cancel_job safety. A job may be cancelled ONLY if
+  // it has not reached a state where physical printing may have started.
+  // Cancellable: 'queued' (not yet dispatched), 'dispatched' (claimed, lease
+  // live, no spooler submission yet). NOT cancellable: 'printing' (spooler
+  // submission in progress — paper may come out), 'completed', 'failed',
+  // 'uncertain'/'needs_review' (outcome unknown — operator must resolve).
+  // This mirrors the Phase 7 invariant: never silently act on a job whose
+  // physical outcome is uncertain.
+  if (body.commandType === 'cancel_job') {
+    const jobId = (body.payload as { jobId?: string } | undefined)?.jobId;
+    if (!jobId || typeof jobId !== 'string') {
+      throw new ValidationError('cancel_job requires a payload.jobId.', { commandType: body.commandType });
+    }
+    const job = await db.findOne<{ id: string; status: string; shopId: string }>('printJob', { id: jobId });
+    if (!job || job.shopId !== shopId) {
+      // Tenant-scoped — 404 for cross-tenant or missing.
+      throw new NotFoundError('Job not found in your shop.');
+    }
+    const CANCELLABLE = new Set(['queued', 'dispatched']);
+    if (!CANCELLABLE.has(job.status)) {
+      throw new ValidationError(
+        `Job is '${job.status}' — cannot cancel a job that has reached or passed the spooler (physical outcome may have occurred). Use the operator-resolution endpoint for uncertain jobs.`,
+        { jobId, jobStatus: job.status },
+      );
+    }
+  }
+
   // Idempotency: if a command with this key already exists, return it as-is.
   // This makes a shopkeeper "Send test print" double-click safe. The
   // idempotencyKey column is UNIQUE so a concurrent insert would collide —

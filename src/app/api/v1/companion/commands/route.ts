@@ -49,7 +49,12 @@ interface PendingCommandDto {
  * Phase 3 addition: `outcome_unknown` — the companion reports this when a
  * command was executing but the process crashed/restarted before confirming
  * the side effect's result. The shopkeeper must manually resolve these —
- * the system must NEVER automatically re-execute or auto-fail them. */
+ * the system must NEVER automatically re-execute or auto-fail them.
+ *
+ * Phase 9 addition: `rejected` — the companion reports this when it cannot
+ * execute a command (unsupported command type for this agent kind, missing
+ * printer, unsafe state). Distinct from `failed` (execution attempted and
+ * errored) and `outcome_unknown` (crashed mid-execution). */
 const REPORTABLE_STATUSES = [
   'delivered',
   'accepted',
@@ -57,7 +62,27 @@ const REPORTABLE_STATUSES = [
   'succeeded',
   'failed',
   'outcome_unknown',
+  'rejected',
 ] as const;
+
+/**
+ * Terminal statuses — once reached, the command's lifecycle is closed. A
+ * subsequent status report for a terminal command is absorbed only if it is
+ * the SAME status (idempotent replay); a DIFFERENT status is rejected with
+ * 409 so a replayed/out-of-order report cannot move a terminal command back
+ * to an intermediate state (e.g. 'succeeded' -> 'executing' would hide the
+ * outcome from the shopkeeper).
+ *
+ * Phase 9 — terminal-state protection.
+ */
+const TERMINAL_STATUSES = new Set([
+  'succeeded',
+  'failed',
+  'outcome_unknown',
+  'rejected',
+  'expired',
+  'cancelled',
+]);
 
 const ReportSchema = z.object({
   commandId: z.string().min(1),
@@ -139,10 +164,39 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent }) => {
   }
 
   // The reported status is already validated by zod against the reportable
-  // set (delivered|accepted|executing|succeeded|failed|outcome_unknown).
-  // `outcome_unknown` is terminal — it means the companion crashed during
-  // execution and cannot confirm the result. It must NOT be auto-retried.
-  const isTerminal = body.status === 'succeeded' || body.status === 'failed' || body.status === 'outcome_unknown';
+  // set (delivered|accepted|executing|succeeded|failed|outcome_unknown|rejected).
+  // `outcome_unknown` and `rejected` are terminal — the companion crashed
+  // during execution or cannot execute the command; they must NOT be
+  // auto-retried.
+  const isTerminal =
+    body.status === 'succeeded' ||
+    body.status === 'failed' ||
+    body.status === 'outcome_unknown' ||
+    body.status === 'rejected';
+
+  // Phase 9 — terminal-state protection. If the command is ALREADY terminal,
+  // absorb an identical-status report (idempotent replay) but reject a
+  // different-status report with 409 so an out-of-order/replayed report
+  // cannot resurrect an intermediate state on a closed lifecycle.
+  if (TERMINAL_STATUSES.has(row.status)) {
+    if (row.status === body.status) {
+      return ok({
+        commandId: row.id,
+        status: row.status,
+        updatedAt: row.updatedAt.toISOString(),
+        idempotentReplay: true,
+        reason: `command already terminal ('${row.status}') — duplicate report absorbed`,
+      });
+    }
+    return ok({
+      commandId: row.id,
+      status: row.status,
+      updatedAt: row.updatedAt.toISOString(),
+      skipped: true,
+      reason: `command is terminal ('${row.status}') — cannot transition to '${body.status}' (lifecycle closed; outcome preserved)`,
+    });
+  }
+
   const patch: Partial<DeviceCommandRow> = {
     status: body.status,
     result: body.result ? JSON.stringify(body.result) : row.result,
