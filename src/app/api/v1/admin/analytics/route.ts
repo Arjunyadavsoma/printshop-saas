@@ -74,6 +74,13 @@ export const GET = withAuth(async (req) => {
   const onlineAgents = agents.filter((a) => a.isOnline).length;
   const offlineAgents = agents.length - onlineAgents;
 
+  // ── Phase 14 — operational counters (queue depth, operator-attention
+  // work, webhook health, device heartbeat age). Derived from the same
+  // persisted records as the metrics above, using the same integer-paise /
+  // plain-count conventions. Errors in one counter never take the whole
+  // endpoint down: each section degrades to a null + error note.
+  const operations = await collectOperations(container, agents);
+
   return ok({
     platform: {
       totalShops: allShops.length,
@@ -100,5 +107,90 @@ export const GET = withAuth(async (req) => {
       agentsOnline: onlineAgents,
       agentsOffline: offlineAgents,
     },
+    operations,
   });
 }, ['admin']);
+
+/**
+ * Phase 14 operational counters, computed defensively. Every sub-section is
+ * individually try/caught so a provider failure degrades that counter to a
+ * readable error string instead of failing the whole admin report.
+ *
+ * - printQueue.byStatus — queue depth per PrintJob status (the platform-wide
+ *   version of the shopkeeper queue view). 'uncertain' and 'needs_review'
+ *   are surfaced separately because those tasks are NEVER auto-retried —
+ *   they wait for a human, so their count is the operator-attention backlog.
+ * - paymentWebhooks — PaymentEvent receipt health: signature rejections and
+ *   processing failures are the webhook equivalent of error rates.
+ * - devices — heartbeat age: how stale the OLDEST online-marked heartbeat
+ *   is (the device-health clock, same 90s staleness window the shopkeeper
+ *   UI uses, reported as raw milliseconds so the consumer can render it).
+ */
+async function collectOperations(
+  container: ReturnType<typeof getContainer>,
+  agents: Array<{ lastSeenAt: Date | null; isEnabled: boolean; isOnline: boolean }>,
+): Promise<{
+  printQueue: { byStatus: Record<string, number>; held: number; needsReview: number; claimedByMobile: number } | { error: string };
+  paymentWebhooks: { received: number; signatureRejected: number; processingFailed: number } | { error: string };
+  devices: { total: number; enabled: number; online: number; staleHeartbeatMs: number | null } | { error: string };
+}> {
+  // ── Print queue depth ──
+  let printQueue:
+    | { byStatus: Record<string, number>; held: number; needsReview: number; claimedByMobile: number }
+    | { error: string };
+  try {
+    const tasks = (await container.db.findMany('PrintJob', {}, { limit: 5000 })) as Array<{
+      status: string;
+      isHeld?: boolean;
+      claimedByAgentId?: string | null;
+    }>;
+    const byStatus: Record<string, number> = {};
+    for (const t of tasks) byStatus[t.status] = (byStatus[t.status] ?? 0) + 1;
+    printQueue = {
+      byStatus,
+      held: tasks.filter((t) => t.isHeld === true).length,
+      // Uncertain physical outcomes are terminal-pending-review — never
+      // auto-retried. Both historical spellings are counted.
+      needsReview: (byStatus.uncertain ?? 0) + (byStatus.needs_review ?? 0),
+      claimedByMobile: tasks.filter((t) => t.claimedByAgentId != null).length,
+    };
+  } catch (err) {
+    printQueue = { error: err instanceof Error ? err.message : 'print queue query failed' };
+  }
+
+  // ── Payment webhook health ──
+  let paymentWebhooks:
+    | { received: number; signatureRejected: number; processingFailed: number }
+    | { error: string };
+  try {
+    const events = (await container.db.findMany('PaymentEvent', {}, { limit: 5000 })) as Array<{
+      signatureValid?: boolean;
+      processingStatus?: string;
+    }>;
+    paymentWebhooks = {
+      received: events.length,
+      signatureRejected: events.filter((e) => e.signatureValid === false).length,
+      processingFailed: events.filter((e) => e.processingStatus === 'failed').length,
+    };
+  } catch (err) {
+    paymentWebhooks = { error: err instanceof Error ? err.message : 'payment event query failed' };
+  }
+
+  // ── Device heartbeat age ──
+  const now = Date.now();
+  const seenAges = agents
+    .filter((a) => a.isEnabled && a.lastSeenAt != null)
+    .map((a) => now - new Date(a.lastSeenAt as unknown as string | Date).getTime())
+    .filter((ms) => Number.isFinite(ms));
+  const devices = {
+    total: agents.length,
+    enabled: agents.filter((a) => a.isEnabled).length,
+    online: agents.filter((a) => a.isOnline).length,
+    // The stalest heartbeat among ENABLED devices, in ms (null when no
+    // enabled device has ever been seen). This is the heartbeat-age metric:
+    // a large value with devices marked online is the reconciliation gap.
+    staleHeartbeatMs: seenAges.length > 0 ? Math.max(...seenAges) : null,
+  };
+
+  return { printQueue, paymentWebhooks, devices };
+}
