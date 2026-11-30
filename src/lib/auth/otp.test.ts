@@ -242,29 +242,36 @@ describe('OTP — constant-time compare (no timing leak)', () => {
     await svc.verify('9876543210', wrong);
     await svc.verify('0000000000', '000000');
 
-    // Time N verify calls against the real record (wrong code).
+    // Time N verify calls per path, repeated R times, keeping the MINIMUM
+    // per-path average. The minimum is the standard robust statistic for
+    // timing assertions (scheduling noise only ever ADDS time; a single
+    // contended runner core once produced a 4.16x ratio against the old
+    // fixed 4x threshold — run 46534094351 — while the real regression
+    // this test guards against measures 50–100x).
     const N = 50;
-    const tRealStart = process.hrtime.bigint();
-    for (let i = 0; i < N; i++) {
-      await svc.verify('9876543210', wrong);
+    const R = 3;
+    const timePath = async (phone: string, code: string): Promise<number> => {
+      const start = process.hrtime.bigint();
+      for (let i = 0; i < N; i++) {
+        await svc.verify(phone, code);
+      }
+      return Number(process.hrtime.bigint() - start) / N;
+    };
+    let tReal = Infinity;
+    let tUnknown = Infinity;
+    for (let r = 0; r < R; r++) {
+      tReal = Math.min(tReal, await timePath('9876543210', wrong));
+      tUnknown = Math.min(tUnknown, await timePath('0000000000', '000000'));
     }
-    const tReal = Number(process.hrtime.bigint() - tRealStart) / N;
-
-    // Time N verify calls against an unknown phone (no record → early return).
-    const tUnknownStart = process.hrtime.bigint();
-    for (let i = 0; i < N; i++) {
-      await svc.verify('0000000000', '000000');
-    }
-    const tUnknown = Number(process.hrtime.bigint() - tUnknownStart) / N;
 
     // The two paths should be within an order of magnitude of each other.
     // If `===` replaced `timingSafeEqual`, tUnknown would be ~100x smaller
-    // (no Buffer alloc, no compare loop). We allow a generous 4x ratio to
-    // avoid CI noise (the unknown path does one cache.get; the real path
-    // does one cache.get + one timingSafeEqual over 64 bytes).
+    // (no Buffer alloc, no compare loop). The 10x threshold keeps a wide
+    // margin against CI timing noise while still catching that regression
+    // by an order of magnitude.
     const ratio = tReal / tUnknown;
-    expect(ratio).toBeLessThan(4); // real is at most 4x slower than unknown
-    expect(ratio).toBeGreaterThan(0.25); // ...and not faster (sanity)
+    expect(ratio).toBeLessThan(10); // real is at most 10x slower than unknown
+    expect(ratio).toBeGreaterThan(0.1); // ...and not faster (sanity)
   });
 });
 
