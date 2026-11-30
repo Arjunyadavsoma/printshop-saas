@@ -11,11 +11,17 @@ jobs:
       # the real-Postgres test suites connect with postgres:postgres (see
       # TEST_DATABASE_URL fallback in those files); a different service
       # user made them fail with 'password authentication failed'.
-      # `prisma db push` syncs the current schema — the migration chain
-      # cannot be replayed on a fresh DB (misdated 20251124000001_*
-      # references a later migration, see docs/fixes/BUG-LIST.md P1-14) so
-      # migrate deploy is not usable here.
+      # TEST_DATABASE_URL must point at the SAME service database as
+      # ci.yml — without it the default-tier real-PostgreSQL suite
+      # (upload-sessions-realtime) falls back to `printshop_test`, which
+      # the service never creates, and the job dies with 3D000
+      # "database printshop_test does not exist".
+      # `prisma db push` syncs the current schema. The migration chain
+      # itself is replay-verified end-to-end by the migration-integrity
+      # workflow (the Phase 17 correction made `migrate deploy` pass on a
+      # fresh database); db push is retained here for speed.
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5433/printshop_ci
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5433/printshop_ci
     services:
       postgres:
         image: postgres:16-alpine
@@ -66,11 +72,14 @@ jobs:
           bunx playwright test tests/smoke-public.spec.ts tests/payment-utr.spec.ts --project=mobile-360
       - name: Unit tests (default tier)
         run: bunx vitest run
-      - name: Real-Postgres integration tier (P1-14 blocked — failures expected, tracked)
-        # Same as ci.yml: the real-PostgreSQL suites assert the
-        # migration-produced schema and fail by design until P1-14 is
-        # resolved; continue-on-error keeps the signal visible without
-        # blocking the audit on a pre-existing owner decision.
+      - name: Real-Postgres integration tier (non-blocking signal)
+        # Same as ci.yml: this tier asserts the migration-produced schema
+        # against the db-push'd service database. The Phase 17 correction
+        # fixed the migration chain itself (verified end-to-end by the
+        # migration-integrity workflow); these suites are kept
+        # non-blocking here because the job's service DB is provisioned
+        # via `prisma db push`, not `migrate deploy`, so schema-provenance
+        # assertions are not meaningful in this context.
         continue-on-error: true
         run: bunx vitest run --config vitest.postgres.config.ts
       - name: Lighthouse budgets
