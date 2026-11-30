@@ -9,17 +9,26 @@ import { STEP_ORDER, STEP_LABELS, type StudioStep } from './types';
  * Shows Upload → Print settings → Review → Payment → Done with the active
  * step highlighted in the consumer blue. Completed steps show a check.
  * Horizontally scrollable on mobile (no overflow), inline on desktop.
+ *
+ * Mobile fix: the nav is a flex item inside the studio's top bar
+ * (flex justify-between) — flex items default to min-width:auto, so
+ * without min-w-0 the ~600px step row expanded the whole page instead of
+ * scrolling, zooming the viewport out on real phones (isMobile
+ * shrink-to-fit) and pushing the sticky "Proceed" bar off-screen.
  */
 export function StudioStepper({ current }: { current: StudioStep }) {
   const currentIdx = STEP_ORDER.indexOf(current);
   return (
-    <nav aria-label="Print studio progress" className="flex items-center gap-1 overflow-x-auto sm:gap-2">
+    <nav
+      aria-label="Print studio progress"
+      className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto sm:gap-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+    >
       {STEP_ORDER.map((step, idx) => {
         const isDone = idx < currentIdx;
         const isActive = idx === currentIdx;
         const label = STEP_LABELS[step];
         return (
-          <div key={step} className="flex items-center gap-1 sm:gap-2">
+          <div key={step} className="flex shrink-0 items-center gap-1 sm:gap-2">
             {idx > 0 && (
               <span
                 className={['h-px w-4 sm:w-8', isDone || isActive ? 'bg-[var(--accent)]' : 'bg-[var(--hairline)]'].join(' ')}

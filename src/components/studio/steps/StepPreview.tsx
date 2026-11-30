@@ -461,8 +461,13 @@ export function StepPreview({
         </div>
       ) : null}
 
-      {/* Navigation: Edit (left) + Proceed (right). */}
-      <div className="flex items-center justify-between border-t border-[var(--hairline)] pt-4">
+      {/* Navigation: Edit (left) + Proceed (right). flex-wrap: the
+          "Proceed to payment · ₹N" CTA is ~300px and cannot sit beside
+          "Back to settings" at 360px — without wrapping it pushed the page
+          to ~450px wide, which mobile Chrome shrink-to-fits (zooming the
+          whole studio out and dropping the sticky Proceed bar below the
+          fold). */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--hairline)] pt-4">
         <button
           type="button"
           onClick={onBack}

@@ -169,8 +169,13 @@
   --ground: #F8FAFC;
   --surface: #FFFFFF;
   --label: #0F172A;
-  --label-2: #64748B;
-  --label-3: #94A3B8;
+  /* WCAG AA (4.5:1) — label-2/3 darkened from #64748B/#94A3B8 (the old
+     slate-500/400 pair failed contrast on white/tinted surfaces: footer
+     copyright, home CTA card body, placeholders). Hierarchy preserved:
+     label-2 #475569 (7.0:1 white, 6.96:1 on accent-tint) >
+     label-3 #64748B (4.76:1 white, 4.55:1 on ground). */
+  --label-2: #475569;
+  --label-3: #64748B;
   --hairline: #E2E8F0;
   --track: #E2E8F0;
   --fill: #F8FAFC;
@@ -196,8 +201,8 @@
   --shop-surface: #FFFFFF;        /* Surface — cards, panels */
   --shop-bg: #F5F7FA;             /* Background — page background */
   --shop-ink: #172033;            /* Primary Text — headings, labels */
-  --shop-ink-2: #64748B;          /* Secondary Text — descriptions, meta */
-  --shop-ink-3: #94A3B8;          /* Tertiary Text — placeholders, hints */
+  --shop-ink-2: #475569;          /* Secondary Text — descriptions, meta (7.0:1 on white) */
+  --shop-ink-3: #64748B;          /* Tertiary Text — placeholders, hints (4.76:1 on white; was #94A3B8 at 2.54:1) */
   --shop-border: #E2E8F0;         /* Border — card borders, table rows */
   --shop-side-border: rgba(255, 255, 255, 0.10);
   --shop-side-text: rgba(255, 255, 255, 0.72);
@@ -349,7 +354,10 @@
   --surface: #1C1C1E;
   --label: #F2F3F7;
   --label-2: #9B9BA4;
-  --label-3: #6B6F76;
+  /* #6B6F76 was 3.33:1 on --surface #1C1C1E — fails AA. #8A9099 is
+     5.29:1 on surface and 6.06:1 on ground while staying dimmer than
+     label-2 so the hierarchy reads the same in both modes. */
+  --label-3: #8A9099;
   --hairline: rgba(255, 255, 255, 0.12);
   --track: #2A2A2E;
   --fill: #1C1C1E;
