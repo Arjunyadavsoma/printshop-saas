@@ -3,13 +3,22 @@ import type { DatabaseAdapter, Document, Filter, TxLike } from '@platform/core/i
 /** In-memory DatabaseAdapter for tests and single-process dev. */
 export class InMemoryDatabaseAdapter implements DatabaseAdapter {
   readonly provider = 'memory';
+  /**
+   * Canonical table storage. Keys are LOWERCASED: call sites historically
+   * mix 'PrintJob' (queue/claim layer) with 'printJob' (durable queue,
+   * repositories) — without canonicalization those are two SPLIT-BRAIN
+   * tables in memory mode while the Prisma provider (whose delegates are
+   * camelCase) resolved them to one model. Lowercasing here makes both
+   * providers agree on a single table for every casing variant.
+   */
   private tables = new Map<string, Map<string, Document>>();
 
   private table(name: string): Map<string, Document> {
-    let t = this.tables.get(name);
+    const key = name.toLowerCase();
+    let t = this.tables.get(key);
     if (!t) {
       t = new Map();
-      this.tables.set(name, t);
+      this.tables.set(key, t);
     }
     return t;
   }

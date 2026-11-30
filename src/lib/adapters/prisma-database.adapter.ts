@@ -33,9 +33,23 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
   readonly provider = 'prisma';
   constructor(private readonly prisma: PrismaClient) {}
 
-  /** Map a logical table name to the Prisma model property. */
+  /**
+   * Map a logical table name to the Prisma model property.
+   *
+   * PrismaClient exposes model delegates in camelCase (`model PrintJob` →
+   * `prisma.printJob`), while parts of the queue/claim layer historically
+   * pass the PascalCase model name (`db.findMany('PrintJob', …)`). Before
+   * the canonicalization below those call sites threw
+   * `unknown model "PrintJob"` on the Prisma provider — i.e. the entire
+   * PC-companion queue path (getQueue, claim, dispatch) 500-ed in
+   * production while working on the in-memory dev provider, which accepted
+   * any name. Resolution order: exact property → camelCase → PascalCase.
+   */
   private delegate(table: string): PrismaDelegate {
-    const d = (this.prisma as unknown as Record<string, PrismaDelegate | undefined>)[table];
+    const props = this.prisma as unknown as Record<string, PrismaDelegate | undefined>;
+    const camel = table.charAt(0).toLowerCase() + table.slice(1);
+    const pascal = table.charAt(0).toUpperCase() + table.slice(1);
+    const d = props[table] ?? props[camel] ?? props[pascal];
     if (!d) {
       throw new Error(`PrismaDatabaseAdapter: unknown model "${table}"`);
     }
