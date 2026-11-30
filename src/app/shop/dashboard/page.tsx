@@ -14,19 +14,15 @@
  *     order list carries no per-page data, so B&W/colour pages come from
  *     here and show "—" when analytics is unavailable)
  *
- * Toggles — honest limitation: there is NO owner endpoint that writes
- * `isActive` (PATCH /api/v1/shops/me accepts name/upiId/pricingConfig/
- * address/phone/… but not isActive), and no "accepting new orders"
- * field exists on the shop at all. Both switches therefore read the
- * server state for their initial value and persist changes on this
- * device only (localStorage, same keys the old layout used). The caption
- * under the card says so plainly. Wiring a real server toggle needs
- * `isActive` added to the PATCH schema — a one-line API change, not a
- * page change.
+ * Toggles — Feature 6.7 (DASH-2): the server DOES persist these. PATCH
+ * /api/v1/shops/me accepts isActive + acceptingOrders; the switches seed
+ * from the server state and save immediately (failures surface inline —
+ * Phase 10). The old "device-only" limitation note was stale and is gone.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { useShopRealtime } from '@/lib/hooks/use-shop-realtime';
@@ -114,6 +110,12 @@ function statusPillStatus(
   switch (s) {
     case 'awaiting_payment':
       return 'pending';
+    // Phase 10 fix (issue: red status for paid orders): a PAID order is
+    // money-received and queued for print — the violet "in flight" accent
+    // pill, NEVER the red error pill. The missing case previously fell
+    // through to default: 'error'.
+    case 'paid':
+      return 'printing';
     case 'printing':
       return 'printing';
     case 'ready':
@@ -148,6 +150,7 @@ function statusLabel(s: OrderRow['status']): string {
 
 export default function ShopDashboardPage() {
   const api = useApiClient();
+  const router = useRouter();
   const [shop, setShop] = useState<ShopInfo | null>(null);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [agents, setAgents] = useState<AgentRow[]>([]);
@@ -155,6 +158,9 @@ export default function ShopDashboardPage() {
   const [analyticsBlocked, setAnalyticsBlocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Phase 10 fix (issue: swallowed API failures) — toggle-save failures are
+  // surfaced inline instead of .catch(() => {}).
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const [open, setOpen] = useState(true);
   const [accepting, setAccepting] = useState(true);
@@ -172,48 +178,79 @@ export default function ShopDashboardPage() {
     }
   }, [shop]);
   // Persist toggle changes to the server (localStorage as offline cache).
+  // Phase 10 fix (issue: swallowed API failures): a failed save now surfaces
+  // an inline message with a retry — the shopkeeper knows their change did
+  // NOT reach the server instead of a silent .catch(() => {}).
+  const persistToggle = useCallback(
+    (body: Record<string, boolean>, cacheKey: string, value: boolean) => {
+      setSaveError(null);
+      api
+        .request('PATCH', '/api/v1/shops/me', { body })
+        .then((res) => {
+          if (res.status !== 200) {
+            setSaveError(`Could not save (server responded ${res.status}). Check your connection and try again.`);
+          } else {
+            window.localStorage.setItem(cacheKey, value ? '1' : '0');
+          }
+        })
+        .catch(() => {
+          setSaveError('Could not save — you appear to be offline. Try again when connected.');
+        });
+    },
+    [api],
+  );
+
   useEffect(() => {
     if (typeof window === 'undefined' || !shop) return;
     if (open !== Boolean(shop.isActive)) {
-      api.request('PATCH', '/api/v1/shops/me', { body: { isActive: open } }).catch(() => {});
-      window.localStorage.setItem(OPEN_KEY, open ? '1' : '0');
+      persistToggle({ isActive: open }, OPEN_KEY, open);
     }
-  }, [open, shop, api]);
+  }, [open, shop, persistToggle]);
   useEffect(() => {
     if (typeof window === 'undefined' || !shop) return;
     if (accepting !== Boolean(shop.acceptingOrders ?? true)) {
-      api.request('PATCH', '/api/v1/shops/me', { body: { acceptingOrders: accepting } }).catch(() => {});
-      window.localStorage.setItem(ACCEPTING_KEY, accepting ? '1' : '0');
+      persistToggle({ acceptingOrders: accepting }, ACCEPTING_KEY, accepting);
     }
-  }, [accepting, shop, api]);
+  }, [accepting, shop, persistToggle]);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [shopR, ordersR, agentsR, analyticsR] = await Promise.all([
-        api.request<{ data?: ShopInfo }>('GET', '/api/v1/shops/me'),
-        api.request<{ data?: OrderRow[] }>('GET', '/api/v1/shops/me/orders?limit=200'),
-        api.request<{ data?: AgentRow[] }>('GET', '/api/v1/shops/me/agents'),
-        api.request<{ data?: Analytics }>('GET', '/api/v1/shops/me/analytics'),
-      ]);
-      if (shopR.status === 200 && shopR.data?.data) {
-        setShop(shopR.data.data);
-        if (typeof window !== 'undefined' && window.localStorage.getItem(OPEN_KEY) === null) {
-          setOpen(Boolean(shopR.data.data.isActive));
+  const load = useCallback(
+    // Phase 10 fix (issue: realtime refresh flicker): `silent` refreshes keep
+    // the current values on screen while refetching — KPIs and alerts no
+    // longer blank to "—" / "Checking…" on every realtime event. Only the
+    // initial mount uses the full loading state.
+    async (opts?: { silent?: boolean }) => {
+      const silent = opts?.silent ?? false;
+      if (!silent) setLoading(true);
+      setError(null);
+      try {
+        const [shopR, ordersR, agentsR, analyticsR] = await Promise.all([
+          api.request<{ data?: ShopInfo }>('GET', '/api/v1/shops/me'),
+          api.request<{ data?: OrderRow[] }>('GET', '/api/v1/shops/me/orders?limit=200'),
+          api.request<{ data?: AgentRow[] }>('GET', '/api/v1/shops/me/agents'),
+          api.request<{ data?: Analytics }>('GET', '/api/v1/shops/me/analytics'),
+        ]);
+        if (shopR.status === 200 && shopR.data?.data) {
+          setShop(shopR.data.data);
+          if (typeof window !== 'undefined' && window.localStorage.getItem(OPEN_KEY) === null) {
+            setOpen(Boolean(shopR.data.data.isActive));
+          }
         }
+        if (ordersR.status === 200 && ordersR.data?.data) setOrders(ordersR.data.data);
+        else if (ordersR.status === 401) setError('Session expired. Please log in again.');
+        if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
+        if (analyticsR.status === 200 && analyticsR.data?.data) { setAnalytics(analyticsR.data.data); setAnalyticsBlocked(false); }
+        else if (analyticsR.status === 403) setAnalyticsBlocked(true);
+      } catch (err) {
+        // Silent refreshes keep the last-good data on screen; a failed
+        // background refresh surfaces the offline badge rather than wiping
+        // the dashboard.
+        if (!silent) setError(err instanceof Error ? err.message : 'Network error');
+      } finally {
+        if (!silent) setLoading(false);
       }
-      if (ordersR.status === 200 && ordersR.data?.data) setOrders(ordersR.data.data);
-      else if (ordersR.status === 401) setError('Session expired. Please log in again.');
-      if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
-      if (analyticsR.status === 200 && analyticsR.data?.data) { setAnalytics(analyticsR.data.data); setAnalyticsBlocked(false); }
-      else if (analyticsR.status === 403) setAnalyticsBlocked(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error');
-    } finally {
-      setLoading(false);
-    }
-  }, [api]);
+    },
+    [api],
+  );
 
   useEffect(() => {
     if (!api.token) return;
@@ -222,12 +259,15 @@ export default function ShopDashboardPage() {
 
   // Feature 8: realtime shop-channel listener. When an order:new / order:ready
   // (or order.paid / order.cancelled) event arrives via socket.io, refetch the
-  // dashboard data. The refetch is idempotent -- the server is the source of
-  // truth, so duplicate deliveries produce the same state. Falls back to the
-  // mount-time load() above when the relay is unavailable.
-  const realtime = useShopRealtime(api.token, () => { void load(); });
+  // dashboard data SILENTLY (Phase 10: no loading flicker — the refetch is
+  // idempotent, the server is the source of truth, and the previous values
+  // stay visible until the fresh ones land). Falls back to the mount-time
+  // load() above when the relay is unavailable.
+  const realtime = useShopRealtime(api.token, () => { void load({ silent: true }); });
 
-  // Connection-status badge (Live / Connecting / hidden when offline).
+  // Connection-status badge (Phase 10 fix: EXPLICIT offline state — the
+  // badge previously disappeared when disconnected, leaving the shopkeeper
+  // with no signal that updates had stopped).
   const realtimeBadge = realtime.authed ? (
     <span className="inline-flex items-center gap-1 align-middle text-[11px] font-medium" style={{ color: 'var(--color-success, #16a34a)' }} title="Live updates connected" aria-label="Live updates connected">
       <Wifi className="size-3" aria-hidden="true" /> Live
@@ -236,7 +276,11 @@ export default function ShopDashboardPage() {
     <span className="inline-flex items-center gap-1 align-middle text-[11px] font-medium text-[var(--label-2)]" title="Authenticating..." aria-label="Connecting to live updates">
       <Wifi className="size-3" aria-hidden="true" /> Connecting
     </span>
-  ) : null;
+  ) : (
+    <span className="inline-flex items-center gap-1 align-middle text-[11px] font-medium text-[var(--label-3)]" title="Live updates disconnected — data refreshes when you reload" aria-label="Live updates offline">
+      <WifiOff className="size-3" aria-hidden="true" /> Offline
+    </span>
+  );
 
   // ── Derived metrics (real data only) ──
   const paymentQueue = useMemo(
@@ -305,18 +349,29 @@ const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, sho
             <span className="text-[15px] text-[var(--label)]">Accepting new orders</span>
             <Switch checked={accepting} onChange={setAccepting} aria-label="Accepting new orders" />
           </div>
+          {/* Phase 10 fix (issue: stale device-only copy): the toggles DO
+              persist to the server (PATCH /api/v1/shops/me accepts isActive +
+              acceptingOrders since Feature 6.7) — the old caption wrongly
+              claimed they were device-only. */}
           <p className="pt-1 text-xs leading-relaxed text-[var(--label-2)]">
-            These switches are saved on this device only. The server has no
-            owner endpoint to change your shop&apos;s open state yet, so
-            turning them off does not close your shop online — it only
-            changes what this screen shows.
-            {shop ? ` Server state: ${shop.isActive ? 'open' : 'closed'}.` : ''}
+            Both switches save to your shop&apos;s server profile immediately.
+            &ldquo;Open for orders&rdquo; controls whether your storefront accepts
+            new customer orders; &ldquo;Accepting new orders&rdquo; is the queue
+            gate your online catalogue respects.
+            {shop ? ` Current server state: ${shop.isActive ? 'open' : 'closed'}.` : ''}
           </p>
+          {saveError ? (
+            <p role="alert" className="pt-1 text-xs font-medium text-[var(--danger-text)]">
+              {saveError}
+            </p>
+          ) : null}
         </div>
       </Group>
 
-      {/* Alerts */}
+      {/* Alerts — Phase 10 fix: aria-live announces dynamic changes (new
+          payments, offline printers, stuck prints) to screen readers. */}
       <Group title="Needs you">
+        <div aria-live="polite" aria-atomic="false">
         {loading ? (
           <p className="text-sm text-[var(--label-2)]">Checking…</p>
         ) : alertsEmpty ? (
@@ -333,7 +388,13 @@ const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, sho
                 >
                   <span className="flex items-center gap-2">
                     <CreditCard className="size-4 text-[var(--label-2)]" aria-hidden="true" />
+                    {/* Phase 10 fix (issue: payment alerts losing order
+                        identity) — the alert names the orders waiting. */}
                     {paymentQueue.length} payment{paymentQueue.length === 1 ? '' : 's'} to confirm
+                    <span className="text-xs text-[var(--label-2)]">
+                      ({paymentQueue.slice(0, 3).map((o) => o.tokenNumber ?? o.customerToken).join(', ')}
+                      {paymentQueue.length > 3 ? ` +${paymentQueue.length - 3} more` : ''})
+                    </span>
                   </span>
                   <span className="rounded-full bg-[var(--warning-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--warning-text)]">
                     Review
@@ -392,10 +453,11 @@ const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, sho
             ))}
           </ul>
         )}
+        </div>
       </Group>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* Stats — Phase 10: aria-live so updated counts are announced. */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="status" aria-live="polite">
         <Group>
           <p className="text-xs text-[var(--label-2)]">Orders today</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--label)]">
@@ -421,27 +483,35 @@ const todaysOrders = useMemo(() => orders.filter((o) => isToday(o.createdAt, sho
           </p>
         </Group>
       </div>
-      <p className="-mt-1 text-xs text-[var(--label-2)]">
-        {analyticsBlocked && (
-          <p className="text-[12px] text-[var(--shop-ink-2)] mt-1">
+      {/* Phase 10 fix (issue: invalid nested paragraph markup): the footnote
+          was a <p> containing another <p> (analyticsBlocked) — invalid HTML
+          that browsers implicitly close, breaking the layout. Now a div with
+          proper <p> children. */}
+      <div className="-mt-1 text-xs leading-relaxed text-[var(--label-2)]">
+        {analyticsBlocked ? (
+          <p className="mt-1 text-[12px] text-[var(--shop-ink-2)]">
             Analytics requires a Starter plan or above. Upgrade in Settings → Billing.
           </p>
-        )}
-        Page counts come from the analytics endpoint, which has no per-day
-        breakdown — if it is unavailable the page figures show “—” rather
-        than a guessed number.
-      </p>
+        ) : null}
+        <p>
+          Page counts come from the analytics endpoint, which has no per-day
+          breakdown — if it is unavailable the page figures show “—” rather
+          than a guessed number.
+        </p>
+      </div>
 
       {/* Next in queue */}
       <Group title="Next in queue">
         {loading ? (
           <p className="text-sm text-[var(--label-2)]">Loading orders…</p>
         ) : nextInQueue.length === 0 ? (
+          /* Phase 10 fix (issue: walk-in CTA full-page reload): client-side
+             navigation instead of window.location.href. */
           <EmptyState
             icon={<Inbox className="size-7" />}
             title="Nothing in the queue"
             description="New orders will appear here once customers pay."
-            action={{ label: 'Add a walk-in order', onClick: () => { window.location.href = '/shop/walk-in'; } }}
+            action={{ label: 'Add a walk-in order', onClick: () => router.push('/shop/walk-in') }}
           />
         ) : (
           <div className="overflow-x-auto">
