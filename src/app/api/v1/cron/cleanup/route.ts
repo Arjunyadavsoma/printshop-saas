@@ -1,5 +1,5 @@
 import { processCleanupTasks } from '@/lib/services/delivery-coordinator';
-import { checkLeaseExpiry } from '@/lib/queue/claim-service';
+import { reconcileQueue } from '@/lib/queue/claim-service';
 import { db } from '@/lib/db';
 
 /**
@@ -9,11 +9,12 @@ import { db } from '@/lib/db';
  * Deletes the corresponding cloud storage objects (PDFs that have been
  * durably received by PrintEXE + 15-minute grace period elapsed).
  *
- * Integration program Phase 3 — this cron ALSO sweeps expired mobile-claim
- * leases (claim-service.checkLeaseExpiry): a task left in 'dispatched'/
- * 'printing' with a dead lease becomes 'uncertain' (never auto-retried) so
- * it surfaces for operator resolution instead of starving the dispatcher
- * gate forever.
+ * Integration program Phase 3/7 — this cron ALSO runs queue + device
+ * reconciliation (claim-service.reconcileQueue): expired mobile-claim leases
+ * become 'uncertain' (never auto-retried) so they surface for operator
+ * resolution instead of starving the dispatcher gate forever; AND devices
+ * whose heartbeat predates the staleness cutoff (90s) are flipped offline so
+ * dashboard presence + dispatch gating stay honest.
  *
  * Authentication: CRON_SECRET env var (Authorization: Bearer <secret> header
  * ONLY). Vercel Cron automatically sends the Authorization header.
@@ -55,11 +56,15 @@ export async function GET(req: Request) {
   const limit = Math.min(parseInt(new URL(req.url).searchParams.get('limit') ?? String(MAX_BATCH), 10), 50);
 
   try {
-    // Phase 3 — sweep expired mobile-claim leases first (uncertain, never
-    // auto-retried) so the operator sees them in the same cadence.
+    // Phase 3/7 — sweep expired leases (→ uncertain, never auto-retried) AND
+    // stale devices (→ offline) first, so the operator sees them in the same
+    // cadence as file cleanup.
     let expiredLeases = 0;
+    let staleDevices = 0;
     try {
-      expiredLeases = await checkLeaseExpiry();
+      const rec = await reconcileQueue();
+      expiredLeases = rec.expiredLeases;
+      staleDevices = rec.staleDevices;
     } catch {
       // Non-fatal — the startup sweep also covers this.
     }
@@ -98,6 +103,7 @@ export async function GET(req: Request) {
       data: {
         ...result,
         expiredLeases,
+        staleDevices,
         ...stats,
         timestamp: new Date().toISOString(),
       },

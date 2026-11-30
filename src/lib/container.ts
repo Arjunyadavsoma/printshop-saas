@@ -464,15 +464,18 @@ export async function recoverStaleJobsOnStartup(): Promise<void> {
   } catch {
     // Non-fatal — the queue recovery is best-effort.
   }
-  // Integration program Phase 3 — expired mobile-claim leases must be swept
+  // Integration program Phase 3/7 — expired mobile-claim leases must be swept
   // to 'uncertain' (NEVER auto-retried): without this, a mobile agent that
   // crashed mid-claim leaves the task in 'dispatched' with a dead lease, and
   // the dispatcher gate (which excludes any task with claimedByAgentId set)
   // starves it of every executor forever. Also wired into the cleanup cron.
+  // Phase 7 ALSO sweeps stale devices (no heartbeat for 90s) → offline so
+  // dashboard presence + dispatch gating stay honest after a crash/restart.
   try {
-    const { checkLeaseExpiry } = await import('@/lib/queue/claim-service');
-    const expired = await checkLeaseExpiry();
-    if (expired > 0) console.log(`[startup] swept ${expired} expired claim lease(s) → uncertain`);
+    const { reconcileQueue } = await import('@/lib/queue/claim-service');
+    const rec = await reconcileQueue();
+    if (rec.expiredLeases > 0) console.log(`[startup] swept ${rec.expiredLeases} expired claim lease(s) → uncertain`);
+    if (rec.staleDevices > 0) console.log(`[startup] marked ${rec.staleDevices} stale device(s) offline`);
   } catch {
     // Non-fatal — the cron sweep also covers this.
   }

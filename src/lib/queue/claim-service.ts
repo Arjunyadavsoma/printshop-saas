@@ -129,40 +129,120 @@ export async function claimTask(taskId: string, agentId: string): Promise<ClaimR
   };
 }
 
-/** Renew the claim lease (called by the mobile agent every 15s while printing). */
-export async function renewLease(taskId: string, agentId: string): Promise<{ leaseExpiresAt: string }> {
+/**
+ * Renew the claim lease (called by the mobile agent every 15s while printing).
+ *
+ * Phase 7 — CRASH-RECOVERY HARDENING.
+ * A stale heartbeat (device crashed, came back, retried its in-flight renew)
+ * MUST NOT resurrect an 'uncertain'/'completed'/'failed' task. Two guards:
+ *
+ *   1. STATUS guard — the task must still be in an actively-printing state
+ *      ('dispatched' or 'printing'). A task the lease-expiry sweep already
+ *      moved to 'uncertain' is terminal-ish (operator review) and a renew
+ *      on it is rejected, not silently applied.
+ *   2. VERSION guard — the atomic UPDATE matches on (id, version,
+ *      claimedByAgentId). If 0 rows match, the task state moved on (another
+ *      action incremented version) and this renew is a no-op → the caller
+ *      gets an explicit `stale: true` instead of silently overwriting newer
+ *      state. This is the "heartbeat updates cannot overwrite newer task
+ *      states" invariant.
+ *
+ * `claimedByAgentId` is deliberately NOT cleared by the lease-expiry sweep
+ * (it stays for the audit trail), so the status+version guards are what
+ * actually prevent a stale renew from matching a swept row.
+ */
+export async function renewLease(
+  taskId: string,
+  agentId: string,
+): Promise<{ leaseExpiresAt: string; stale?: boolean; reason?: string }> {
   const db = getContainer().db;
   const task = await db.findOne('PrintJob', { id: taskId });
   if (!task) throw new NotFoundError('Task not found');
 
   const t = task as Record<string, unknown>;
+  const status = t.status as string;
+  const version = t.version as number;
+
   if (t.claimedByAgentId !== agentId) {
     throw new ForbiddenError('Only the claiming agent can renew the lease');
   }
 
+  // STATUS guard — only actively-dispatched/printing tasks are renewable.
+  // 'uncertain'/'completed'/'failed'/'queued'(released) are NOT.
+  if (status !== 'dispatched' && status !== 'printing') {
+    return {
+      leaseExpiresAt: (t.claimLeaseExpiresAt as Date)?.toISOString?.() ?? new Date(0).toISOString(),
+      stale: true,
+      reason: `task is '${status}' — lease no longer renewable (state moved on; heartbeat not applied)`,
+    };
+  }
+
+  // VERSION guard — atomic conditional update. If 0 rows match, a newer
+  // write beat this heartbeat; do NOT overwrite it.
   const newExpiry = new Date(Date.now() + LEASE_RENEW_MS);
-  await db.update('PrintJob', { id: taskId }, { claimLeaseExpiresAt: newExpiry });
+  const updated = await db.update(
+    'PrintJob',
+    { id: taskId, version, claimedByAgentId: agentId },
+    { claimLeaseExpiresAt: newExpiry },
+  );
+
+  if (!updated || (Array.isArray(updated) && updated.length === 0)) {
+    return {
+      leaseExpiresAt: newExpiry.toISOString(),
+      stale: true,
+      reason: 'task version changed — a newer state write preceded this heartbeat; renew absorbed as no-op',
+    };
+  }
 
   return { leaseExpiresAt: newExpiry.toISOString() };
 }
 
-/** Release the claim — return the task to the queue. */
+/**
+ * Release the claim — return the task to the queue.
+ *
+ * Phase 7 — STATUS guard: only an actively-dispatched/printing task may be
+ * released back to 'queued'. Releasing an 'uncertain'/'completed'/'failed'
+ * task would resurrect/requeue a terminal state (e.g. requeue a job whose
+ * physical outcome is unknown → possible double-print). Releasing from
+ * 'queued' is a no-op. The release is atomic on (id, version, claimedByAgentId)
+ * so a concurrent state change wins and the release is rejected honestly.
+ */
 export async function releaseClaim(taskId: string, agentId: string): Promise<void> {
   const db = getContainer().db;
   const task = await db.findOne('PrintJob', { id: taskId });
   if (!task) throw new NotFoundError('Task not found');
 
   const t = task as Record<string, unknown>;
+  const status = t.status as string;
+  const version = t.version as number;
+
   if (t.claimedByAgentId !== agentId) {
     throw new ForbiddenError('Only the claiming agent can release the claim');
   }
 
-  await db.update('PrintJob', { id: taskId }, {
-    claimedByAgentId: null,
-    claimLeaseExpiresAt: null,
-    status: 'queued', // back to queue
-    version: (t.version as number) + 1,
-  });
+  // STATUS guard — only actively-dispatched/printing may return to queue.
+  if (status !== 'dispatched' && status !== 'printing') {
+    throw new ForbiddenError(
+      `Task is '${status}' — cannot release a non-active task back to the queue (would resurrect a terminal/uncertain state)`,
+    );
+  }
+
+  const updated = await db.update(
+    'PrintJob',
+    { id: taskId, version, claimedByAgentId: agentId },
+    {
+      claimedByAgentId: null,
+      claimLeaseExpiresAt: null,
+      status: 'queued', // back to queue
+      version: version + 1,
+    },
+  );
+
+  if (!updated || (Array.isArray(updated) && updated.length === 0)) {
+    // A newer state write preceded this release — the task already moved.
+    // Surface honestly instead of forcing a write.
+    throw new ForbiddenError('Task version changed before release — refresh and try again');
+  }
 
   try {
     await repos.audit.log({
@@ -213,3 +293,73 @@ export async function checkLeaseExpiry(): Promise<number> {
 
   return count;
 }
+
+/**
+ * Reconcile stale devices — mark devices whose last heartbeat is older than
+ * the staleness threshold as offline. Does NOT touch their tasks (the
+ * lease-expiry sweep handles task recovery). Detects disconnected devices
+ * and stale device sessions so the dispatcher gate + dashboard presence are
+ * honest.
+ *
+ * Phase 7 — "detect disconnected devices / stale device sessions".
+ *
+ * @returns the count of devices flipped offline by this sweep.
+ */
+export async function reconcileStaleDevices(
+  staleAfterMs = DEVICE_STALE_MS,
+): Promise<number> {
+  const db = getContainer().db;
+  const cutoff = new Date(Date.now() - staleAfterMs);
+
+  // Devices marked online whose last heartbeat predates the cutoff.
+  const agents = await db.findMany('PrintAgent', {
+    isOnline: true,
+    lastSeenAt: { lt: cutoff },
+  });
+
+  let count = 0;
+  for (const agent of agents) {
+    const a = agent as Record<string, unknown>;
+    await db.update('PrintAgent', { id: a.id }, { isOnline: false });
+    count++;
+    try {
+      await repos.audit.log({
+        shopId: a.shopId as string,
+        action: 'device.stale_offline',
+        entityType: 'PrintAgent',
+        entityId: a.id as string,
+        metadata: { lastSeenAt: (a.lastSeenAt as Date)?.toISOString?.() ?? null, cutoff: cutoff.toISOString() },
+      });
+    } catch { /* best-effort */ }
+  }
+
+  return count;
+}
+
+/**
+ * Unified queue + device reconciliation — safe to call from cron, startup,
+ * or an API trigger. Runs:
+ *   1. `checkLeaseExpiry` — expired mobile-claim leases → 'uncertain' (never auto-retried).
+ *   2. `reconcileStaleDevices` — stale heartbeats → offline.
+ *
+ * Idempotent: repeated invocation finds nothing to do (uncertain/offline
+ * rows fall outside both filters). Consistent across restart, cron, and API.
+ *
+ * Phase 7 — "make recovery behavior consistent across restart, cron, and API execution".
+ */
+export async function reconcileQueue(): Promise<{
+  expiredLeases: number;
+  staleDevices: number;
+  timestamp: string;
+}> {
+  const expiredLeases = await checkLeaseExpiry();
+  const staleDevices = await reconcileStaleDevices();
+  return {
+    expiredLeases,
+    staleDevices,
+    timestamp: new Date().toISOString(),
+  };
+}
+
+/** A device is considered stale (likely disconnected) if no heartbeat for this long. */
+export const DEVICE_STALE_MS = 90 * 1000; // 90s — 3× the 15s heartbeat cadence
