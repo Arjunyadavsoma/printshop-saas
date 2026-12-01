@@ -34,7 +34,7 @@ export default function OfflinePage() {
           </p>
           <a
             href="/"
-            className="mt-6 inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-default)] bg-[var(--accent)] px-6 text-[15px] font-medium text-white"
+            className="mt-6 inline-flex min-h-[48px] items-center justify-center rounded-[var(--radius-button)] bg-[var(--accent)] px-6 text-[15px] font-medium text-[var(--on-accent)]"
           >
             Try the home page
           </a>
