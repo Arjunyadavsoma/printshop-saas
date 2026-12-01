@@ -38,7 +38,11 @@ const atkinson = Atkinson_Hyperlegible({
 
 const nunito = Nunito({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
+  // Variable mode (no `weight`): Nunito is a variable font (wght 200–1000),
+  // so one @font-face per subset covers every weight. Requesting six
+  // discrete static instances hit a Turbopack next/font import-map
+  // failure in CI ("next/font/google queries have exactly one entry") —
+  // variable mode avoids it and is strictly more flexible.
   variable: "--font-display",
   display: "swap",
   fallback: ["Quicksand", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
