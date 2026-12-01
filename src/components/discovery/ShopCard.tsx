@@ -98,10 +98,10 @@ export function ShopCard({ shop, showDistance = false, selected = false, onHover
       onClick={() => onSelect?.(shop.slug)}
       aria-selected={selected || undefined}
       className={[
-        'group block rounded-[14px] border bg-[var(--surface)] p-4 transition-all outline-none',
+        'group block rounded-[14px] border bg-[var(--surface)] p-4 outline-none transition-all duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none',
         selected
           ? 'border-[var(--accent)] ring-2 ring-[var(--accent-tint)]'
-          : 'border-[var(--hairline)] hover:border-[var(--accent)]/40 hover:shadow-[0_1px_3px_rgb(16_24_40/0.07),0_8px_24px_-12px_rgb(16_24_40/0.12)]',
+          : 'border-[var(--hairline)] hover:-translate-y-0.5 hover:border-[var(--accent)]/40 hover:shadow-[0_1px_3px_rgb(16_24_40/0.07),0_8px_24px_-12px_rgb(16_24_40/0.12)] motion-reduce:hover:translate-y-0',
         'focus-visible:ring-2 focus-visible:ring-[var(--accent)]',
       ].join(' ')}
     >
@@ -168,7 +168,7 @@ export function ShopCard({ shop, showDistance = false, selected = false, onHover
                 : 'Pricing on request'}
             </p>
             <span className="inline-flex shrink-0 items-center gap-0.5 text-[13px] font-semibold text-[var(--accent)] group-hover:underline">
-              View shop <ChevronRight className="size-3.5" aria-hidden="true" />
+              View shop <ChevronRight className="size-3.5 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-focus-visible:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
             </span>
           </div>
         </div>

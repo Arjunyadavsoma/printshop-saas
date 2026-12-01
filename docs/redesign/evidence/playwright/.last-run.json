@@ -1,12 +1,4 @@
 {
-  "status": "failed",
-  "failedTests": [
-    "13e20c6816dfcde57c2c-f94e1bd3803f3ea42f4e",
-    "13e20c6816dfcde57c2c-5efafddd4f17bd535dbf",
-    "13e20c6816dfcde57c2c-e0326e09921597ac14c0",
-    "13e20c6816dfcde57c2c-9892829ad5888f2eec93",
-    "13e20c6816dfcde57c2c-f4e05c9acef41f9fd74a",
-    "13e20c6816dfcde57c2c-c36931395dd62daa409b",
-    "13e20c6816dfcde57c2c-1b7102aa283706bcf853"
-  ]
+  "status": "passed",
+  "failedTests": []
 }

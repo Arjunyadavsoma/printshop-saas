@@ -13,6 +13,7 @@ import { Sheet } from '@/components/clear/sheet';
 import { Chip } from '@/components/clear/chip';
 import { Switch } from '@/components/clear/switch';
 import { SegmentedControl } from '@/components/clear/segmented-control';
+import { SlidingPillTabs } from '@/components/interactions/sliding-pill-tabs';
 import { SkeletonBox } from '@/components/clear/skeleton';
 import { ShopCard, serviceLabel } from '@/components/discovery/ShopCard';
 import { formatRupeesFromPaise } from '@/components/discovery/format';
@@ -933,28 +934,15 @@ export default function FindAShopPage() {
           <div className="min-w-0">
             {/* View toggle + result count */}
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="inline-flex rounded-full bg-[var(--fill)] p-1" role="group" aria-label="View">
-                {(['list', 'map'] as const).map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setView(v)}
-                    aria-pressed={view === v}
-                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-4 text-sm font-medium transition-colors focus-visible:outline-none ${
-                      view === v
-                        ? 'bg-[var(--surface)] text-[var(--label)] shadow-sm'
-                        : 'text-[var(--label-2)]'
-                    }`}
-                  >
-                    {v === 'list' ? (
-                      <List className="size-4" aria-hidden="true" />
-                    ) : (
-                      <MapIcon className="size-4" aria-hidden="true" />
-                    )}
-                    {v === 'list' ? 'List' : 'Map'}
-                  </button>
-                ))}
-              </div>
+              <SlidingPillTabs
+                ariaLabel="View"
+                tabs={[
+                  { value: 'list' as const, label: 'List', icon: <List className="size-4" aria-hidden="true" /> },
+                  { value: 'map' as const, label: 'Map', icon: <MapIcon className="size-4" aria-hidden="true" /> },
+                ]}
+                value={view}
+                onChange={setView}
+              />
               {!loading && !error && visible.length > 0 && (
                 <p className="text-[13px] text-[var(--label-2)]" role="status">
                   {usedFallback

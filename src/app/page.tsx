@@ -307,9 +307,9 @@ export default function HomePage() {
           </Link>
         ))}
         {compact && filtered.length > 5 && (
-          <Link href="/find-a-shop" className="r">
+          <Link href="/find-a-shop" className="r group">
             <span>View all {filtered.length} shops</span>
-            <span className="v"><ArrowRight className="size-4" aria-hidden="true" /></span>
+            <span className="v"><ArrowRight className="size-4 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" /></span>
           </Link>
         )}
       </div>
@@ -439,8 +439,8 @@ export default function HomePage() {
         <section className="mt-6">
           <div className="flex items-center justify-between px-1">
             <h2 className="text-[18px] font-semibold text-[var(--label)]">Shops near you</h2>
-            <Link href="/find-a-shop" className="inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--accent)] hover:underline">
-              {filtered.length > 0 ? 'View all' : 'Browse shops'} <ArrowRight className="size-3.5" aria-hidden="true" />
+            <Link href="/find-a-shop" className="group inline-flex items-center gap-1 rounded-[4px] text-[14px] font-semibold text-[var(--accent)] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2">
+              {filtered.length > 0 ? 'View all' : 'Browse shops'} <ArrowRight className="size-3.5 transition-transform duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-focus-visible:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
             </Link>
           </div>
           <div className="mt-3">{shopsCard(true)}</div>

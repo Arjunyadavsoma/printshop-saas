@@ -26,6 +26,7 @@ import { useRouter } from 'next/navigation';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { useShopRealtime } from '@/lib/hooks/use-shop-realtime';
+import { CountUp } from '@/components/interactions/count-up';
 import {
   Group,
   Switch,
@@ -479,12 +480,17 @@ const todaysOrders = useMemo(
         </div>
       </Group>
 
-      {/* Stats — Phase 10: aria-live so updated counts are announced. */}
+      {/* Stats — Phase 10: aria-live so updated counts are announced.
+          Count micro-interaction (MicroKit "count up" adapted): the three
+          count stats count up ONCE on first load (480ms ease-out,
+          reduced-motion aware, instant on later live updates — no repeated
+          animation on realtime refreshes). The money stat stays static —
+          financial values are never animated. */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="status" aria-live="polite">
         <Group>
           <p className="text-xs text-[var(--label-2)]">Orders today</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--label)]">
-            {loading ? '—' : todaysOrders.length}
+            {loading ? '—' : <CountUp value={todaysOrders.length} />}
           </p>
         </Group>
         <Group>
@@ -496,13 +502,13 @@ const todaysOrders = useMemo(
         <Group>
           <p className="text-xs text-[var(--label-2)]">B&amp;W pages</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--label)]">
-            {loading ? '—' : (analytics?.popular?.bw ?? '—')}
+            {loading || analytics?.popular?.bw == null ? '—' : <CountUp value={analytics.popular.bw} />}
           </p>
         </Group>
         <Group>
           <p className="text-xs text-[var(--label-2)]">Colour pages</p>
           <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--label)]">
-            {loading ? '—' : (analytics?.popular?.color ?? '—')}
+            {loading || analytics?.popular?.color == null ? '—' : <CountUp value={analytics.popular.color} />}
           </p>
         </Group>
       </div>

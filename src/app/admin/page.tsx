@@ -29,6 +29,7 @@ import {
 } from '@/components/portal/admin-types';
 import { OrderStatusBadge, StatusIndicator } from '@/components/shared/status-indicator';
 import { EmptyState } from '@/components/shared/empty-state';
+import { CountUp } from '@/components/interactions/count-up';
 import { PageHeader } from '@/components/shared/page-header';
 import { CardSkeleton, TableSkeleton } from '@/components/shared/loading-skeleton';
 import { truncate } from '@/lib/utils';
@@ -64,7 +65,8 @@ function todayISO(): string {
 
 interface MetricCardProps {
   label: string;
-  value: string;
+  /** Card value — string, or a node (e.g. <CountUp/>) for the count micro-interaction. */
+  value: React.ReactNode;
   hint?: string;
   icon: React.ComponentType<{ className?: string }>;
   /** Semantic accent class for the icon chip. Defaults to muted. */
@@ -228,21 +230,21 @@ export default function AdminDashboardPage() {
           <>
             <MetricCard
               label="Total shops"
-              value={String(p.totalShops)}
+              value={<CountUp value={p.totalShops} />}
               hint={`${p.activeShops} active · ${p.inactiveShops} inactive`}
               icon={Store}
               accent="bg-success-soft text-success"
             />
             <MetricCard
               label="Active shops"
-              value={String(p.activeShops)}
+              value={<CountUp value={p.activeShops} />}
               hint={`of ${p.totalShops} total`}
               icon={Store}
               accent="bg-brand-soft text-brand"
             />
             <MetricCard
               label="Total orders"
-              value={String(p.totalOrders)}
+              value={<CountUp value={p.totalOrders} />}
               hint={`${p.paidOrders} paid · ${p.pendingPaymentVerification} awaiting payment`}
               icon={ShoppingBag}
               accent="bg-info-soft text-info"
