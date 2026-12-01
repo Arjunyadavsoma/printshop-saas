@@ -391,10 +391,16 @@ model PrintAgent {
   capabilities    String    @default("[]") // JSON array: ["queue.v2","ipp.lan"]
   agentName       String?                   // human-readable: "Ana's phone"
   printerPaths    PrinterPath[]
+  // ── Device linking (Phase 2, additive) ──
+  // Stable client-generated GUID for the physical machine. NON-SECRET: a
+  // dedupe/re-link/audit hint only — the token hash remains the credential.
+  // Nullable: legacy rows and old clients skip machine dedupe entirely.
+  machineId       String?
 
   @@index([shopId, isOnline])
   @@index([shopId, isEnabled])
   @@index([shopId, kind])
+  @@index([shopId, machineId])
 }
 
 /// Single-use, short-lived pairing ticket for the PrintEXE companion.

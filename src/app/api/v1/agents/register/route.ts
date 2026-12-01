@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { withAuth } from '@/lib/api/with-auth';
+import { withAuth, withRateLimit } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
 import { ok } from '@/lib/api/envelope';
 import { isEntitled } from '@/lib/api/entitlements';
@@ -26,92 +26,171 @@ const RegisterSchema = z.object({
   capabilities: z.union([z.array(z.string().max(60)).max(50), z.string().max(2048)]).optional(),
   /** Human-readable name set by the device owner: "Ana's phone". */
   agentName: z.string().max(120).optional(),
+  // ── Device linking (Phase 2, additive) ──
+  /** Stable client-generated GUID identifying the physical machine
+   *  (PrintEXE mints it once, DPAPI-persisted, sends it on every link).
+   *  NON-SECRET: a dedupe/re-link hint only — the token remains the sole
+   *  credential. Old clients that don't send it skip machine dedupe. */
+  machineId: z.string().min(8).max(64).optional(),
 });
 
 /**
  * POST /api/v1/agents/register — shop-owner-authed. Mints a device token for
  * a new print-agent daemon. The plaintext token is returned ONCE (only the
- * SHA-256 hash is stored), so the shopkeeper copy-pastes it into the agent's
- * setup wizard.
+ * SHA-256 hash is stored).
+ *
+ * Device-linking flow (Phase 2 hardening, docs/device-linking/API-CONTRACTS.md §2):
+ * this is the endpoint behind PrintEXE's explicit "Link this device" action.
+ * The shopkeeper signs into PrintEXE with their account email/password; the
+ * app calls this route with the account JWT and receives the device token
+ * over TLS — the token is never displayed or copy-pasted.
+ *
+ * Server contract (in order):
+ *   1. withAuth verifies the account session; the shop is resolved
+ *      SERVER-SIDE from the session (client-supplied shop identity is
+ *      never trusted).
+ *   2. machineId dedupe: an ENABLED row for the same (shopId, machineId)
+ *      answers 409 DEVICE_ALREADY_LINKED (with the existing row in
+ *      error.details) instead of silently minting a second row for the
+ *      same PC. Re-linking is the client's explicit, confirmed action
+ *      (revoke old row → register).
+ *   3. Entitlement: first device free, multi_device feature for more —
+ *      pre-check plus post-insert reconciliation (TOCTOU backstop).
+ *   4. Token: 32-byte CSPRNG hex; only the v2 HMAC hash is stored.
+ *   5. Audit: device.registered on success (never token material).
+ *
+ * Rate-limited per source IP (MeshCentral/RustDesk registration hygiene:
+ * a shopkeeper links rarely; storms are a bug, not a feature).
  */
-export const POST = withAuth(async (req, ctx, principal) => {
-  const body = RegisterSchema.parse(await req.json());
-  const shop = await repos.shops.getByOwner(principal.userId);
+export const POST = withRateLimit('agent-register', 10, 3600, async (req, ctx) =>
+  withAuth(async (authReq, _authCtx, principal) => {
+    const body = RegisterSchema.parse(await authReq.json());
+    const shop = await repos.shops.getByOwner(principal.userId);
 
-  // multi_device entitlement — same policy as /companion/pairing/begin:
-  // the first device is always allowed, additional devices need the feature.
-  const shopDevices = await repos.printAgents.listByShop(shop.id);
-  const enabledDeviceCount = shopDevices.filter((d) => d.isEnabled !== false).length;
-  if (enabledDeviceCount >= 1 && !(await isEntitled(shop.id, 'multi_device'))) {
-    // Phase 5: machine-readable ENTITLEMENT_REQUIRED code (parity with
-    // /companion/pair) — clients key on error.code, not the message text.
-    throw new AppError(
-      'ENTITLEMENT_REQUIRED: multi_device — your current plan supports one paired Windows device. Upgrade the subscription to connect more.',
-      'ENTITLEMENT_REQUIRED',
-      403,
-    );
-  }
+    // ── Device linking Phase 2: machine dedupe BEFORE any write ──
+    // The same physical PC re-running "Link this device" must not
+    // accumulate rows. A DISABLED row does not block a fresh registration
+    // (the slot may have been freed deliberately) — only ENABLED rows
+    // answer 409. Absent machineId (legacy client) skips this check.
+    if (body.machineId) {
+      const existing = await repos.printAgents.findEnabledByShopAndMachineId(shop.id, body.machineId);
+      if (existing) {
+        throw new AppError(
+          'This computer is already linked to this shop. Use "Re-link this device" to replace the existing link.',
+          'DEVICE_ALREADY_LINKED',
+          409,
+          {
+            existingAgentId: existing.id,
+            existingName: existing.name,
+            lastSeenAt: existing.lastSeenAt?.toISOString() ?? null,
+          },
+        );
+      }
+    }
 
-  // 256-bit CSPRNG token (Phase 2 §5: >= 256 bits of cryptographically
-  // secure randomness). The old uuid-uuid format (~244 bits) remains valid
-  // for existing tokens because verification is hash-based, not format-based.
-  const token = randomBytes(32).toString('hex');
-  const tokenHash = hashDeviceToken(token);
-  const capabilitiesStr = Array.isArray(body.capabilities)
-    ? JSON.stringify(body.capabilities)
-    : (body.capabilities ?? '[]');
-  const agent = await repos.printAgents.create({
-    shopId: shop.id,
-    name: body.name,
-    tokenHash,
-    kind: body.kind,
-    platform: body.platform ?? null,
-    appVersion: body.appVersion ?? null,
-    capabilities: capabilitiesStr,
-    agentName: body.agentName ?? null,
-  });
+    // multi_device entitlement — same policy as /companion/pairing/begin:
+    // the first device is always allowed, additional devices need the feature.
+    const shopDevices = await repos.printAgents.listByShop(shop.id);
+    const enabledDeviceCount = shopDevices.filter((d) => d.isEnabled !== false).length;
+    if (enabledDeviceCount >= 1 && !(await isEntitled(shop.id, 'multi_device'))) {
+      // Phase 5: machine-readable ENTITLEMENT_REQUIRED code (parity with
+      // /companion/pair) — clients key on error.code, not the message text.
+      throw new AppError(
+        'ENTITLEMENT_REQUIRED: multi_device — your current plan supports one paired Windows device. Upgrade the subscription to connect more.',
+        'ENTITLEMENT_REQUIRED',
+        403,
+      );
+    }
 
-  // Persist the legacy os/version/printerName fields (kept as a separate
-  // update for parity with the pre-v2 flow — old clients set these via
-  // heartbeat after register; new clients can send them in the register
-  // body directly via the optional fields above).
-  await repos.printAgents.update(agent.id, {
-    os: body.os ?? null,
-    version: body.version ?? null,
-    printerName: body.printerName ?? null,
-  });
+    // 256-bit CSPRNG token (Phase 2 §5: >= 256 bits of cryptographically
+    // secure randomness). The old uuid-uuid format (~244 bits) remains valid
+    // for existing tokens because verification is hash-based, not format-based.
+    const token = randomBytes(32).toString('hex');
+    const tokenHash = hashDeviceToken(token);
+    const capabilitiesStr = Array.isArray(body.capabilities)
+      ? JSON.stringify(body.capabilities)
+      : (body.capabilities ?? '[]');
+    const agent = await repos.printAgents.create({
+      shopId: shop.id,
+      name: body.name,
+      tokenHash,
+      kind: body.kind,
+      platform: body.platform ?? null,
+      appVersion: body.appVersion ?? null,
+      capabilities: capabilitiesStr,
+      agentName: body.agentName ?? null,
+      machineId: body.machineId ?? null,
+    });
 
-  // Phase 5 fix: post-insert reconciliation, mirroring /companion/pair.
-  // The pre-check above is TOCTOU-racy: two concurrent registrations by the
-  // same owner on a single-device plan can both read enabledDeviceCount = 0
-  // and both pass. After inserting, re-count; if the entitlement is now
-  // exceeded, disable the device THIS request created (the other one, already
-  // enabled first, keeps working) and reject — no over-limit device exists.
-  const afterInsert = await repos.printAgents.listByShop(shop.id);
-  const enabledAfter = afterInsert.filter((d) => d.isEnabled !== false).length;
-  if (enabledAfter > 1 && !(await isEntitled(shop.id, 'multi_device'))) {
-    await repos.printAgents.update(agent.id, { isEnabled: false, isOnline: false });
+    // Persist the legacy os/version/printerName fields (kept as a separate
+    // update for parity with the pre-v2 flow — old clients set these via
+    // heartbeat after register; new clients can send them in the register
+    // body directly via the optional fields above).
+    await repos.printAgents.update(agent.id, {
+      os: body.os ?? null,
+      version: body.version ?? null,
+      printerName: body.printerName ?? null,
+    });
+
+    // Phase 5 fix: post-insert reconciliation, mirroring /companion/pair.
+    // The pre-check above is TOCTOU-racy: two concurrent registrations by the
+    // same owner on a single-device plan can both read enabledDeviceCount = 0
+    // and both pass. After inserting, re-count; if the entitlement is now
+    // exceeded, disable the device THIS request created (the other one, already
+    // enabled first, keeps working) and reject — no over-limit device exists.
+    // (machineId dedupe has the same race window — two concurrent links from
+    // one PC — but the reconciliation below is deliberately NOT extended to
+    // delete the duplicate row: the second row is disabled by this same
+    // reconciliation on a one-device plan, and on multi-device plans a
+    // duplicate disabled-then-enabled row is a visible, revocable artifact
+    // the shopkeeper can clean up from the dashboard — never silent data
+    // deletion by a background path.)
+    const afterInsert = await repos.printAgents.listByShop(shop.id);
+    const enabledAfter = afterInsert.filter((d) => d.isEnabled !== false).length;
+    if (enabledAfter > 1 && !(await isEntitled(shop.id, 'multi_device'))) {
+      await repos.printAgents.update(agent.id, { isEnabled: false, isOnline: false });
+      await repos.audit.log({
+        shopId: shop.id,
+        userId: principal.userId,
+        action: 'device.limit_disabled',
+        entityType: 'PrintAgent',
+        entityId: agent.id,
+        metadata: { deviceName: body.name, reason: 'multi_device entitlement exceeded by concurrent registration' },
+        ip: authReq.headers.get('x-forwarded-for') ?? null,
+      });
+      throw new AppError(
+        'ENTITLEMENT_REQUIRED: multi_device — a second device was disabled because your plan supports one paired Windows device. Upgrade the subscription to connect more.',
+        'ENTITLEMENT_REQUIRED',
+        403,
+      );
+    }
+
+    // Device linking Phase 2: success audit event (previously only failures
+    // were audited). Metadata is non-secret: device name, machine identity,
+    // kind. NEVER the token or its hash.
     await repos.audit.log({
       shopId: shop.id,
       userId: principal.userId,
-      action: 'device.limit_disabled',
+      action: 'device.registered',
       entityType: 'PrintAgent',
       entityId: agent.id,
-      metadata: { deviceName: body.name, reason: 'multi_device entitlement exceeded by concurrent registration' },
-      ip: req.headers.get('x-forwarded-for') ?? null,
+      metadata: {
+        deviceName: body.name,
+        machineId: body.machineId ?? null,
+        kind: body.kind,
+        platform: body.platform ?? null,
+        appVersion: body.appVersion ?? null,
+      },
+      ip: authReq.headers.get('x-forwarded-for') ?? null,
     });
-    throw new AppError(
-      'ENTITLEMENT_REQUIRED: multi_device — a second device was disabled because your plan supports one paired Windows device. Upgrade the subscription to connect more.',
-      'ENTITLEMENT_REQUIRED',
-      403,
-    );
-  }
-  return ok({
-    agentId: agent.id,
-    deviceToken: token, // returned ONCE — the hash is stored, not the plaintext
-    shopId: shop.id,
-    shopName: shop.name,
-    kind: body.kind,
-    warning: 'Save this token — it is shown only once.',
-  });
-});
+
+    return ok({
+      agentId: agent.id,
+      deviceToken: token, // returned ONCE — the hash is stored, not the plaintext
+      shopId: shop.id,
+      shopName: shop.name,
+      kind: body.kind,
+      warning: 'Save this token — it is shown only once.',
+    });
+  })(req, ctx),
+);
