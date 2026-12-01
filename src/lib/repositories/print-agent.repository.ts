@@ -25,6 +25,8 @@ interface PrintAgentRow {
   appVersion?: string | null;
   capabilities?: string | null;
   agentName?: string | null;
+  // ── Device linking (Phase 2; additive, nullable) ──
+  machineId?: string | null;
 }
 
 function toDomain(row: PrintAgentRow): PrintAgent {
@@ -53,6 +55,7 @@ function toDomain(row: PrintAgentRow): PrintAgent {
     appVersion: row.appVersion ?? null,
     capabilities: row.capabilities ?? '[]',
     agentName: row.agentName ?? null,
+    machineId: row.machineId ?? null,
   };
 }
 
@@ -84,6 +87,18 @@ export class PrintAgentRepository extends BaseRepository<PrintAgentRow> {
     return rows.map(toDomain);
   }
 
+  /**
+   * Device linking (Phase 2): find the ENABLED agent row for a given
+   * physical machine within a shop. Used by POST /agents/register to
+   * answer 409 DEVICE_ALREADY_LINKED instead of minting a second row for
+   * the same PC. Returns null when the machine is unknown (or its row is
+   * disabled — a disabled row does not block a fresh registration).
+   */
+  async findEnabledByShopAndMachineId(shopId: string, machineId: string): Promise<PrintAgent | null> {
+    const rows = await this.findMany({ shopId, machineId, isEnabled: true }, { limit: 1 });
+    return rows[0] ? toDomain(rows[0]) : null;
+  }
+
   /** List ALL agents (admin only). */
   async listAll(limit = 200): Promise<PrintAgent[]> {
     const rows = await this.findMany({}, { limit, order: ['createdAt', 'desc'] });
@@ -99,6 +114,7 @@ export class PrintAgentRepository extends BaseRepository<PrintAgentRow> {
     appVersion?: string | null;
     capabilities?: string;
     agentName?: string | null;
+    machineId?: string | null;
   }): Promise<PrintAgent> {
     const now = new Date();
     const row = await this.insertOne({
@@ -120,6 +136,8 @@ export class PrintAgentRepository extends BaseRepository<PrintAgentRow> {
       appVersion: input.appVersion ?? null,
       capabilities: input.capabilities ?? '[]',
       agentName: input.agentName ?? null,
+      // Device linking (Phase 2) — nullable dedupe hint.
+      machineId: input.machineId ?? null,
     } as PrintAgentRow);
     return toDomain(row);
   }

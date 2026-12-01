@@ -40,6 +40,14 @@ export interface PrintAgent {
   capabilities?: string;
   /** Human-readable name set by the device owner: "Ana's phone". */
   agentName?: string | null;
+  /** Device-linking (Phase 2): stable client-generated GUID identifying the
+   *  physical machine. NON-SECRET by design — a dedupe/re-link/audit hint
+   *  only (the device token remains the sole credential). Sent by PrintEXE
+   *  at registration; lets the server answer "this PC already has an
+   *  enabled row" (409 DEVICE_ALREADY_LINKED) instead of silently minting
+   *  a second row for the same PC. Nullable: legacy rows and clients that
+   *  don't send it simply skip dedupe. */
+  machineId?: string | null;
 }
 
 export const PrintAgentSchema = z.object({

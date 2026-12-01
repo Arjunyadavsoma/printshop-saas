@@ -125,6 +125,27 @@ if [ -n "${DATABASE_URL:-}" ]; then
     echo "  ⚠ Could not create Gmail tables — Gmail reconciliation will fail until they exist."
   fi
 
+  # PrintAgent.machineId column + (shopId, machineId) index (device-linking
+  # Phase 2). Same idempotent IF NOT EXISTS pattern as the ensure-*.sql
+  # scripts above: `migrate deploy` can time out on the Supabase pooled
+  # connection and `db push` can refuse on the unrelated Order.customerToken
+  # drift — either failure would leave the column absent and break
+  # /agents/register + /agents/me. This guarantees the column exists.
+  echo "→ Ensuring PrintAgent.machineId column + dedupe index (idempotent SQL)..."
+  PRINTAGENT_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-printagent-machineid.sql 2>&1 | tail -20; then
+      echo "  ✓ PrintAgent.machineId column + index present (attempt ${ATTEMPT})"
+      PRINTAGENT_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying in 15s..."
+    sleep 15
+  done
+  if [ "$PRINTAGENT_SQL_OK" -ne 1 ]; then
+    echo "  ⚠ Could not add PrintAgent.machineId — device registration will fail until it exists."
+  fi
+
   # Schema sync (db push) — this project manages its schema via
   # prisma/schema.prisma + db push (CI + local do the same). Without this,
   # NEW tables (e.g. the DB-backed UploadSession/UploadChunk registry that
