@@ -1,6 +1,6 @@
-# Device Linking — State Machines
+# Device Linking — Device State Machines
 
-**Date:** 2026-12-01 · **Companion to:** `ARCHITECTURE.md` · This document is the normative transition contract for Phases 3–5.
+**Date:** 2026-12-01 · **Companion to:** `ARCHITECTURE.md` · This document is the normative transition contract — **implemented** (`DeviceLinkState`/`LinkingService` in PrintEXE `feat/device-linking`, merged @ `6fd6cc1e`). *(Renamed from `STATE-MACHINE.md` for cross-repo consistency; content unchanged.)*
 
 ## 1. PrintEXE authentication/linking state machine
 

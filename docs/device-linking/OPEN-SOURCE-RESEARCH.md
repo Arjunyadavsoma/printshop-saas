@@ -1,6 +1,6 @@
-# Open-Source Architecture Research — Authenticated Device Linking
+# Open-Source Research — Authenticated Device Linking
 
-**Date:** 2026-12-01 · **Program:** Printelyx Device Linking (Phase 1)
+**Date:** 2026-12-01 · **Program:** Printelyx Device Linking (Phase 1) · *(Renamed from `OPEN-SOURCE-ARCHITECTURE-RESEARCH.md`; content unchanged. Decision-grade summary; option-level comparison lives in `ARCHITECTURE-COMPARISON.md`, licensing detail in `LICENSING-REVIEW.md`.)*
 **Question answered:** how should a shopkeeper's account login become a securely linked Windows device — studied against six established open-source systems at the **enrollment / device-identity / authorization / lifecycle** layer (transport & job-delivery semantics were studied previously in `docs/engineering/OPEN_SOURCE_SYNC_RESEARCH.md` and are referenced, not repeated).
 
 > **Method:** every project was inspected at actual source level (shallow clones + file/line citations), not from READMEs. Detailed per-project findings live in the engineering research notes; this document is the decision-grade summary.

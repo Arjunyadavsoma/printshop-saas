@@ -1,6 +1,6 @@
 # Device Linking — Architecture
 
-**Date:** 2026-12-01 · **Status:** Phase 1 design (to be implemented in Phases 2–5) · **Predecessors:** `PHASE-0-BASELINE.md`, `OPEN-SOURCE-ARCHITECTURE-RESEARCH.md`
+**Date:** 2026-12-01 · **Status:** SHIPPED (Phases 2–6 merged via PR #23 @ `8ab9f19`; see `IMPLEMENTATION-REPORT.md`) · **Predecessors:** `PHASE-0-BASELINE.md`, `OPEN-SOURCE-RESEARCH.md` (renamed from `OPEN-SOURCE-ARCHITECTURE-RESEARCH.md`)
 
 ## 1. Principle
 
@@ -99,7 +99,7 @@ Ordering: local pipeline may start before cloud verdicts (local queue is shop-lo
 
 ## 4. PrintEXE authentication state machine
 
-Single owner: a new `DeviceLinkState` coordinator (see `STATE-MACHINE.md` for the full transition table). States:
+Single owner: a new `DeviceLinkState` coordinator (see `DEVICE-STATE-MACHINE.md` for the full transition table). States:
 
 `SignedOut · Authenticating · AuthenticatedUnlinked · LinkingDevice · Linked · Reconnecting · SessionExpired · DeviceRejected · DeviceDisabled · NetworkUnavailable`
 
@@ -165,7 +165,7 @@ Sign-out (from anywhere): clears session, preserves device token + queue; app re
 - Registration requires a verified account session; shop resolved server-side from the session (client-supplied shop IDs are ignored).
 - Unlink/re-link/slot-sweep are explicit, confirmed, audit-logged actions.
 - Local queue and uncertain execution records survive every state transition (R5, §1).
-- Threat-model details: `SECURITY-THREAT-MODEL.md`.
+- Threat-model details: `THREAT-MODEL.md`.
 
 ## 9. Out of scope (recorded, not forgotten)
 

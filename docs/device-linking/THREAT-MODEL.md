@@ -1,6 +1,6 @@
 # Device Linking — Security Threat Model
 
-**Date:** 2026-12-01 · **Scope:** credential storage & lifecycle for the account-login + device-link program (Phases 2–5). Sync/jobs/printing safety threat models live in the engineering sync program and are not repeated.
+**Date:** 2026-12-01 · **Scope:** credential storage & lifecycle for the account-login + device-link program (Phases 2–5). Sync/jobs/printing safety threat models live in the engineering sync program and are not repeated. *(Renamed from `SECURITY-THREAT-MODEL.md`; the verification hooks in §6 are implemented and green — see `IMPLEMENTATION-REPORT.md`.)*
 
 ## 1. Assets & trust boundaries
 

@@ -166,4 +166,23 @@ Honest verification limits (carried from the incident report, still true): live 
 
 ## 9. Next phase
 
-Phase 1 — open-source architecture research (MeshCentral, Syncthing, CUPS, NATS, **Tailscale, RustDesk** — the last two are new requirements beyond the prior `docs/engineering/OPEN_SOURCE_SYNC_RESEARCH.md` which covered the first four) → `docs/device-linking/OPEN-SOURCE-ARCHITECTURE-RESEARCH.md` → architecture, API contracts, threat model, and state-machine documents.
+Phase 1 — open-source architecture research (MeshCentral, Syncthing, CUPS, NATS, **Tailscale, RustDesk** — the last two are new requirements beyond the prior `docs/engineering/OPEN_SOURCE_SYNC_RESEARCH.md` which covered the first four) → `docs/device-linking/OPEN-SOURCE-RESEARCH.md` (originally `OPEN-SOURCE-ARCHITECTURE-RESEARCH.md`, renamed post-merge) → architecture, API contracts, threat model, and state-machine documents.
+
+---
+
+## 10. Post-merge re-verification addendum (2026-12-01T22:10Z, fresh baseline)
+
+Recorded after the program's merge, re-verifying every §1 datum against the live state (the discipline this document was written under, applied again):
+
+| Datum | Post-merge state (verified) |
+|---|---|
+| SaaS `main` | `8ab9f191b24c2fad46b0c6ea9e9f47c0b2863217` — squash merge of PR #23 (head `b249a8c`, 5 commits, 16 files, +1813/−74), merged 2026-12-01T21:48:00Z |
+| PrintEXE `main` | `6fd6cc1eefd9130a2e819a42f3839c2440931464` — squash merge of PR #4 (head `877a538`, 8 commits, 21 files, +2719/−100), merged 2026-12-01T21:48:16Z |
+| SaaS post-merge CI on `8ab9f19` | **all green**: `CI` (validate) ✓, `site-audit` ✓, `Migration Integrity` ✓ (push event, 21:48:03Z) |
+| PrintEXE post-merge CI on `6fd6cc1e` | **all green**: `windows-build` ✓ (run 46752909046); `msi-validation` ✓ (run 46752909030 — MSI build ×2 + error-1606 preflight + installation matrix A–J + launch + metrics + secret scan, completed 22:11:40Z) |
+| Production `https://printelyx.cc.cd` | **live and healthy**: `GET /` 200 (Vercel `hkg1`); `GET /api/v1/ready` → `ready:true`, database (Prisma) + storage (Supabase) both healthy; **`GET /api/v1/agents/me` (unauthenticated) → 401 `{code:"DEVICE_TOKEN_MISSING"}`** — the Phase-2 endpoint is deployed (behavioral proof the merged code is live; the endpoint and this error code did not exist before this merge); `POST /api/v1/agents/register` (unauthenticated) → 401 `UNAUTHORIZED` (account gate live) |
+| Gap G-9 (deployment SHA unverifiable) | **Resolved behaviorally**: the new endpoint + new error codes answering in production prove the `8ab9f19` code is deployed; a direct Vercel-deployment-SHA query remains unavailable from this environment (no Vercel API token) — recorded as the honest residual |
+| Local working trees | SaaS worktree + PrintEXE clone clean at merge SHAs; primary clone rebased onto `8ab9f19` (local checkpoint commit preserved, rebase not force-push) |
+| Production data | untouched — probes were 200/401 responses only; no writes, no device rows created or revoked, no pepper or secret changes |
+
+All original gaps G-1…G-9 are closed by the merged implementation (per-phase evidence: `IMPLEMENTATION-REPORT.md`; release gates: `RELEASE-VALIDATION.md`).

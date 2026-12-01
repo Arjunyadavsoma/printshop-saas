@@ -1,6 +1,6 @@
 # Device Linking — API Contracts
 
-**Date:** 2026-12-01 · **Companion to:** `ARCHITECTURE.md`, `STATE-MACHINE.md` · Normative for Phases 2–5.
+**Date:** 2026-12-01 · **Companion to:** `ARCHITECTURE.md`, `DEVICE-STATE-MACHINE.md` · Normative contract — **implemented and shipped** (SaaS PR #23 @ `8ab9f19`; PrintEXE PR #4 @ `6fd6cc1e`).
 Envelope: every response is `{ success: boolean, data?: …, error?: { code, message } }` (existing `ok()/fail()` helpers — unchanged).
 
 ## 1. Endpoint inventory (after this program)
