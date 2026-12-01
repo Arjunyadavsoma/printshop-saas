@@ -51,6 +51,13 @@ async function deliver(moid: string, eventId: string, orderId: string): Promise<
   c.on('error', () => {});
   try {
     const client = await c.connect();
+    // pg-pool DETACHES its idle-error listener for the whole checkout window
+    // (re-attached only by release()); pool.query() guards its own window with
+    // a once('error'), but a client checked out via connect() has NO error
+    // listener. A backend FATAL while checked out and idle between queries is
+    // re-emitted on the client itself and crashes the worker as an uncaught
+    // exception. The no-op guard closes that window; assertions unchanged.
+    client.on('error', () => {});
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
       const att = await client.query(`SELECT * FROM "PaymentAttempt" WHERE "merchantOrderId"=$1`, [moid]);
@@ -113,6 +120,14 @@ describe('Phase 4 §2 — payment under connection loss and rollback (real Postg
     const victim = new Pool({ connectionString: DB_URL, max: 1 });
     victim.on('error', () => {}); // the pg_terminate_backend below kills this socket — expected noise
     const client = await victim.connect();
+    // THE proven CI flake (runs #199/#201 + site-audit #120): the kill below
+    // fires while this client is CHECKED OUT (pool's idle listener detached)
+    // and idle between queries — the FATAL races client.release(). Landing
+    // first, it was emitted on the client with zero listeners -> uncaught
+    // exception -> vitest failed the whole run after 1262/1262 passed. The
+    // client-level no-op makes the race's outcome irrelevant; the assertions
+    // below still verify exactly the same rollback semantics.
+    client.on('error', () => {});
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
     const att = await client.query(`SELECT id FROM "PaymentAttempt" WHERE "merchantOrderId"='m-conn'`);
     await client.query(
@@ -146,6 +161,9 @@ describe('Phase 4 §2 — payment under connection loss and rollback (real Postg
   it('2. constraint failure mid-transaction → full rollback of already-written rows; retry applies exactly once', async () => {
     await seed(pool, 'm-cf', 'o-cf');
     const client = await pool.connect();
+    // Same checked-out-client hazard (nothing kills this backend today —
+    // defensive symmetry with deliver() and the victim above).
+    client.on('error', () => {});
     try {
       await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
       const att = await client.query(`SELECT id FROM "PaymentAttempt" WHERE "merchantOrderId"='m-cf'`);
