@@ -186,53 +186,71 @@ export const POST = withRateLimit('pairing-consume', 10, 60, async (req: NextReq
     );
   }
 
-  // 6. Link the ticket → agent + persist the device metadata the companion
-  //    reported (for the dashboard's "Devices" list).
-  await db.update(
-    'pairingTicket',
-    { id: ticket.id },
-    {
-      agentId: agentRow.id,
-      deviceName: body.deviceName,
-      deviceMetadata: JSON.stringify({
+  // 6→7. Link the ticket → agent, resolve the shop, audit — with COMPENSATION.
+  //     Any failure AFTER the agent row exists must roll that row back: the
+  //     companion never received the token (the response failed), so an
+  //     ENABLED orphan row would silently block the shop's one-device
+  //     entitlement (a half-registered device). The ticket stays 'consumed'
+  //     (single-use) — the shopkeeper mints a fresh ticket; that is the safe
+  //     side to fail on.
+  try {
+    await db.update(
+      'pairingTicket',
+      { id: ticket.id },
+      {
+        agentId: agentRow.id,
+        deviceName: body.deviceName,
+        deviceMetadata: JSON.stringify({
+          version: body.version ?? null,
+          os: body.os ?? null,
+          printerName: body.printerName ?? null,
+        }),
+      },
+    );
+
+    const shop = await repos.shops.findById(ticket.shopId);
+    if (!shop) {
+      throw new NotFoundError('Shop no longer exists for this pairing ticket.');
+    }
+
+    await repos.audit.log({
+      shopId: shop.id,
+      userId: ticket.createdByUserId,
+      action: 'device.pair',
+      entityType: 'PrintAgent',
+      entityId: agentRow.id,
+      metadata: {
+        deviceName: body.deviceName,
         version: body.version ?? null,
         os: body.os ?? null,
         printerName: body.printerName ?? null,
-      }),
-    },
-  );
+        ticketId: ticket.id,
+      },
+      ip: req.headers.get('x-forwarded-for') ?? null,
+    });
 
-  // 7. Resolve the shop name for the response + audit the pairing.
-  const shop = await repos.shops.findById(ticket.shopId);
-  if (!shop) {
-    // The ticket referenced a shop that no longer exists — undo the pairing.
-    await db.delete('printAgent', { id: agentRow.id });
-    throw new NotFoundError('Shop no longer exists for this pairing ticket.');
+    // The device token is returned ONCE — the companion must store it.
+    // (Inside the try: ok() cannot throw, so a response is only produced
+    // after EVERY post-insert step succeeded.)
+    return ok({
+      agentId: agentRow.id,
+      deviceToken,
+      shopId: shop.id,
+      shopName: shop.name,
+      protocolVersion: 1,
+      warning: 'Store this deviceToken securely — it is shown only once.',
+    });
+  } catch (cause) {
+    // Compensating delete (best-effort, never masks the original cause): a
+    // failure here means the companion never received the token, so an
+    // ENABLED orphan row must not survive to block the shop's one-device
+    // entitlement.
+    try {
+      await db.delete('printAgent', { id: agentRow.id });
+    } catch {
+      // If even the delete fails, surface the ORIGINAL error; the dashboard's
+      // Devices page shows the orphan row for manual cleanup.
+    }
+    throw cause;
   }
-
-  await repos.audit.log({
-    shopId: shop.id,
-    userId: ticket.createdByUserId,
-    action: 'device.pair',
-    entityType: 'PrintAgent',
-    entityId: agentRow.id,
-    metadata: {
-      deviceName: body.deviceName,
-      version: body.version ?? null,
-      os: body.os ?? null,
-      printerName: body.printerName ?? null,
-      ticketId: ticket.id,
-    },
-    ip: req.headers.get('x-forwarded-for') ?? null,
-  });
-
-  // The device token is returned ONCE — the companion must store it.
-  return ok({
-    agentId: agentRow.id,
-    deviceToken,
-    shopId: shop.id,
-    shopName: shop.name,
-    protocolVersion: 1,
-    warning: 'Store this deviceToken securely — it is shown only once.',
-  });
 });

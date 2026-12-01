@@ -4,7 +4,18 @@ import type {
 } from '@platform/core/interfaces';
 import type { AccessTokenClaims, RefreshTokenClaims, User, UserRole } from '@platform/core/domain';
 import type { CacheAdapter } from '@platform/core/interfaces';
-import type { RefreshTokenStore } from '@/lib/auth/refresh-token-store';
+import type { RefreshTokenStore, RefreshConsumeOutcome } from '@/lib/auth/refresh-token-store';
+
+/**
+ * Detailed refresh-rotation result — the distinguishable outcomes the
+ * /auth/refresh route maps to stable error codes. `rotateRefreshToken`
+ * (the AuthAdapter contract) flattens this to pair-or-null; the route uses
+ * the detailed form.
+ */
+export type RefreshRotationOutcome =
+  | { ok: true; access: string; refresh: string }
+  | { ok: false; reason: 'invalid' | 'replayed' | 'expired' };
+export type { RefreshConsumeOutcome };
 
 const PBKDF2_ITERATIONS = 600_000; // OWASP 2023 recommendation for SHA-256
 const KEY_LENGTH_BYTES = 32;
@@ -356,20 +367,39 @@ export class JwtAuthAdapter implements AuthAdapter {
   }
 
   async rotateRefreshToken(token: string): Promise<{ access: string; refresh: string } | null> {
+    const outcome = await this.rotateRefreshTokenDetailed(token);
+    return outcome.ok ? { access: outcome.access, refresh: outcome.refresh } : null;
+  }
+
+  /**
+   * Verify + rotate with the DETAILED outcome so the refresh route can map
+   * each failure to a stable, distinguishable error code (2026-12-01
+   * incident follow-up): 'invalid' (bad signature/claims — never a valid
+   * token), 'replayed' (the single-use jti was consumed by a concurrent
+   * winner — the exact race PrintEXE's single-flight now prevents
+   * client-side), 'expired' (signature valid, TTL passed), vs a successful
+   * rotation. Security: all three failures still 401 — the code is for
+   * triage, never for weakening the rejection.
+   */
+  async rotateRefreshTokenDetailed(token: string): Promise<RefreshRotationOutcome> {
     const claims = await this.verify(token, this.config.refreshSecret);
-    if (!claims || claims.type !== 'refresh' || typeof claims.jti !== 'string') return null;
+    if (!claims || claims.type !== 'refresh' || typeof claims.jti !== 'string') {
+      return { ok: false, reason: 'invalid' };
+    }
     // Replay guard: the jti must still be live. Serverless fix: this check
     // + consume run against the shared DB store — on Vercel the request may
     // land on ANY instance, and the old per-instance cache check rejected
     // perfectly valid tokens (production "already used" 401s).
     const consumed = await this.refreshStore.consume(claims.jti);
-    if (!consumed) return null;
+    if (consumed !== 'rotated') {
+      return { ok: false, reason: consumed === 'unknown' ? 'invalid' : consumed };
+    }
     const role = claims.role as UserRole;
     const userId = claims.sub as string;
     const shopId = (claims.shopId as string | null) ?? null;
     const access = await this.issueAccessToken({ id: userId, shopId, role });
     const refresh = await this.issueRefreshToken({ id: userId, shopId, role });
-    return { access: access.token, refresh: refresh.token };
+    return { ok: true, access: access.token, refresh: refresh.token };
   }
 
   async revokeRefreshToken(jti: string): Promise<void> {
@@ -402,11 +432,11 @@ export class JwtAuthAdapter implements AuthAdapter {
     const ttl = this.config.refreshTtlSeconds;
     return {
       save: (jti, userId) => cache.set(`refresh:${jti}`, userId, ttl),
-      consume: async (jti) => {
+      consume: async (jti): Promise<RefreshConsumeOutcome> => {
         const live = await cache.get(`refresh:${jti}`);
-        if (!live) return false;
+        if (!live) return 'unknown';
         await cache.del(`refresh:${jti}`);
-        return true;
+        return 'rotated';
       },
       revoke: (jti) => cache.del(`refresh:${jti}`) as Promise<void>,
       sweepExpired: async () => 0,

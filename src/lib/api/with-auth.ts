@@ -4,7 +4,7 @@ import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError, requestId, logRequest } from './envelope';
 import { rateLimit, rateKey } from './rate-limit';
-import { ForbiddenError, UnauthorizedError } from '@platform/core/errors';
+import { AppError, ForbiddenError, UnauthorizedError } from '@platform/core/errors';
 import type { UserRole, User, CustomerAccount, PrintAgent } from '@platform/core/domain';
 
 /** Time + log a handler call, set the X-Request-Id response header. */
@@ -242,7 +242,11 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
       const container = getContainer();
       const header = req.headers.get('authorization') ?? '';
       const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-      if (!token) throw new UnauthorizedError('Missing device token');
+      // Stable error codes (2026-12-01 incident follow-up): DEVICE_TOKEN_MISSING
+      // / DEVICE_TOKEN_INVALID / DEVICE_DISABLED / TOKEN_OVERLAP_READ_ONLY so
+      // PrintEXE can classify and route recovery precisely. Status codes and
+      // messages are unchanged — old clients that match text keep working.
+      if (!token) throw new AppError('Missing device token', 'DEVICE_TOKEN_MISSING', 401);
       const v2Hash = hashDeviceToken(token);
       const legacyHash = legacyDeviceTokenHash(token);
       // Current credential first: v2 (versioned) or legacy (pre-rotation
@@ -270,7 +274,10 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
           'device auth rejected: unknown token',
           { evt: 'device_auth_rejected', reason: 'unknown-token', path: req.nextUrl.pathname },
         );
-        throw new UnauthorizedError('Unknown device token');
+        // DEVICE_TOKEN_INVALID deliberately covers not-found / revoked-by-
+        // deletion / pepper-rotated / grace-expired: from outside they are
+        // indistinguishable AND must stay so (no token-enumeration oracle).
+        throw new AppError('Unknown device token', 'DEVICE_TOKEN_INVALID', 401);
       }
       // H2: a disabled device is a security revocation — reject every
       // authenticated call. The token is still recognised (so we don't leak
@@ -281,8 +288,10 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
           'device auth rejected: device disabled',
           { evt: 'device_auth_rejected', reason: 'device-disabled', path: req.nextUrl.pathname },
         );
-        throw new ForbiddenError(
+        throw new AppError(
           'DEVICE_DISABLED: This device has been disabled by the shopkeeper. Ask them to re-enable it from /shop/devices.',
+          'DEVICE_DISABLED',
+          403,
         );
       }
       // Phase C: the previous credential is read-only + recovery only.
@@ -298,8 +307,10 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
           'device auth rejected: previous token outside read-only allowlist',
           { evt: 'device_auth_rejected', reason: 'token-overlap-read-only', path: req.nextUrl.pathname },
         );
-        throw new ForbiddenError(
+        throw new AppError(
           'TOKEN_OVERLAP_READ_ONLY: The previous token is only accepted for heartbeat, read-only polling, and rotation recovery. Complete the rotation or re-pair the device.',
+          'TOKEN_OVERLAP_READ_ONLY',
+          403,
         );
       }
       // Always rate-limit (per-route override allowed).

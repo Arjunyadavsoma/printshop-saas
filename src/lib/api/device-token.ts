@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { AppError } from '@platform/core/errors';
 
 /**
  * Device-token hashing — Phase C of the verification pass.
@@ -37,10 +38,16 @@ function currentPepper(): string {
   const fromEnv = process.env.DEVICE_TOKEN_PEPPER;
   if (fromEnv && fromEnv.trim().length >= 16) return fromEnv.trim();
   if (process.env.NODE_ENV === 'production') {
-    throw new Error(
+    // AUTH_CONFIGURATION_ERROR (500, not 401): this is an OPERATOR problem,
+    // not a client problem — PrintEXE surfaces it as a backend configuration
+    // failure instead of misreading it as a rejected device token. The error
+    // never includes the pepper value.
+    throw new AppError(
       'DEVICE_TOKEN_PEPPER must be set to at least 16 characters in production. ' +
-      'Generate one with: openssl rand -hex 32. ' +
-      'Existing device hashes (legacy format) keep verifying until each device rotates its token.',
+        'Generate one with: openssl rand -hex 32. ' +
+        'Existing device hashes (legacy format) keep verifying until each device rotates its token.',
+      'AUTH_CONFIGURATION_ERROR',
+      500,
     );
   }
   // Development / test fallback: identical to the pre-Phase-C behavior, so

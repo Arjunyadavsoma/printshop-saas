@@ -43,16 +43,27 @@ export interface RefreshTokenStore {
   /** Persist a newly issued refresh-token jti with its expiry. */
   save(jti: string, userId: string, expiresAt: Date): Promise<void>;
   /**
-   * Atomically consume a jti for rotation. Resolves true exactly once per
-   * issued jti (the winner of a concurrent race); false when unknown,
-   * expired, or already used.
+   * Atomically consume a jti for rotation. Resolves 'rotated' exactly once
+   * per issued jti (the winner of a concurrent race). The other outcomes are
+   * the distinguishable failure categories the refresh route maps to stable
+   * error codes (DEVICE_REFRESH_REPLAYED / DEVICE_REFRESH_EXPIRED /
+   * DEVICE_REFRESH_INVALID) for triage:
+   *   'rotated'  — this caller won the race; proceed to issue a fresh pair.
+   *   'replayed' — the row existed (valid, unexpired) but another concurrent
+   *                caller consumed it between our read and delete — a genuine
+   *                replay of an already-rotated token.
+   *   'expired'  — the row existed but its expiry has passed (removed).
+   *   'unknown'  — no row: never issued, revoked, or consumed earlier.
    */
-  consume(jti: string): Promise<boolean>;
+  consume(jti: string): Promise<RefreshConsumeOutcome>;
   /** Revoke (logout / admin kill). Idempotent. */
   revoke(jti: string): Promise<void>;
   /** Best-effort sweep of expired rows (cron). Returns rows deleted. */
   sweepExpired(now?: Date): Promise<number>;
 }
+
+/** The atomic consume outcome — see RefreshTokenStore.consume. */
+export type RefreshConsumeOutcome = 'rotated' | 'replayed' | 'expired' | 'unknown';
 
 interface RefreshTokenRow extends Document {
   jti: string;
@@ -76,17 +87,20 @@ export class DbRefreshTokenStore implements RefreshTokenStore {
     });
   }
 
-  async consume(jti: string): Promise<boolean> {
+  async consume(jti: string): Promise<RefreshConsumeOutcome> {
     const row = await this.db.findOne<RefreshTokenRow>(DbRefreshTokenStore.TABLE, { jti });
-    if (!row) return false;
+    if (!row) return 'unknown';
     if (new Date(row.expiresAt).getTime() <= Date.now()) {
-      // Expired: remove so it can never be re-consumed, and report used.
+      // Expired: remove so it can never be re-consumed, and report expired.
       await this.db.delete(DbRefreshTokenStore.TABLE, { jti });
-      return false;
+      return 'expired';
     }
     const deleted = await this.db.delete(DbRefreshTokenStore.TABLE, { jti });
-    // deleted === 1 → this caller won the rotation race.
-    return deleted === 1;
+    // deleted === 1 → this caller won the rotation race. deleted === 0 → the
+    // row existed (unexpired) when we read it but a concurrent racer consumed
+    // it first — a genuine replay, distinguishable from 'unknown' because we
+    // SAW the live row (no enumeration oracle: both paths still 401).
+    return deleted === 1 ? 'rotated' : 'replayed';
   }
 
   async revoke(jti: string): Promise<void> {
@@ -122,11 +136,11 @@ export class CacheRefreshTokenStore implements RefreshTokenStore {
     await this.cache.set(`refresh:${jti}`, _userId, this.ttlSeconds);
   }
 
-  async consume(jti: string): Promise<boolean> {
+  async consume(jti: string): Promise<RefreshConsumeOutcome> {
     const live = await this.cache.get(`refresh:${jti}`);
-    if (!live) return false;
+    if (!live) return 'unknown';
     await this.cache.del(`refresh:${jti}`);
-    return true;
+    return 'rotated';
   }
 
   async revoke(jti: string): Promise<void> {

@@ -50,24 +50,24 @@ describe('DbRefreshTokenStore — shared rotation state (the serverless fix)', (
 
   it('save + consume exactly once (single-use)', async () => {
     await store.save('jti-1', 'user-1', new Date(Date.now() + 60_000));
-    expect(await store.consume('jti-1')).toBe(true);
-    expect(await store.consume('jti-1')).toBe(false); // replay rejected
+    expect(await store.consume('jti-1')).toBe('rotated');
+    expect(await store.consume('jti-1')).toBe('unknown'); // replay rejected (row gone)
   });
 
   it('consume of an unknown jti is rejected', async () => {
-    expect(await store.consume('never-issued')).toBe(false);
+    expect(await store.consume('never-issued')).toBe('unknown');
   });
 
-  it('consume of an EXPIRED jti is rejected and the row removed', async () => {
+  it('consume of an EXPIRED jti reports expired and the row is removed', async () => {
     await store.save('jti-old', 'user-1', new Date(Date.now() - 1000));
-    expect(await store.consume('jti-old')).toBe(false);
-    expect(await store.consume('jti-old')).toBe(false); // still gone
+    expect(await store.consume('jti-old')).toBe('expired');
+    expect(await store.consume('jti-old')).toBe('unknown'); // still gone
   });
 
   it('revoke removes the jti (logout works from any instance)', async () => {
     await store.save('jti-2', 'user-1', new Date(Date.now() + 60_000));
     await store.revoke('jti-2');
-    expect(await store.consume('jti-2')).toBe(false);
+    expect(await store.consume('jti-2')).toBe('unknown');
     // Idempotent.
     await expect(store.revoke('jti-2')).resolves.toBeUndefined();
   });
@@ -79,8 +79,8 @@ describe('DbRefreshTokenStore — shared rotation state (the serverless fix)', (
     await store.save('live-1', 'u', new Date(now + 60_000));
     const swept = await store.sweepExpired();
     expect(swept).toBe(2);
-    expect(await store.consume('live-1')).toBe(true);
-    expect(await store.consume('expired-1')).toBe(false);
+    expect(await store.consume('live-1')).toBe('rotated');
+    expect(await store.consume('expired-1')).toBe('unknown');
   });
 });
 
@@ -151,10 +151,40 @@ describe('concurrent rotation race — winner takes all', () => {
     const { instanceA, instanceB } = serverlessPair();
     const issued = await instanceA.issueRefreshToken(USER);
     const [r1, r2] = await Promise.all([
-      instanceA.rotateRefreshToken(issued.token),
-      instanceB.rotateRefreshToken(issued.token),
+      instanceA.rotateRefreshTokenDetailed(issued.token),
+      instanceB.rotateRefreshTokenDetailed(issued.token),
     ]);
-    const winners = [r1, r2].filter((r) => r !== null);
+    const winners = [r1, r2].filter((r) => r.ok);
     expect(winners).toHaveLength(1); // single-use preserved under race
+    // The loser's outcome is a DETAILED, distinguishable failure — the exact
+    // category the /auth/refresh route maps to DEVICE_REFRESH_REPLAYED.
+    const loser = [r1, r2].find((r) => !r.ok)!;
+    expect(loser.ok).toBe(false);
+    if (!loser.ok) {
+      // At the DETAILED-OUTCOME level, a store-level 'unknown' is folded into
+      // 'invalid' (the token is dead either way), while a store-level
+      // 'replayed' (observed the live row, lost the delete race) maps to
+      // 'replayed' → DEVICE_REFRESH_REPLAYED. Both honest failures, never a
+      // success — which is what single-use requires.
+      expect(['replayed', 'invalid']).toContain(loser.reason);
+    }
+  });
+
+  it('detailed outcomes: invalid signature vs expired vs rotated', async () => {
+    const { instanceA } = serverlessPair();
+    const issued = await instanceA.issueRefreshToken(USER);
+    const rotated = await instanceA.rotateRefreshTokenDetailed(issued.token);
+    expect(rotated.ok).toBe(true);
+    if (rotated.ok) {
+      expect(rotated.refresh).not.toBe(issued.token);
+    }
+    // The consumed token now fails with the unknown/invalid category.
+    const replay = await instanceA.rotateRefreshTokenDetailed(issued.token);
+    expect(replay.ok).toBe(false);
+    if (!replay.ok) expect(replay.reason).toBe('invalid');
+    // A garbage token never reaches the store — invalid signature.
+    const garbage = await instanceA.rotateRefreshTokenDetailed('not-a-jwt');
+    expect(garbage.ok).toBe(false);
+    if (!garbage.ok) expect(garbage.reason).toBe('invalid');
   });
 });
