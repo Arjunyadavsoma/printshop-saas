@@ -162,6 +162,50 @@ describe('device-auth error codes — POST /agents/heartbeat', () => {
     expect(body.success).toBe(true);
     expect(body.data.agentId).toBe(agentId);
   });
+
+  // ── Phase 5: heartbeat v2 response carries sync hints + interval guidance ──
+  it('a valid heartbeat returns serverTime, syncHint, and heartbeatIntervalSeconds', async () => {
+    const res = await heartbeatRoute(req('POST', '/api/v1/agents/heartbeat', deviceToken), {} as never);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.serverTime).toBeTruthy(); // ISO timestamp
+    expect(typeof body.data.heartbeatIntervalSeconds).toBe('number');
+    expect(body.data.heartbeatIntervalSeconds).toBe(30); // the server's recommended cadence
+    expect(body.data.syncHint).toBeDefined();
+    expect(typeof body.data.syncHint.cursor).toBe('number');
+    expect(body.data.syncHint.dirty).toBe(false); // no cursor sent + no events → not dirty
+  });
+
+  it('syncHint.dirty is true when the device\'s lastSyncCursor lags the shop rev', async () => {
+    // Create an order → bumps the shop's syncRev to 1 (the outbox append).
+    await repos.orders.create({ shopId, customerToken: 'tok-hb-dirty' });
+
+    // The device reports it's at cursor 0 (hasn't synced yet).
+    const hbReq = new NextRequest('http://localhost:3000/api/v1/agents/heartbeat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${deviceToken}`, 'Content-Type': 'application/json', 'x-forwarded-for': testIp },
+      body: JSON.stringify({ lastSyncCursor: 0 }),
+    });
+    const res = await heartbeatRoute(hbReq, {} as never);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.syncHint.cursor).toBe(1); // the shop's current rev
+    expect(body.data.syncHint.dirty).toBe(true); // the device lags → pull a delta now
+  });
+
+  it('syncHint.dirty is false when the device is caught up', async () => {
+    await repos.orders.create({ shopId, customerToken: 'tok-hb-caught' });
+    // Device reports it's at cursor 1 (the current rev after the create).
+    const hbReq = new NextRequest('http://localhost:3000/api/v1/agents/heartbeat', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${deviceToken}`, 'Content-Type': 'application/json', 'x-forwarded-for': testIp },
+      body: JSON.stringify({ lastSyncCursor: 1 }),
+    });
+    const res = await heartbeatRoute(hbReq, {} as never);
+    const body = await res.json();
+    expect(body.data.syncHint.cursor).toBe(1);
+    expect(body.data.syncHint.dirty).toBe(false); // caught up
+  });
 });
 
 describe('refresh error codes — POST /auth/refresh', () => {

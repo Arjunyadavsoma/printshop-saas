@@ -25,7 +25,32 @@ import { shopChannel } from '@platform/core/interfaces';
  *                      → expired → (stale, re-dispatch)
  */
 
-const STALE_THRESHOLD_SECONDS = 30;
+// ── Presence tiers (device-sync Phase 5, research A4/A5) ──
+// The old 30s hard cutoff flipped devices offline on one lost packet (2×
+// margin against the 15s heartbeat). The new tiers widen the eligibility
+// window to 3× (Syncthing's margin) and make staleness graded:
+//   fresh: last heartbeat within FRESH_THRESHOLD_SECONDS → eligible for dispatch
+//   stale: within STALE_THRESHOLD_SECONDS → visible on the dashboard but NOT
+//          eligible (the dispatcher gate excludes it); the device may be
+//          reconnecting — give it room before declaring it dead.
+//   dead:  beyond STALE_THRESHOLD_SECONDS → treated as offline (not listed).
+export const FRESH_THRESHOLD_SECONDS = 90;  // 3× the 30s heartbeat cadence
+export const STALE_THRESHOLD_SECONDS = 300; // 5 min — stale but visible
+
+export type PresenceTier = 'fresh' | 'stale' | 'dead';
+
+/**
+ * Classify a device's presence from its last heartbeat timestamp.
+ * Used by the dispatcher gate, the dashboard, and the heartbeat response.
+ * A null lastSeenAt (never heartbeated) is 'dead'.
+ */
+export function presenceTier(lastSeenAt: Date | null, now: number = Date.now()): PresenceTier {
+  if (!lastSeenAt) return 'dead';
+  const ageSeconds = (now - lastSeenAt.getTime()) / 1000;
+  if (ageSeconds <= FRESH_THRESHOLD_SECONDS) return 'fresh';
+  if (ageSeconds <= STALE_THRESHOLD_SECONDS) return 'stale';
+  return 'dead';
+}
 
 export interface DeliveryDispatchResult {
   attemptId: string;
@@ -36,7 +61,10 @@ export interface DeliveryDispatchResult {
 }
 
 /**
- * Find eligible agents for a shop (online + heartbeat fresh).
+ * Find eligible agents for a shop — only FRESH devices (heartbeat within
+ * the 90s window). Stale/dead devices are visible on the dashboard but
+ * are NOT dispatch targets (a reconnecting device shouldn't receive a job
+ * it can't yet print).
  */
 export async function findEligibleAgents(shopId: string): Promise<Array<{
   id: string;
@@ -46,12 +74,7 @@ export async function findEligibleAgents(shopId: string): Promise<Array<{
   printerName: string | null;
 }>> {
   const agents = await repos.printAgents.listByShop(shopId);
-  const now = Date.now();
-  return agents.filter((a) => {
-    if (!a.lastSeenAt) return false;
-    const ageSeconds = (now - a.lastSeenAt.getTime()) / 1000;
-    return ageSeconds <= STALE_THRESHOLD_SECONDS;
-  });
+  return agents.filter((a) => presenceTier(a.lastSeenAt) === 'fresh');
 }
 
 /**

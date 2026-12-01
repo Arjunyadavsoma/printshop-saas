@@ -5,6 +5,7 @@ import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { publishQueueEvent, QUEUE_EVENTS } from '@/lib/queue/queue-events';
 import { shopChannel } from '@platform/core/interfaces';
+import { currentShopRev } from '@/lib/sync/outbox';
 
 const HeartbeatSchema = z.object({
   printerName: z.string().max(200).optional(),
@@ -22,7 +23,28 @@ const HeartbeatSchema = z.object({
   agentName: z.string().max(120).optional(),
   /** Online/offline state of any attached printers (best-effort). */
   printersOnline: z.number().int().min(0).max(50).optional(),
+  // ── Device-sync Phase 5: sync hint cursor ──
+  /** The shop sync revision the device last applied (from the
+   *  shop-snapshot response's `cursor` field). When present, the server
+   *  compares it to the shop's current rev and returns `syncHint.dirty`
+   *  so the device knows to pull a delta immediately instead of waiting
+   *  for its next snapshot poll. Old clients omit this; the hint is
+   *  absent and behavior is unchanged. */
+  lastSyncCursor: z.number().int().min(0).optional(),
+  /** The number of non-terminal jobs in the device's local queue
+   *  (best-effort observability — surfaces in dashboard diagnostics).
+   *  Never job ids or document content. */
+  localQueueCount: z.number().int().min(0).max(10000).optional(),
 });
+
+/**
+ * The server's recommended heartbeat cadence. Devices SHOULD use this as
+ * their base interval (with jitter — see DEVICE_SYNC_ARCHITECTURE.md §6).
+ * The value is deliberately constant for now; a future server-side
+ * backoff hint (e.g. reduced cadence under sustained 429s) can override
+ * it per-agent without a protocol change.
+ */
+const HEARTBEAT_INTERVAL_SECONDS = 30;
 
 /**
  * POST /api/v1/agents/heartbeat — device-token-authed. Refreshes presence so
@@ -31,6 +53,13 @@ const HeartbeatSchema = z.object({
  *
  * v2 additions (all optional, additive — old clients keep working):
  *   - appVersion, platform, capabilities, agentName
+ *
+ * Phase 5 (device-sync): the response now carries `serverTime` (for
+ * clock-skew-aware lease predicates on the client), `syncHint` (the shop's
+ * current sync revision + a `dirty` flag when the device's reported
+ * `lastSyncCursor` lags behind it — tells the device to pull a delta
+ * snapshot immediately), and `heartbeatIntervalSeconds` (the server's
+ * recommended base cadence). All additive; old clients ignore them.
  *
  * Every successful heartbeat publishes an `agent.status` realtime event so
  * the dashboard's device list updates live.
@@ -65,5 +94,27 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
     .publish(shopChannel(shopId), 'agent.heartbeat', { agentId: agent.id })
     .catch(() => {});
 
-  return ok({ agentId: agent.id, online: true, ts: new Date().toISOString() });
+  // ── Phase 5: sync hint ── compare the device's reported cursor to the
+  // shop's current rev. `dirty` tells the device to pull a delta now. The
+  // cursor is always returned so a first-time device (no cursor sent) can
+  // store it and start incremental sync on its next snapshot pull.
+  let syncHint: { cursor: number; dirty: boolean };
+  try {
+    const currentRev = await currentShopRev(shopId);
+    const dirty = body.lastSyncCursor !== undefined && currentRev > body.lastSyncCursor;
+    syncHint = { cursor: currentRev, dirty };
+  } catch {
+    // The outbox column/table may not exist yet on a not-yet-migrated DB —
+    // degrade gracefully (the device falls back to full snapshots).
+    syncHint = { cursor: 0, dirty: false };
+  }
+
+  return ok({
+    agentId: agent.id,
+    online: true,
+    ts: new Date().toISOString(),
+    serverTime: new Date().toISOString(),
+    syncHint,
+    heartbeatIntervalSeconds: HEARTBEAT_INTERVAL_SECONDS,
+  });
 });

@@ -20,6 +20,7 @@ import {
   findEligibleAgents,
   markDeliveryReceived,
   processCleanupTasks,
+  presenceTier,
 } from '@/lib/services/delivery-coordinator';
 import { createDefaultPricingConfig } from '@platform/core/domain';
 
@@ -164,7 +165,7 @@ async function createTestFixture(shopId?: string) {
 }
 
 describe('Delivery Coordinator — findEligibleAgents', () => {
-  it('finds agents with fresh heartbeats', async () => {
+  it('finds agents with fresh heartbeats (within the 90s window)', async () => {
     const { shop, agent } = await createTestFixture();
     // Heartbeat the agent (set lastSeenAt to now)
     await repos.printAgents.update(agent.id, {
@@ -178,13 +179,39 @@ describe('Delivery Coordinator — findEligibleAgents', () => {
     expect(eligible[0].isOnline).toBe(true);
   });
 
-  it('excludes agents with stale heartbeats (>30s)', async () => {
+  it('includes agents up to the 90s fresh boundary (3× the 30s cadence)', async () => {
     const { shop, agent } = await createTestFixture();
-    // Set heartbeat to 60 seconds ago (stale)
-    const stale = new Date(Date.now() - 60 * 1000);
+    // 80 seconds ago — still within the 90s fresh window (previously excluded
+    // by the 30s cliff; the wider margin prevents one-lost-packet offline flips).
+    await repos.printAgents.update(agent.id, {
+      isOnline: true,
+      lastSeenAt: new Date(Date.now() - 80 * 1000),
+    });
+
+    const eligible = await findEligibleAgents(shop.id);
+    expect(eligible).toHaveLength(1);
+  });
+
+  it('excludes stale agents (>90s fresh window, within 5min stale window)', async () => {
+    const { shop, agent } = await createTestFixture();
+    // 120 seconds ago — beyond the 90s fresh window → stale, not eligible
+    // for dispatch (but still visible on the dashboard as "reconnecting").
+    const stale = new Date(Date.now() - 120 * 1000);
     await repos.printAgents.update(agent.id, {
       isOnline: true,
       lastSeenAt: stale,
+    });
+
+    const eligible = await findEligibleAgents(shop.id);
+    expect(eligible).toHaveLength(0);
+  });
+
+  it('excludes dead agents (>5min stale window)', async () => {
+    const { shop, agent } = await createTestFixture();
+    // 10 minutes ago — beyond the 5min stale window → dead.
+    await repos.printAgents.update(agent.id, {
+      isOnline: true,
+      lastSeenAt: new Date(Date.now() - 10 * 60 * 1000),
     });
 
     const eligible = await findEligibleAgents(shop.id);
@@ -213,6 +240,28 @@ describe('Delivery Coordinator — findEligibleAgents', () => {
     // Shop 2 should see no agents (its agent never heartbeated)
     const eligible2 = await findEligibleAgents(shop2.id);
     expect(eligible2).toHaveLength(0);
+  });
+});
+
+describe('Delivery Coordinator — presenceTier', () => {
+  it('classifies a never-heartbeated device as dead', () => {
+    expect(presenceTier(null)).toBe('dead');
+  });
+
+  it('classifies a just-heartbeated device as fresh', () => {
+    expect(presenceTier(new Date())).toBe('fresh');
+  });
+
+  it('classifies a device at the 90s boundary as fresh', () => {
+    expect(presenceTier(new Date(Date.now() - 89 * 1000))).toBe('fresh');
+  });
+
+  it('classifies a device just past 90s as stale', () => {
+    expect(presenceTier(new Date(Date.now() - 91 * 1000))).toBe('stale');
+  });
+
+  it('classifies a device just past 5min as dead', () => {
+    expect(presenceTier(new Date(Date.now() - 301 * 1000))).toBe('dead');
   });
 });
 
