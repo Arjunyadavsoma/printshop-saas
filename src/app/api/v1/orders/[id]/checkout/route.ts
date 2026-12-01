@@ -100,7 +100,13 @@ export const POST = withRateLimit<{ id: string }>(
       try {
         const priced = priceFileFromRecord(f, shop);
         if (priced.totalPaise !== f.pricePaise) {
-          await repos.files.update(f.id, { pricePaise: priced.totalPaise, status: 'pending' });
+          // Phase 16 / P1 (continued): reprice WITHOUT clobbering the file
+          // status. The previous `status: 'pending'` reset meant a processed
+          // ('ready') file left the printable state, and the task builder
+          // (which only accepts 'ready' + a pdfStorageKey) then built ZERO
+          // print jobs for confirmed orders — the checkout reprice is a
+          // pricing correction, not a re-processing of the document.
+          await repos.files.update(f.id, { pricePaise: priced.totalPaise });
         }
         authoritativeTotal += priced.totalPaise;
       } catch (err) {

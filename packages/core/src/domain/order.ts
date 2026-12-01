@@ -96,5 +96,10 @@ export const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
 /** @returns true if moving from→to is a legal transition. */
 export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean {
   const allowed = ALLOWED_ORDER_TRANSITIONS[from];
-  return allowed.includes(to);
+  // Guard (Phase 16 / P2): `from` may be a live status this map does not yet
+  // list (e.g. 'payment_submitted', 'queued'). Unknown origins are simply
+  // not transitionable — callers already throw a clean ValidationError on
+  // `false`; previously this crashed with a 500 (`allowed.includes` on
+  // undefined).
+  return allowed !== undefined && allowed.includes(to);
 }

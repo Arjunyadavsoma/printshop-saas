@@ -69,10 +69,18 @@ async function seedShop(opts: {
       id: randomUUID(),
       name: opts.name,
       slug: opts.slug,
-      ownerUserId: 'seed',
+      // Phase 16 / P3: set below to the real owner user's id (the literal
+      // 'seed' made /shops/me resolve nothing for seeded owners — it looks
+      // the shop up BY ownerUserId).
+      ownerUserId: 'pending-owner-link',
       upiId: opts.upiId,
       upiPayeeName: opts.payee,
-      paymentProvider: 'manual-upi',
+      // Phase 16 / P4: 'manual-upi' is not in the payment-adapter registry
+      // (phonepe/paytm/googlepay/razorpay/toropay) — checkout failed with
+      // "No adapter registered for 'manual-upi'". 'googlepay' is the UPI
+      // deep-link adapter (upi://pay? intent + QR, no external gateway),
+      // which matches this product's manual-UTR verification model.
+      paymentProvider: 'googlepay',
       paymentCredentials: '{}',
       pricingConfig: '{}',
       address: opts.address,
@@ -91,12 +99,16 @@ async function seedShop(opts: {
     },
   });
 
+  const ownerId = randomUUID();
   await db.user.createMany({
     data: [
-      { id: randomUUID(), email: `owner@${opts.slug}.test`, phone: '9876500001', passwordHash: hashPassword('Shop@123'), role: 'owner', name: `${opts.name} Owner`, shopId: shop.id },
+      { id: ownerId, email: `owner@${opts.slug}.test`, phone: '9876500001', passwordHash: hashPassword('Shop@123'), role: 'owner', name: `${opts.name} Owner`, shopId: shop.id },
       { id: randomUUID(), email: `operator@${opts.slug}.test`, phone: '9876500002', passwordHash: hashPassword('Shop@123'), role: 'operator', name: `${opts.name} Counter`, shopId: shop.id },
     ],
   });
+  // Phase 16 / P3: link the shop to its real owner so /shops/me (which
+  // resolves the shop BY ownerUserId) works for seeded owners.
+  await db.shop.update({ where: {id: shop.id}, data: { ownerUserId: ownerId } });
 
   const colorP = await db.printer.create({
     data: {

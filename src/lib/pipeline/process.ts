@@ -52,6 +52,13 @@ export async function processUpload(fileId: string): Promise<{ status: 'READY' |
       status: 'ready',
       pdfStorageKey: pdfKey,
       pageCount: norm.pageCount,
+      // Phase 16 / P1: a real parser count is 'auto_extracted'. The row was
+      // created with pageCountSource='placeholder' (count unknown); without
+      // this the placeholder survived real extraction, the C5 checkout gate
+      // then demanded shopkeeper confirmation for EVERY auto-counted file,
+      // and the confirmation path sets status='pending' which the task
+      // builder skips — confirmed orders ended up with zero print jobs.
+      pageCountSource: norm.pageCount > 0 ? 'auto_extracted' : undefined,
       pageWidthPt: norm.pageWidthPt,
       pageHeightPt: norm.pageHeightPt,
       checksum: norm.sha256,
