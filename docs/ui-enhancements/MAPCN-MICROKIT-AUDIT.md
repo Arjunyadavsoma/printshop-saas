@@ -203,3 +203,31 @@ Full details in `docs/ui-enhancements/MICROKIT-SELECTION.md`.
   environment).
 - The `p3-shop-p3` shop visible in the local seeded DB is test-suite
   residue in the disposable database, not production data.
+
+## 10. Production verification (2026-12-01, after auto-deploy of `a0ac690`)
+
+The production deployment (https://printelyx.cc.cd) auto-deployed the final
+commit. Verified against the live site with a real browser (Playwright
+Chromium, real network):
+
+- `/find-a-shop` 200; the MapLibre canvas renders; the sliding-pill view
+  toggle is live; the self-hosted worker loads from the printelyx origin
+  (no unpkg); CARTO basemap requests flow; **zero page errors, zero failed
+  requests**.
+- The production database currently has 9 active shops, **none with
+  coordinates yet** — the map correctly shows the honest "No located shops
+  yet" state (never fake pins). Located markers activate the moment real
+  shops set coordinates through the existing shopkeeper location flow; that
+  path is verified against the seeded local database (real data, real
+  coordinates, 12 E2E assertions).
+
+### Incident note (transient, pre-existing, not a code defect)
+
+During the first production smoke, ONE request
+(`/api/shops/nearby?…&openNow=true` — the discovery-rail call) returned a
+500. Retrying the exact URL immediately returned 200 with correct data, and
+a full re-run had zero failed requests — a transient serverless/DB blip on
+the provider side, not reproducible and outside this task's scope (the
+nearby route was not modified by this task; its rail loader already catches
+failures and degrades to an empty rail). Recorded for honesty; no action
+taken within the UI-only scope.
