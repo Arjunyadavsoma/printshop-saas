@@ -114,6 +114,14 @@ describe('Phase 6.8 — Migration chain integrity (prisma migrate deploy schema)
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: DB_URL, max: 15 });
+    // A pool with no 'error' listener turns async socket failures (including
+    // deliberate pg_terminate_backend kills from sibling suites and the CI
+    // container's shutdown) into unhandled process errors — vitest reports
+    // them AFTER "all tests passed" and exits 1 (the site-audit unit-tier
+    // race, run 46559524164 et al.). The queries themselves assert behavior;
+    // async socket death after the fact is noise. Same pattern as
+    // 6cee268 (payment-connection-loss pools).
+    pool.on('error', () => {});
     // Verify we are talking to PostgreSQL.
     const v = await pool.query('SELECT version()');
     expect(v.rows[0].version).toContain('PostgreSQL');
