@@ -204,7 +204,7 @@
   /* ── Skylearn core palette ──
      Sky anchors the brand; Sun is reserved for achievements/rewards;
      Leaf marks success and progress; Coral is the gentle error voice. */
-  --sky: #3B82F6;          /* Sky — primary actions, active navigation */
+  --sky: #3B82F6;          /* Sky — non-text accents: tints, icons, charts, decor */
   --sky-bright: #60A5FA;   /* Sky Bright — hover, soft accents */
   --sky-deep: #1D4ED8;     /* Sky Deep — pressed + focused states */
   --sky-soft: #DBEAFE;     /* Sky Soft — active backgrounds */
@@ -238,10 +238,15 @@
   --track: #E2E8F0;        /* progress track */
   --fill: #F1F5F9;         /* Surface Sunken — inputs, inset wells */
 
-  /* Accent — Sky family (primary actions, active states, focus) */
-  --accent: #3B82F6;
-  --accent-hover: #60A5FA;   /* Sky Bright — hover */
-  --accent-press: #1D4ED8;   /* Sky Deep — pressed */
+  /* Accent — Sky Deep #1D4ED8 for text-bearing surfaces (buttons, links,
+     active nav): 6.70:1 with white text and 6.70:1 as text on white —
+     WCAG AA at any size. Pure Sky #3B82F6 (3.68:1 with white) fails AA
+     for normal text, so it is reserved for non-text accents: tints,
+     icons, charts, decorative fills. Hover/press deepen further per the
+     spec's "hover deepens to sky-deep" direction. */
+  --accent: #1D4ED8;
+  --accent-hover: #1E40AF;   /* deepened hover */
+  --accent-press: #1E40AF;   /* deepened press */
   --on-accent: #FFFFFF;
   --accent-tint: #DBEAFE;
   --accent-tint-text: #1D4ED8;
@@ -254,8 +259,8 @@
      professional chrome), not from a different brand hue. */
   --shop-steel: #0F172A;          /* Ink — deep operational sidebar bg */
   --shop-steel-deep: #1E293B;     /* pressed/hover, active nav slab */
-  --shop-accent: #3B82F6;         /* Sky — CTAs, links, focus rings */
-  --shop-accent-press: #1D4ED8;   /* Sky Deep — button press/hover */
+  --shop-accent: #1D4ED8;         /* Sky Deep — AA-safe CTAs, links, focus rings */
+  --shop-accent-press: #1E40AF;   /* deepened press/hover */
   --shop-accent-soft: #DBEAFE;    /* Sky Soft — tint backgrounds */
   --shop-light-steel: #E2E8F0;    /* Outline — subtle borders, dividers */
   --shop-surface: #FFFFFF;        /* cards, panels */
@@ -340,7 +345,7 @@
   --card-foreground: #0F172A;
   --popover: #FFFFFF;
   --popover-foreground: #0F172A;
-  --primary: #3B82F6;
+  --primary: #1D4ED8;
   --primary-foreground: #FFFFFF;
   --secondary: #F1F5F9;
   --secondary-foreground: #0F172A;
@@ -351,11 +356,11 @@
   --destructive-foreground: #FFFFFF;
   --border: #E2E8F0;
   --input: #E2E8F0;
-  --ring: #3B82F6;
-  --brand: #3B82F6;
+  --ring: #1D4ED8;
+  --brand: #1D4ED8;
   --brand-foreground: #FFFFFF;
   --brand-soft: #DBEAFE;
-  --brand-hover: #1D4ED8;
+  --brand-hover: #1E40AF;
   --brand-border: #DBEAFE;
   --success-foreground: #FFFFFF;
   --success-soft: #DCFCE7;
@@ -363,23 +368,23 @@
   --warning-foreground: #92400E;
   --warning-soft: #FEF3C7;
   --warning-border: #FEF3C7;
-  --info: #3B82F6;
+  --info: #1D4ED8;
   --info-foreground: #FFFFFF;
   --info-soft: #DBEAFE;
   --info-border: #DBEAFE;
   --danger-foreground: #FFFFFF;
   --danger-soft: #FEE2E2;
   --danger-border: #FEE2E2;
-  --focus: #3B82F6;
+  --focus: #1D4ED8;
   --page: #FFFFFF;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #0F172A;
-  --sidebar-primary: #3B82F6;
+  --sidebar-primary: #1D4ED8;
   --sidebar-primary-foreground: #FFFFFF;
   --sidebar-accent: #DBEAFE;
   --sidebar-accent-foreground: #1D4ED8;
   --sidebar-border: #E2E8F0;
-  --sidebar-ring: #3B82F6;
+  --sidebar-ring: #1D4ED8;
   --chart-1: #3B82F6;
   --chart-2: #22C55E;
   --chart-3: #FBBF24;
@@ -767,7 +772,7 @@
   --rv-bg: #FFFFFF;
   --rv-ink: #0F172A;
   --rv-muted: #475569;
-  --rv-accent: #3B82F6;
+  --rv-accent: #1D4ED8;
   --rv-accent-soft: #DBEAFE;
   --rv-card: #F8FAFC;
   --rv-border: #E2E8F0;

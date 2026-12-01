@@ -11,7 +11,7 @@
 
 [data-auth] {
   /* Palette — Printelyx Consumer Visual Identity (Blue + White) */
-  --au-coral: #3B82F6;          /* Sky — primary blue (alias retained for compat) */
+  --au-coral: #1D4ED8;          /* Sky Deep — AA-safe primary (alias retained for compat) */
   --au-coral-soft: #DBEAFE;     /* Sky Soft background */
   --au-coral-deep: #1D4ED8;     /* Sky Deep (hover/pressed) */
   --au-bg: #FFFFFF;
@@ -20,7 +20,7 @@
   --au-ink: #0F172A;
   --au-ink-2: #64748B;
   --au-ink-3: #94A3B8;
-  --au-btn: #3B82F6;            /* Sky primary button */
+  --au-btn: #1D4ED8;            /* Sky Deep primary button (6.7:1 with white) */
   --au-btn-text: #FFFFFF;
   --au-success: #16A34A;
   --au-error: #DC2626;
