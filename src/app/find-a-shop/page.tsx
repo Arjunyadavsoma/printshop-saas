@@ -72,7 +72,8 @@ import { readRecentShops, type RecentShop } from '@/lib/customer/recent-shops';
  * ONLY from the "Detect location" tap — never on page load.
  */
 
-// Leaflet touches `window` at import time — dynamic import, no SSR.
+// MapLibre (via the MapCN component) touches `window` when it loads the
+// map runtime — dynamic import, no SSR.
 const ShopMap = dynamic(() => import('@/components/clear/shop-map').then((m) => m.ShopMap), {
   ssr: false,
   loading: () => (

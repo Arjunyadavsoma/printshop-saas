@@ -67,9 +67,13 @@ jobs:
           DEVICE_TOKEN_PEPPER=ci-secret-not-for-production PAYMENT_ENCRYPTION_KEY=Z0NlRGQwMWQyZjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5 \
           PORT=3000 bun .next/standalone/server.js &
           sleep 8
-      - name: Playwright smoke + axe + placeholders + UTR journey
+      - name: Playwright smoke + axe + placeholders + UTR journey + shop map
+        # map-discovery runs hermetically: MAP_E2E_MOCK_STYLE=1 fulfills the
+        # CARTO style JSON locally and aborts tile traffic, so the map gates
+        # (markers, popup, sync, degradation) are deterministic and never
+        # depend on the tile provider's availability.
         run: |
-          bunx playwright test tests/smoke-public.spec.ts tests/payment-utr.spec.ts --project=mobile-360
+          MAP_E2E_MOCK_STYLE=1 bunx playwright test tests/smoke-public.spec.ts tests/payment-utr.spec.ts tests/map-discovery.spec.ts --project=mobile-360
       - name: Unit tests (default tier)
         run: bunx vitest run
       - name: Real-Postgres integration tier (non-blocking signal)

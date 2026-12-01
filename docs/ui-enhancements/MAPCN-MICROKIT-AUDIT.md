@@ -154,3 +154,52 @@ WebGL-less devices (map degrades, discovery never breaks).
   140–322px inside the 380px map).
 - Full unit/integration suite: **1229 passed | 4 skipped** (baseline 1228 +
   the new CSP test). `tsc --noEmit` clean.
+
+## 9. Phases 5–12 implementation record (2026-12-01)
+
+**Phases 5–9 (commit `c171567`)** — selection matrix + shared interaction
+system (`src/lib/motion`, `src/components/interactions/` × 4 components) +
+application: find-a-shop sliding-pill view toggle, ShopCard 240ms lift +
+arrow nudge, home CTA nudges, OrderTimeline progress-ring step markers
+(shared customer/merchant), merchant dashboard + admin overview CountUp on
+noncritical counts (money values never animated). 13 new jsdom tests.
+Full details in `docs/ui-enhancements/MICROKIT-SELECTION.md`.
+
+**Phases 10–12 (this commit)** — final verification + cleanup:
+
+- **Leaflet fully removed** after the migration was verified end-to-end:
+  zero source imports remained (only historical comments), zero references
+  in the production build; `leaflet`, `react-leaflet`, `@types/leaflet`
+  uninstalled; the stale dynamic-import comment updated. The map bundle is
+  now one 1.1MB MapLibre chunk lazily loaded ONLY when the /find-a-shop map
+  view opens (dynamic import, ssr:false) — no other route's First Load JS
+  changes; the worker is self-hosted (no unpkg runtime fetch).
+- **Production build**: `next build` compiles clean (42s, full route table).
+- **Payment journey regression** (`tests/payment-utr.spec.ts`, mobile-360,
+  seeded PG server): PASSED — full customer flow shop → upload → colour
+  pages → review → checkout → inline UTR → waiting state (payment behavior
+  untouched by this task and proven intact).
+- **Playwright smoke-public**: 44/44 (11 routes × 4 viewports; zero console
+  errors, zero failed requests, no horizontal overflow, axe
+  serious/critical = 0).
+- **Map spec final run** (post-Leaflet-removal): 12 passed / 2 environment
+  skips across three viewport projects.
+- **Full unit/integration suite**: 1242 passed | 4 skipped (99/99 files;
+  baseline 1228 + 1 CSP test + 13 interaction tests). `tsc` clean; eslint
+  0 errors.
+- **CI**: `cc43187` (map migration) — validate ✓, site-audit ✓ (build +
+  seeded ephemeral PG + smoke + axe + UTR journey). `c171567` — validate ✓,
+  site-audit green at push time of this commit's predecessor (see final
+  report). The site-audit workflow now also runs `tests/map-discovery.spec.ts`
+  in hermetic mode (MAP_E2E_MOCK_STYLE=1) so the map gates run on every push.
+
+### Known environment limits (honest record)
+
+- The sandbox's agent-browser Chrome cannot reach external hosts; the
+  Playwright-bundled Chromium can (all real-tile verification used it).
+- Physical basemap rendering on a real device/production network: verified
+  via the real-tile Playwright run (11/11 CARTO requests OK, zero page
+  errors) — NOT verified on a physical phone (no device in this
+  environment).
+- The `p3-shop-p3` shop visible in the local seeded DB is test-suite
+  residue in the disposable database, not production data.
