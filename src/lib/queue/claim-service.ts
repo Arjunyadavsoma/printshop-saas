@@ -20,6 +20,10 @@ const LEASE_RENEW_MS = 60 * 1000; // extend by 60s on renewal
 export interface ClaimResult {
   taskId: string;
   leaseExpiresAt: string;
+  /** The job's post-claim version — status reports SHOULD send this as
+   *  `claimVersion` so the server can reject stale reports after a lease
+   *  takeover (C-4 in DEVICE_SYNC_ARCHITECTURE.md §8). */
+  claimVersion: number;
   signedFileUrl: string;
   taskDetails: {
     kind: string | null;
@@ -32,11 +36,21 @@ export interface ClaimResult {
 }
 
 /**
- * Atomically claim a task for a mobile agent.
+ * Atomically claim a task for an agent (PC or MOBILE).
  * Uses optimistic concurrency: UPDATE ... WHERE version = expected.
  * Exactly one claimer wins — the version check guarantees it.
+ *
+ * Phase 7: the `executorKind` parameter (PC | MOBILE) is recorded on the
+ * job's `lastExecutorKind` column for dispatch telemetry. The claim sets
+ * `status: 'dispatched'` so the dispatcher gate (which excludes
+ * `claimedByAgentId IS NOT NULL`) hides the job from other agents —
+ * the exclusivity invariant that was missing for PC (gap G-3).
  */
-export async function claimTask(taskId: string, agentId: string): Promise<ClaimResult> {
+export async function claimTask(
+  taskId: string,
+  agentId: string,
+  executorKind: string = 'MOBILE',
+): Promise<ClaimResult> {
   const db = getContainer().db;
 
   // Load the task
@@ -74,7 +88,7 @@ export async function claimTask(taskId: string, agentId: string): Promise<ClaimR
       claimedByAgentId: agentId,
       claimLeaseExpiresAt: leaseExpiresAt,
       version: version + 1,
-      lastExecutorKind: 'MOBILE',
+      lastExecutorKind: executorKind,
       status: 'dispatched', // mark as dispatched so PC doesn't pick it up
     }
   );
@@ -117,6 +131,7 @@ export async function claimTask(taskId: string, agentId: string): Promise<ClaimR
   return {
     taskId,
     leaseExpiresAt: leaseExpiresAt.toISOString(),
+    claimVersion: version + 1, // the post-claim version — status reports carry this for stale rejection (C-4)
     signedFileUrl,
     taskDetails: {
       kind: (t.kind as string) ?? null,

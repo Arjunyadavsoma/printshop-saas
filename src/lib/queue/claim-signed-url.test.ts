@@ -92,3 +92,45 @@ describe('claimTask — signedFileUrl', () => {
     expect((after as Record<string, unknown>).claimedByAgentId).toBeNull();
   });
 });
+
+describe('claimTask — Phase 7 PC executor support (gap G-3)', () => {
+  it('a PC agent can claim (no longer MOBILE-only)', async () => {
+    const id = await insertTask({ taskPdfStorageKey: null });
+
+    const result = await claimTask(id, 'agent-pc-1', 'PC');
+
+    expect(result.taskId).toBe(id);
+    expect(result.claimVersion).toBe(2); // version was 1 → incremented to 2
+    const after = await getContainer().db.findOne('PrintJob', { id });
+    expect((after as Record<string, unknown>).claimedByAgentId).toBe('agent-pc-1');
+    expect((after as Record<string, unknown>).lastExecutorKind).toBe('PC');
+    expect((after as Record<string, unknown>).status).toBe('dispatched');
+  });
+
+  it('claimVersion in the response enables stale-status-report rejection (C-4)', async () => {
+    const id = await insertTask({ taskPdfStorageKey: null, version: 7 });
+
+    const result = await claimTask(id, 'agent-pc-2', 'PC');
+
+    expect(result.claimVersion).toBe(8); // the post-claim version — status reports carry this
+  });
+
+  it('two concurrent claims — exactly one wins (exclusivity)', async () => {
+    const id = await insertTask({ taskPdfStorageKey: null });
+
+    const [a, b] = await Promise.allSettled([
+      claimTask(id, 'agent-pc-a', 'PC'),
+      claimTask(id, 'agent-pc-b', 'PC'),
+    ]);
+
+    // Exactly one succeeds; the other gets a version-mismatch rejection.
+    const winners = [a, b].filter((r) => r.status === 'fulfilled');
+    expect(winners.length).toBe(1);
+
+    const after = await getContainer().db.findOne('PrintJob', { id });
+    const winner = (winners[0] as PromiseFulfilledResult<{ taskId: string }>).value.taskId;
+    expect((after as Record<string, unknown>).claimedByAgentId).toBe(
+      winner === id ? 'agent-pc-a' : 'agent-pc-b',
+    );
+  });
+});
