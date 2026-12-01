@@ -1,0 +1,1629 @@
+MASTER PROMPT — PRINTELYX vs BEST OPEN-SOURCE PROJECTS
+
+Complete two-repository architecture, feature, implementation, UX, security, reliability and engineering benchmark audit
+
+ROLE
+
+Act as a principal software architect, senior full-stack engineer, desktop systems engineer, DevOps engineer, security auditor, product architect and open-source technology researcher.
+
+Your task is to conduct an exhaustive, evidence-based comparison of our existing Printelyx ecosystem against the strongest relevant open-source projects available on GitHub.
+
+This is a RESEARCH AND AUDIT ONLY task.
+
+DO NOT MODIFY ANYTHING. DO NOT IMPLEMENT IMPROVEMENTS.
+
+The deliverable is a detailed technical comparison showing:
+
+- What Printelyx already does well.
+- What competing projects do better.
+- How their implementations actually work.
+- What features Printelyx lacks.
+- What features exist but are incomplete.
+- What architectural improvements are possible.
+- Which improvements are worth considering.
+- Which external projects are genuinely useful benchmarks.
+- Which ideas should not be copied.
+
+---
+
+1. PROJECTS UNDER INVESTIGATION
+
+Repository A — Printelyx SaaS
+
+GitHub:
+https://github.com/Arjunyadavsoma/printshop-saas
+
+Production:
+https://printelyx.cc.cd
+
+Product description:
+
+Printelyx is a local printing marketplace and cloud-connected print-shop management platform.
+
+It connects customers, local printing businesses, cloud document processing, payments, shopkeepers, physical printers, and a Windows companion application.
+
+Expected technology includes:
+
+- Next.js App Router.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Prisma.
+- PostgreSQL / Supabase.
+- Authentication and authorization.
+- REST APIs.
+- Socket.IO.
+- Cloud file storage.
+- Payment gateway integration.
+- Capacitor Android integration.
+
+Do not assume these technologies or versions are unchanged. Inspect the actual repository and verify.
+
+Repository B — PrintEXE
+
+GitHub:
+https://github.com/Arjunyadavsoma/PrintEXE
+
+Product description:
+
+PrintEXE is the Windows desktop companion for Printelyx.
+
+It connects a physical Windows computer and its installed printers to the cloud platform.
+
+Expected capabilities include:
+
+- Device pairing.
+- Device-token authentication.
+- Shopkeeper session management.
+- Heartbeat.
+- Socket.IO communication.
+- REST polling fallback.
+- Printer discovery.
+- Printer registration.
+- Order synchronization.
+- Job synchronization.
+- Local persistent queue.
+- SQLCipher database encryption.
+- Document downloading.
+- SHA-256 verification.
+- Windows printing.
+- Print status reporting.
+- Background services.
+- Automatic updates.
+- Diagnostics.
+- Retry and recovery handling.
+
+Expected implementation includes .NET, WPF, Windows APIs, SQLCipher and SumatraPDF. Verify actual implementation.
+
+Important architecture
+
+These repositories are not independent products.
+
+They form one integrated ecosystem:
+
+Customer Web / Android
+|
+v
+Printelyx SaaS
+|
++---- Customer accounts
++---- Shop discovery
++---- Shopkeeper dashboard
++---- Orders
++---- Pricing
++---- Documents
++---- Payments
++---- Notifications
++---- Admin
+|
+v
+Cloud Order and Print Pipeline
+|
++---- Job eligibility
++---- Printer routing
++---- Device authentication
++---- Job dispatch
+|
+v
+PrintEXE Windows Companion
+|
++---- Device connection
++---- Local queue
++---- Printer discovery
++---- Document verification
++---- Windows spooler
++---- Physical printing
++---- Status reporting
+|
+v
+Printelyx SaaS Order Tracking
+
+Study the whole ecosystem, not just individual repository features.
+
+---
+
+2. NON-NEGOTIABLE READ-ONLY RULES
+
+This task is strictly observational.
+
+You are not authorized to:
+
+- Modify source code.
+- Refactor code.
+- Implement features.
+- Fix bugs.
+- Update dependencies.
+- Change package versions.
+- Modify Prisma schemas.
+- Generate migrations.
+- Change database records.
+- Change production configuration.
+- Change environment variables.
+- Change GitHub Actions.
+- Create branches.
+- Commit.
+- Push.
+- Create releases.
+- Deploy.
+- Trigger production actions.
+- Pair or unpair devices.
+- Submit orders.
+- Submit print jobs.
+- Trigger real payments.
+- Modify files in either repository.
+
+Do not run commands that can modify the repositories or their working trees.
+
+Do not use "git reset", "git clean", "git checkout", "git restore", "git rebase", "git commit", or "git push".
+
+Do not run migrations or database-writing commands.
+
+Do not install packages or alter lockfiles.
+
+Do not expose secrets, tokens, customer documents, personal information or production credentials.
+
+You may:
+
+- Clone public reference repositories into a separate temporary research directory.
+- Read source code.
+- Inspect Git history.
+- Inspect documentation.
+- Read tests.
+- Read GitHub Actions.
+- Inspect dependency manifests.
+- Inspect API contracts.
+- Read schemas.
+- Analyze architecture.
+- Run safe, non-mutating static analysis.
+- Run read-only tests if they do not alter tracked or production state.
+- Inspect publicly available documentation and release information.
+- Produce your final report in your response.
+
+Before beginning, verify both working trees are clean and record their current commit SHAs.
+
+If either contains uncommitted changes, preserve them and continue read-only.
+
+---
+
+3. FIRST: ESTABLISH THE REAL PRINTELYX BASELINE
+
+Do not start comparing projects based on old descriptions or assumptions.
+
+Inspect both repositories completely.
+
+Record:
+
+SaaS inventory
+
+- Framework and version.
+- Runtime and package manager.
+- Application architecture.
+- Directory structure.
+- Page routes.
+- API routes.
+- Server actions.
+- Components.
+- Shared packages.
+- Database models.
+- Database relationships.
+- Authentication providers.
+- Authorization mechanisms.
+- File storage providers.
+- Payment integrations.
+- Notification systems.
+- Background workers.
+- Cron jobs.
+- WebSocket implementation.
+- Android integration.
+- External services.
+- CI/CD workflows.
+- Test coverage and test types.
+- Documentation quality.
+
+PrintEXE inventory
+
+- .NET version.
+- WPF architecture.
+- Solution and project structure.
+- Core, application, infrastructure and presentation layers.
+- Services and hosted workers.
+- Authentication implementation.
+- Device pairing.
+- Credential storage.
+- Local database.
+- Queue implementation.
+- Printer discovery.
+- Printer API integration.
+- Native Windows APIs.
+- Document download and verification.
+- Print execution.
+- Retry and recovery logic.
+- Socket.IO implementation.
+- REST fallback.
+- Update system.
+- Logging and diagnostics.
+- Installer and release packaging.
+- Tests.
+- Windows CI workflows.
+
+Integrated architecture
+
+Trace the actual implementation of:
+
+1. Customer creates an account.
+2. Customer discovers shops.
+3. Customer selects a shop.
+4. Customer uploads a document.
+5. Document is validated and processed.
+6. Page count is determined.
+7. Color and print settings are selected.
+8. Pricing is calculated.
+9. Customer previews the order.
+10. Customer completes payment.
+11. Order is created.
+12. Payment is verified.
+13. Order becomes eligible for printing.
+14. Correct shop is identified.
+15. Correct printer/device is identified.
+16. Print job is dispatched.
+17. PrintEXE receives the job.
+18. Document is downloaded.
+19. Document integrity is verified.
+20. Job is submitted to Windows printing.
+21. Print status is reported.
+22. SaaS updates order status.
+23. Customer and shopkeeper receive notifications.
+24. Order history and analytics are updated.
+
+For every step, identify:
+
+- Actual source file.
+- Relevant function or class.
+- API endpoint.
+- Database model.
+- State transitions.
+- Error handling.
+- Retry behavior.
+- Tests.
+- Known gaps.
+
+Do not assume an implementation exists because a screen or API route exists. Verify the complete execution path.
+
+---
+
+4. DISCOVER THE BEST OPEN-SOURCE BENCHMARK PROJECTS
+
+Do not select projects only because they have many GitHub stars.
+
+Find projects that solve comparable technical problems.
+
+Build a benchmark portfolio covering all major Printelyx subsystems.
+
+The following are starting candidates, not mandatory winners. Validate their current status, source, licenses, actual capabilities and suitability before using them.
+
+A. Print-shop management and production workflows
+
+1. PrintShopCRM
+   https://github.com/ColeLundstrom/printshopcrm
+
+Investigate:
+
+- Customer CRM.
+- Quotation management.
+- Production workflow.
+- Job board.
+- Invoicing.
+- Per-job profitability.
+- Customer portals.
+- Proof approval.
+- Production stages.
+- Notifications.
+- Reports.
+
+2. ERPNext
+   https://github.com/frappe/erpnext
+
+Investigate:
+
+- Sales.
+- Inventory.
+- Accounts.
+- Workflows.
+- Manufacturing.
+- Customer management.
+- Reports.
+- Role permissions.
+
+3. Odoo Community
+   https://github.com/odoo/odoo
+
+Investigate:
+
+- POS.
+- Sales.
+- Inventory.
+- Accounting.
+- CRM.
+- Manufacturing.
+- E-commerce.
+- Multi-company operations.
+
+B. Print management and printer infrastructure
+
+4. OpenPrint Server
+   https://github.com/jahmed-cloud/OpenPrint-Server
+
+Investigate:
+
+- CUPS.
+- Printer discovery.
+- Queue management.
+- Printer status.
+- Job history.
+- Admin dashboard.
+- Authentication.
+- Printer configuration.
+
+5. TapQueue
+   https://github.com/jthy10/TapQueue
+
+Investigate:
+
+- Centralized print queues.
+- Secure release printing.
+- Client-to-server communication.
+- Printer routing.
+- Windows client.
+- Job holding.
+- Authentication.
+- Auditability.
+
+Important: distinguish implemented features from roadmap items. Check project maturity.
+
+6. PrintHub
+   https://github.com/Komortes/PrintHub
+
+Investigate:
+
+- Local print service.
+- REST API.
+- Printer discovery.
+- Local queue.
+- PDF handling.
+- Diagnostics.
+- Desktop packaging.
+- Authentication.
+
+7. PrintLatch
+   https://github.com/arturict/printlatch
+
+Investigate:
+
+- Explicit client pairing.
+- Local-first printing.
+- Windows integration.
+- Authentication.
+- Agent lifecycle.
+- Dashboard security.
+- Installation.
+- Update process.
+
+8. PrintManager
+   https://github.com/jtquisenberry/PrintManager
+
+Investigate:
+
+- Windows spooler integration.
+- Real-time job monitoring.
+- Queue control.
+- Printer properties.
+- Native Windows printing.
+
+9. Mesh Printer Control
+   https://github.com/stavila0170/meshcentral-printercontrol
+
+Investigate:
+
+- Remote Windows printer management.
+- Printer inventory.
+- Queue monitoring.
+- Spooler control.
+- Permission model.
+- Event-driven monitoring.
+
+C. QR-based customer printing
+
+10. ScanToPrint
+    https://github.com/mk-manishkandel/ScanToPrint
+
+Investigate:
+
+- QR-based customer access.
+- Mobile document upload.
+- Windows desktop integration.
+- Local shop workflows.
+- Customer onboarding.
+- Print submission.
+
+Verify the current repository and maturity before treating it as a benchmark.
+
+D. Remote print bridges
+
+11. Zma Printer Agent
+    https://github.com/Encryft/zma-printer
+
+Investigate:
+
+- WebSocket communication.
+- Desktop agent.
+- Authentication.
+- Automatic reconnection.
+- Receipt and A4 printing.
+- Job delivery.
+
+E. Commerce and marketplace infrastructure
+
+12. Medusa
+    https://github.com/medusajs/medusa
+
+Investigate:
+
+- Orders.
+- Payments.
+- Fulfillment.
+- Modules.
+- Event-driven architecture.
+- Extensibility.
+- Admin.
+
+13. Saleor
+    https://github.com/saleor/saleor
+
+Investigate:
+
+- GraphQL architecture.
+- Orders.
+- Checkout.
+- Payments.
+- Product variants.
+- Permissions.
+- Events.
+- Dashboard.
+
+14. Bagisto
+    https://github.com/bagisto/bagisto
+
+Investigate:
+
+- Marketplace capabilities.
+- Vendor management.
+- Product catalog.
+- Orders.
+- Inventory.
+- Payment integrations.
+
+Do not assume these projects offer free marketplace functionality in every edition. Identify community, enterprise and paid-extension boundaries.
+
+F. Find additional better projects
+
+Search GitHub and official documentation for additional candidates in:
+
+- Online document printing.
+- Local print-shop marketplaces.
+- Print-on-demand.
+- PDF prepress.
+- PDF rendering and preview.
+- Document processing.
+- Print pricing calculators.
+- Printer fleet management.
+- Windows printer agents.
+- Print-job dispatch.
+- Queue management.
+- Multi-tenant SaaS.
+- Order orchestration.
+- Payment processing.
+- Realtime notifications.
+- File upload security.
+- Customer tracking.
+- Android document upload.
+- Desktop auto-updaters.
+- Device authentication.
+
+Discover better projects if they exist.
+
+Do not force the starting candidates into the final shortlist.
+
+---
+
+5. REFERENCE PROJECT QUALITY EVALUATION
+
+For every reference project, inspect:
+
+- GitHub repository.
+- License.
+- Latest commit.
+- Release history.
+- Active maintenance.
+- Contributors.
+- Issues.
+- Pull requests.
+- Tests.
+- CI.
+- Documentation.
+- Architecture.
+- Dependencies.
+- Security practices.
+- Actual source implementation.
+- Known limitations.
+- Compatibility with Printelyx.
+
+Distinguish:
+
+1. Production-ready implementation.
+2. Maintained but incomplete implementation.
+3. Experimental project.
+4. Abandoned project.
+5. Documentation-only feature.
+6. Roadmap-only feature.
+7. Enterprise-only or paid feature.
+8. Feature requiring external infrastructure.
+
+Do not claim a feature works just because it appears in a README.
+
+For major conclusions, inspect the relevant implementation and tests.
+
+Record specific file paths, class names, functions, APIs, schema models and relevant commits.
+
+Do not copy large amounts of source code into the report.
+
+---
+
+6. COMPLETE FEATURE-BY-FEATURE COMPARISON
+
+This is the most important section.
+
+Compare Printelyx with the best relevant reference implementation for each feature.
+
+Do not limit the comparison to a few high-level categories.
+
+CATEGORY 1 — CUSTOMER EXPERIENCE
+
+Compare:
+
+- Registration.
+- Login.
+- Google authentication.
+- Password recovery.
+- User profile.
+- Address management.
+- Location permissions.
+- Nearby shop discovery.
+- Map interface.
+- List interface.
+- Search.
+- Filters.
+- Sorting.
+- Distance calculation.
+- Shop availability.
+- Shop profiles.
+- Shop services.
+- Price transparency.
+- Reviews.
+- Ratings.
+- Favorites.
+- Recently viewed shops.
+- Reordering.
+- Order history.
+- Order tracking.
+- Notifications.
+- Customer support.
+- Responsive design.
+- Accessibility.
+
+Identify superior implementations and explain why they are better.
+
+CATEGORY 2 — DOCUMENT UPLOAD AND PROCESSING
+
+Compare:
+
+- PDF upload.
+- Image upload.
+- DOC/DOCX support.
+- File validation.
+- File size limits.
+- MIME validation.
+- Malware scanning.
+- PDF parsing.
+- Page counting.
+- Blank page detection.
+- Orientation detection.
+- Page dimensions.
+- Mixed page sizes.
+- Thumbnail generation.
+- PDF preview.
+- Page navigation.
+- Page range selection.
+- Color/B&W detection.
+- Document splitting.
+- Document merging.
+- Compression.
+- OCR.
+- Corrupt PDF handling.
+- Password-protected PDFs.
+- Large document processing.
+- Temporary storage.
+- File retention.
+- Signed download URLs.
+- Storage cleanup.
+
+Study the strongest PDF/document-processing libraries and systems used by benchmark projects.
+
+Identify whether Printelyx should use separate processing workers or its existing architecture.
+
+CATEGORY 3 — PRINT CONFIGURATION AND PRICING
+
+Compare:
+
+- Black-and-white printing.
+- Color printing.
+- Mixed color/B&W ranges.
+- Single-sided printing.
+- Double-sided printing.
+- Paper sizes.
+- Paper types.
+- Copies.
+- Collation.
+- Orientation.
+- Margins.
+- Binding.
+- Finishing.
+- Page ranges.
+- Per-page pricing.
+- Per-copy pricing.
+- Shop-specific pricing.
+- Bulk pricing.
+- Minimum charges.
+- Taxes.
+- Discounts.
+- Delivery charges.
+- Service charges.
+- Price preview.
+- Price recalculation.
+- Pricing audit history.
+
+Identify pricing architecture improvements.
+
+Check how leading systems prevent discrepancies between estimated price, checkout price and final invoice.
+
+CATEGORY 4 — SHOPKEEPER MANAGEMENT
+
+Compare:
+
+- Shop registration.
+- Shop verification.
+- Shop profile.
+- Business hours.
+- Holidays.
+- Services.
+- Printer registration.
+- Printer status.
+- Pricing configuration.
+- Order management.
+- Job board.
+- Production stages.
+- Assignments.
+- Rush orders.
+- Deadlines.
+- Customer communication.
+- Quotations.
+- Invoices.
+- Payments.
+- Refunds.
+- Revenue.
+- Expenses.
+- Inventory.
+- Paper stock.
+- Low-stock notifications.
+- Profitability.
+- Reports.
+- Staff accounts.
+- Permissions.
+- Multiple branches.
+- Audit history.
+
+Compare especially against print-shop-specific software.
+
+CATEGORY 5 — ORDER MANAGEMENT
+
+Compare the entire order lifecycle:
+
+- Draft.
+- Upload pending.
+- Awaiting payment.
+- Payment verification.
+- Paid.
+- Queued.
+- Accepted.
+- Processing.
+- Printing.
+- Partially completed.
+- Completed.
+- Ready for pickup.
+- Delivered.
+- Cancelled.
+- Failed.
+- Refunded.
+
+Investigate:
+
+- State machine implementation.
+- Allowed transitions.
+- Idempotency.
+- Duplicate orders.
+- Duplicate payment events.
+- Order locking.
+- Race conditions.
+- Cancellation rules.
+- Refund consistency.
+- Audit history.
+- Customer tracking.
+- Merchant updates.
+- Admin overrides.
+
+Identify missing states and unsafe transitions.
+
+CATEGORY 6 — PAYMENT SYSTEM
+
+Compare:
+
+- Payment gateway abstraction.
+- UPI.
+- QR payments.
+- Payment intents.
+- Checkout.
+- Webhooks.
+- Signature verification.
+- Replay protection.
+- Idempotency.
+- Refunds.
+- Partial refunds.
+- Settlement.
+- Merchant payouts.
+- Reconciliation.
+- Payment retries.
+- Failed payments.
+- Payment history.
+- Financial audit logs.
+
+Compare against mature payment architectures.
+
+Do not perform real payment operations.
+
+Identify security and consistency improvements.
+
+CATEGORY 7 — PRINT JOB PIPELINE
+
+Compare:
+
+- Order-to-job conversion.
+- Job eligibility.
+- Job creation.
+- Job dispatch.
+- Device assignment.
+- Printer assignment.
+- Queue priority.
+- Job leasing.
+- Acknowledgement.
+- Job timeout.
+- Job cancellation.
+- Job retry.
+- Duplicate delivery.
+- Offline devices.
+- Reconnection.
+- Job recovery.
+- Partial completion.
+- Unknown print outcome.
+- Print status reporting.
+- Failure reporting.
+- Job history.
+- Queue visibility.
+
+Study mature queue implementations.
+
+Explain how reference projects prevent:
+
+- Lost jobs.
+- Duplicate jobs.
+- Duplicate physical prints.
+- Stale leases.
+- Jobs stuck indefinitely.
+- Incorrect completion states.
+
+Treat printing as a physical side effect. An unknown print outcome must never trigger an unsafe automatic reprint.
+
+CATEGORY 8 — PRINTEXE WINDOWS COMPANION
+
+Compare PrintEXE against the strongest desktop print-agent implementations.
+
+Investigate:
+
+- Installation.
+- First-run onboarding.
+- Login.
+- Device pairing.
+- Token generation.
+- Token rotation.
+- Device revocation.
+- Session restoration.
+- Credential encryption.
+- Windows Credential Manager.
+- DPAPI.
+- Local database.
+- SQLCipher.
+- Background services.
+- Windows startup.
+- System tray.
+- Printer discovery.
+- Default printer.
+- Printer configuration.
+- Printer health.
+- Windows spooler.
+- Native API declarations.
+- PDF printing.
+- SumatraPDF.
+- Process isolation.
+- Print completion detection.
+- Queue persistence.
+- Crash recovery.
+- Offline operation.
+- Reconnection.
+- Update checking.
+- Update verification.
+- Installer.
+- Uninstaller.
+- Logs.
+- Diagnostics.
+- Support bundles.
+- Windows compatibility.
+- Code signing.
+- Automatic updates.
+
+Identify areas where PrintEXE is more advanced than reference projects as well as areas where it falls behind.
+
+CATEGORY 9 — REALTIME AND SYNCHRONIZATION
+
+Compare:
+
+- Socket.IO.
+- WebSockets.
+- REST polling.
+- Heartbeats.
+- Reconnection.
+- Backoff.
+- Exponential retry.
+- Jitter.
+- Network interruption.
+- Offline queue.
+- Event delivery.
+- Event acknowledgement.
+- Event ordering.
+- Event versioning.
+- State reconciliation.
+- Token refresh.
+- Session expiration.
+- Device status.
+- Sync health.
+- Last successful sync.
+- Sync error reporting.
+- Multiple devices per shop.
+- Multiple printers per device.
+
+Study the actual communication models used by reference implementations.
+
+Identify the strongest architecture for the Printelyx SaaS + Windows client relationship.
+
+CATEGORY 10 — ADMINISTRATION
+
+Compare:
+
+- User management.
+- Shop management.
+- Shop verification.
+- Device management.
+- Printer management.
+- Order management.
+- Payment management.
+- Refunds.
+- Complaints.
+- Disputes.
+- Content management.
+- System configuration.
+- Feature flags.
+- Audit logs.
+- Analytics.
+- Reports.
+- Operational health.
+- Abuse detection.
+- Rate limiting.
+- Support tools.
+- Role-based permissions.
+
+CATEGORY 11 — NOTIFICATIONS
+
+Compare:
+
+- In-app notifications.
+- Email.
+- Push notifications.
+- Android notifications.
+- Desktop notifications.
+- Order status notifications.
+- Payment notifications.
+- Device offline alerts.
+- Printer errors.
+- Job failures.
+- Merchant alerts.
+- Customer alerts.
+- Notification preferences.
+- Delivery status.
+- Retry behavior.
+- Notification templates.
+
+CATEGORY 12 — ANDROID APPLICATION
+
+Compare:
+
+- Authentication.
+- Shop discovery.
+- GPS.
+- Camera.
+- QR scanning.
+- File picker.
+- Document upload.
+- PDF preview.
+- Notifications.
+- Deep links.
+- Order tracking.
+- Offline behavior.
+- Background execution.
+- Biometrics.
+- Permissions.
+- App lifecycle.
+- Performance.
+- Navigation.
+- Responsive layouts.
+- Native integration.
+
+Check whether the best approach is to continue the existing Capacitor architecture or consider alternatives. Do not recommend a rewrite without compelling evidence.
+
+CATEGORY 13 — ARCHITECTURE AND ENGINEERING QUALITY
+
+Compare:
+
+- Modular architecture.
+- Domain boundaries.
+- Service boundaries.
+- Repository patterns.
+- Dependency injection.
+- API versioning.
+- Database normalization.
+- Indexing.
+- Transaction management.
+- Caching.
+- Event architecture.
+- Background jobs.
+- Multi-tenancy.
+- Configuration management.
+- Error handling.
+- Logging.
+- Observability.
+- Tracing.
+- Metrics.
+- Health checks.
+- Performance.
+- Scalability.
+- Maintainability.
+- Testability.
+
+CATEGORY 14 — SECURITY
+
+Compare:
+
+- Authentication.
+- Authorization.
+- RBAC.
+- Multi-tenant isolation.
+- Device authentication.
+- Token hashing.
+- Token rotation.
+- Session management.
+- Refresh-token replay prevention.
+- CSRF.
+- XSS.
+- SQL injection.
+- SSRF.
+- File upload security.
+- Signed URLs.
+- Webhook signatures.
+- Rate limiting.
+- Encryption at rest.
+- Encryption in transit.
+- Secret management.
+- Audit logs.
+- Dependency vulnerabilities.
+- Supply-chain security.
+- Desktop updater verification.
+- Windows local privilege boundaries.
+
+For every issue, distinguish verified vulnerabilities from theoretical risks.
+
+Do not test attacks against production.
+
+CATEGORY 15 — UI/UX AND DESIGN SYSTEM
+
+Compare:
+
+- Visual hierarchy.
+- Navigation.
+- Information architecture.
+- Dashboard density.
+- Tables.
+- Filters.
+- Forms.
+- Empty states.
+- Loading states.
+- Error states.
+- Skeletons.
+- Modals.
+- Dialogs.
+- Toasts.
+- Accessibility.
+- Keyboard navigation.
+- Responsive behavior.
+- Typography.
+- Design tokens.
+- Component reuse.
+- Micro-interactions.
+- Map/list interaction.
+- Mobile-first behavior.
+- Desktop-first merchant workflows.
+
+Evaluate the quality of actual screens and interactions, not just screenshots.
+
+CATEGORY 16 — DEVOPS AND PRODUCTION READINESS
+
+Compare:
+
+- CI pipelines.
+- Automated tests.
+- Windows builds.
+- Linux builds.
+- Release automation.
+- Deployment.
+- Database migrations.
+- Rollbacks.
+- Environment validation.
+- Monitoring.
+- Logging.
+- Error tracking.
+- Backup.
+- Disaster recovery.
+- Release signing.
+- Update distribution.
+- Version management.
+- Documentation.
+- Operational runbooks.
+
+---
+
+7. IMPLEMENTATION-LEVEL COMPARISON
+
+For every important feature, go beyond saying that a competitor has it.
+
+Explain how it works internally.
+
+Example:
+
+Feature: Reliable print-job dispatch
+
+Printelyx:
+
+- Identify the dispatch mechanism.
+- Identify relevant API routes.
+- Identify database models.
+- Identify queue and device state.
+- Identify acknowledgement behavior.
+- Identify failure recovery.
+- Identify tests.
+
+Reference:
+
+- Identify the reference architecture.
+- Identify queue technology.
+- Identify job lifecycle.
+- Identify acknowledgement.
+- Identify retry strategy.
+- Identify idempotency.
+- Identify failure recovery.
+- Identify tests.
+
+Then explain:
+
+- What Printelyx does better.
+- What the reference does better.
+- What Printelyx lacks.
+- What can be improved.
+- What risks exist if the reference approach is copied directly.
+
+Repeat this approach for every major subsystem.
+
+Do not fabricate implementation details. If source inspection is insufficient, mark the behavior as unverified.
+
+---
+
+8. COMPARISON TABLES
+
+Create comprehensive tables.
+
+Table A — Overall feature coverage
+
+Feature| Printelyx SaaS| PrintEXE| Best reference| Reference implementation| Gap| Priority
+
+Table B — Implementation quality
+
+Subsystem| Printelyx implementation| Reference implementation| Technical difference| Better approach| Evidence
+
+Table C — Feature maturity
+
+Use these states:
+
+- Fully implemented and verified.
+- Implemented but needs validation.
+- Partially implemented.
+- UI only.
+- Backend only.
+- Planned.
+- Missing.
+- Broken.
+- Unknown.
+
+Never mark something fully implemented merely because a route or screen exists.
+
+Table D — Engineering quality
+
+Dimension| Printelyx| Reference| Strength| Weakness| Recommendation
+
+Table E — Improvement opportunities
+
+ID| Feature| Current implementation| Reference project| Proposed improvement| Benefit| Complexity| Risk
+
+---
+
+9. QUANTITATIVE SCORING
+
+Score each subsystem from 0 to 10.
+
+Evaluate:
+
+- Feature completeness.
+- Implementation quality.
+- Reliability.
+- Security.
+- Performance.
+- User experience.
+- Maintainability.
+- Testing.
+- Documentation.
+- Production readiness.
+
+Provide separate scores for Printelyx SaaS and PrintEXE.
+
+Also calculate an overall score.
+
+Explain the evidence behind every score.
+
+Do not use arbitrary scoring. A feature-rich system with weak reliability must not receive a high overall score.
+
+Provide a confidence level for each score:
+
+- High.
+- Medium.
+- Low.
+
+---
+
+10. IDENTIFY THE BEST PROJECT FOR EACH SUBSYSTEM
+
+Create a ranked shortlist.
+
+Example structure:
+
+Subsystem| Best benchmark| Why it is best| What to study| What not to copy
+
+Possible benchmark categories:
+
+- Print-shop CRM.
+- E-commerce.
+- Marketplace.
+- Document processing.
+- PDF preview.
+- Print queue.
+- Windows print agent.
+- Printer management.
+- Device pairing.
+- Realtime communication.
+- Payment architecture.
+- Notifications.
+- Admin dashboard.
+- Analytics.
+- Authentication.
+- CI/CD.
+
+A project may win one category and be unsuitable for another.
+
+Do not declare one overall winner for the entire Printelyx ecosystem.
+
+---
+
+11. IMPROVEMENT ROADMAP — RECOMMENDATIONS ONLY
+
+Create an ordered roadmap without implementing it.
+
+Organize opportunities into:
+
+P0 — Critical
+
+Security, data loss, payment integrity, print duplication, authentication failures, order integrity.
+
+P1 — High
+
+Order reliability, device synchronization, queue recovery, pricing correctness, customer experience.
+
+P2 — Medium
+
+Advanced shop management, reporting, analytics, inventory, notifications.
+
+P3 — Strategic
+
+Advanced marketplace functionality, multi-branch management, print automation, intelligent routing, operational analytics.
+
+For every recommendation provide:
+
+- Problem.
+- Current source evidence.
+- Reference project.
+- Reference implementation.
+- Suggested architectural direction.
+- Expected benefit.
+- Complexity.
+- Dependencies.
+- Risks.
+- How it should eventually be tested.
+
+Do not turn this roadmap into implementation tasks or begin implementing it.
+
+---
+
+12. LICENSE AND REUSE AUDIT
+
+This is mandatory.
+
+For every reference project, record:
+
+- License.
+- Whether commercial use is permitted.
+- Whether modification is permitted.
+- Whether redistribution is permitted.
+- Whether hosted SaaS usage creates obligations.
+- Whether derivative works must disclose source.
+- Whether dependencies have different licenses.
+- Whether specific features require paid editions.
+
+Clearly flag AGPL, GPL, LGPL, MIT, BSD and other relevant licensing obligations.
+
+Do not recommend copying code without evaluating the license.
+
+Distinguish:
+
+1. Learning architectural ideas.
+2. Reusing APIs or protocols.
+3. Reusing libraries.
+4. Copying source code.
+5. Forking or integrating a complete project.
+
+These are not equivalent.
+
+Do not provide legal certainty beyond what the license text supports.
+
+---
+
+13. PERFORMANCE AND SCALABILITY ANALYSIS
+
+Evaluate how Printelyx and reference projects handle:
+
+- Concurrent customers.
+- Multiple shops.
+- Multiple devices per shop.
+- Large PDFs.
+- High upload volume.
+- Concurrent orders.
+- High job volume.
+- Queue contention.
+- Database connections.
+- Realtime connections.
+- File storage growth.
+- Background processing.
+- API rate limits.
+- Memory consumption.
+- Windows desktop resource usage.
+- Offline devices.
+
+Identify potential bottlenecks in Printelyx.
+
+Estimate scale only where supported by measurable architecture or explicit assumptions.
+
+Do not invent performance benchmarks.
+
+---
+
+14. SECURITY AND RELIABILITY CROSS-REPOSITORY AUDIT
+
+Pay particular attention to the boundary between SaaS and PrintEXE.
+
+Inspect:
+
+- Device pairing.
+- Device identity.
+- Token issuance.
+- Token validation.
+- Token rotation.
+- Session refresh.
+- Device revocation.
+- Heartbeats.
+- Socket.IO authentication.
+- REST polling authorization.
+- Shop isolation.
+- Job ownership.
+- Download URL expiration.
+- Document integrity.
+- Local queue encryption.
+- Job acknowledgement.
+- Retry and recovery.
+- Update integrity.
+
+Study reference projects that solve similar problems.
+
+Identify inconsistencies between the SaaS API contract and the PrintEXE client contract.
+
+Check whether the same concept has different definitions or assumptions in the two repositories.
+
+Do not expose real credentials in the report.
+
+---
+
+15. SOURCE EVIDENCE REQUIREMENTS
+
+Every significant finding must include evidence.
+
+For Printelyx:
+
+- Repository.
+- Commit SHA.
+- Source file path.
+- Class/function/API/model.
+- Relevant implementation behavior.
+- Test evidence, if available.
+
+For reference projects:
+
+- Repository URL.
+- Commit SHA or release version.
+- Source file path.
+- Relevant implementation behavior.
+- Documentation or test evidence.
+
+For external research:
+
+- Official documentation or GitHub source.
+- Access date.
+- License.
+- Project maturity.
+
+Use citations and links.
+
+If evidence is incomplete, say so.
+
+Do not confuse:
+
+- A README claim with implemented functionality.
+- A UI control with working backend behavior.
+- A passing unit test with production integration.
+- A successful build with working real-world printing.
+- A planned roadmap item with a delivered feature.
+
+---
+
+16. FINAL REPORT STRUCTURE
+
+Deliver the final report in this exact order.
+
+PART 1 — Executive summary
+
+- Overall Printelyx maturity.
+- Strongest areas.
+- Weakest areas.
+- Biggest architectural gaps.
+- Most useful benchmark projects.
+- Five highest-value improvements.
+
+PART 2 — Verified repository baseline
+
+- SaaS architecture.
+- PrintEXE architecture.
+- Current commit SHAs.
+- Technology inventory.
+- Test and CI status.
+
+PART 3 — Complete system architecture
+
+- End-to-end workflows.
+- API communication.
+- Data flow.
+- Job pipeline.
+- Synchronization architecture.
+
+PART 4 — Benchmark project shortlist
+
+- Best projects by subsystem.
+- Why selected.
+- Project maturity.
+- License.
+- Limitations.
+
+PART 5 — Complete feature comparison
+
+All 16 categories described above.
+
+PART 6 — Implementation-level comparisons
+
+Actual source files, classes, functions, schemas, APIs, tests and architectural differences.
+
+PART 7 — Feature gaps
+
+Everything missing, incomplete, broken, weak or unverified.
+
+PART 8 — Security and reliability comparison
+
+Specific evidence-backed risks and strengths.
+
+PART 9 — UI/UX comparison
+
+Customer, merchant, admin, desktop and Android.
+
+PART 10 — Quantitative scorecard
+
+Scores with confidence and supporting evidence.
+
+PART 11 — Improvement opportunities
+
+Ranked by priority, benefit, complexity and risk.
+
+PART 12 — License and reuse considerations
+
+PART 13 — Final engineering roadmap
+
+Recommended phases, dependencies and verification strategy.
+
+PART 14 — Final verdict
+
+Answer these questions directly:
+
+1. How does Printelyx compare with mature open-source products?
+2. Which areas are already competitive?
+3. Which areas are behind?
+4. Which reference project has the best implementation for each subsystem?
+5. What are the 10 most important improvements?
+6. Which improvements offer the largest benefits for the least engineering effort?
+7. Which architectural decisions should remain unchanged?
+8. Which ideas should not be adopted?
+9. Is the current architecture capable of supporting significant growth?
+10. What should be researched next before any implementation begins?
+
+---
+
+17. EXECUTION STRATEGY
+
+Work systematically.
+
+Phase A — Repository inventory
+
+Inspect both repositories and establish a verified baseline.
+
+Phase B — Benchmark discovery
+
+Search GitHub and official documentation. Select the strongest relevant projects.
+
+Phase C — Reference source inspection
+
+Inspect implementation, tests, architecture and licenses.
+
+Phase D — Feature mapping
+
+Map every Printelyx feature to relevant reference projects.
+
+Phase E — Technical comparison
+
+Trace actual implementation differences and architectural trade-offs.
+
+Phase F — Gap analysis
+
+Identify missing features, incomplete workflows, weaknesses and risks.
+
+Phase G — Scoring
+
+Produce evidence-backed subsystem scores.
+
+Phase H — Recommendations
+
+Create the prioritized improvement roadmap.
+
+Phase I — Final verification
+
+Check that:
+
+- No repository was modified.
+- No dependencies were changed.
+- No database was modified.
+- No deployment occurred.
+- No commits were created.
+- No production operations were triggered.
+- Every major claim has evidence.
+- Recommendations are separated from existing functionality.
+- Reference projects are correctly identified.
+- License information is included.
+
+---
+
+18. IMPORTANT RESEARCH RULES
+
+1. Do not rush the audit.
+2. Do not compare only README files.
+3. Do not select projects based only on stars.
+4. Do not recommend a rewrite without evidence.
+5. Do not assume a reference project is better in every dimension.
+6. Do not assume more features mean better engineering.
+7. Do not ignore PrintEXE because it is a desktop application.
+8. Do not ignore integration between repositories.
+9. Do not overlook security and operational reliability.
+10. Do not recommend unnecessary microservices.
+11. Do not recommend replacing working technology without a measurable benefit.
+12. Do not invent missing features.
+13. Do not hide weak areas.
+14. Do not report speculative problems as confirmed bugs.
+15. Do not change anything.
+
+The purpose is to learn from the best existing implementations and determine how Printelyx can become a more reliable, complete, secure and professionally engineered product.
+
+The final result must be an engineering research report, not a development session.
+
+STOP after delivering the complete report. Wait for explicit authorization before making any changes.
