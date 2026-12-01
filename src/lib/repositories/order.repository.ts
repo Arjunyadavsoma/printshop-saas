@@ -2,6 +2,7 @@ import type { Order, OrderStatus, PaymentProvider } from '@platform/core/domain'
 import { BaseRepository } from './base.repository';
 import { NotFoundError } from '@platform/core/errors';
 import { isUniqueConstraintError, uniqueViolationFields } from './errors';
+import { appendSyncEvent } from '@/lib/sync/outbox';
 
 interface OrderRow {
   id: string;
@@ -152,23 +153,34 @@ export class OrderRepository extends BaseRepository<OrderRow> {
     notes?: string | null;
     tokenNumber?: string | null;
   }): Promise<Order> {
-    const row = await this.insertOne({
-      id: crypto.randomUUID(),
-      shopId: input.shopId,
-      customerToken: input.customerToken,
-      status: 'awaiting_payment' as OrderStatus,
-      totalAmountPaise: 0,
-      currency: 'INR',
-      paymentProvider: null,
-      paymentTxnId: null,
-      paymentUtr: null,
-      paidAt: null,
-      customerPhone: input.customerPhone ?? null,
-      notes: input.notes ?? null,
-      tokenNumber: input.tokenNumber ?? null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    } as OrderRow);
+    // Device-sync outbox (Phase 6): order INSERT + SyncEvent commit
+    // atomically — a successful create can never be invisible to devices.
+    const row = await this.adapter.transaction(async () => {
+      const inserted = await this.insertOne({
+        id: crypto.randomUUID(),
+        shopId: input.shopId,
+        customerToken: input.customerToken,
+        status: 'awaiting_payment' as OrderStatus,
+        totalAmountPaise: 0,
+        currency: 'INR',
+        paymentProvider: null,
+        paymentTxnId: null,
+        paymentUtr: null,
+        paidAt: null,
+        customerPhone: input.customerPhone ?? null,
+        notes: input.notes ?? null,
+        tokenNumber: input.tokenNumber ?? null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as OrderRow);
+      await appendSyncEvent({
+        shopId: input.shopId,
+        kind: 'order.updated',
+        entityId: inserted.id,
+        payload: toDomain(inserted) as unknown as Record<string, unknown>,
+      });
+      return inserted;
+    });
     return toDomain(row);
   }
 
@@ -295,14 +307,35 @@ export class OrderRepository extends BaseRepository<OrderRow> {
   }
 
   async update(id: string, patch: Partial<Order>): Promise<Order> {
-    const [updated] = await this.updateWhere({ id }, patch as Partial<OrderRow>);
-    if (!updated) throw new NotFoundError(`Order ${id} not found`);
+    // Device-sync outbox (Phase 6): mutation + event, one transaction.
+    const updated = await this.adapter.transaction(async () => {
+      const [row] = await this.updateWhere({ id }, patch as Partial<OrderRow>);
+      if (!row) throw new NotFoundError(`Order ${id} not found`);
+      await appendSyncEvent({
+        shopId: row.shopId,
+        kind: 'order.updated',
+        entityId: row.id,
+        payload: toDomain(row) as unknown as Record<string, unknown>,
+      });
+      return row;
+    });
     return toDomain(updated);
   }
 
   /** Tenant-scoped update — guards against cross-tenant mutation. */
   async updateByShop(id: string, shopId: string, patch: Partial<Order>): Promise<Order | null> {
-    const [updated] = await this.updateWhere({ id, shopId }, patch as Partial<OrderRow>);
+    // Device-sync outbox (Phase 6): mutation + event, one transaction.
+    const updated = await this.adapter.transaction(async () => {
+      const [row] = await this.updateWhere({ id, shopId }, patch as Partial<OrderRow>);
+      if (!row) return null;
+      await appendSyncEvent({
+        shopId: row.shopId,
+        kind: 'order.updated',
+        entityId: row.id,
+        payload: toDomain(row) as unknown as Record<string, unknown>,
+      });
+      return row;
+    });
     return updated ? toDomain(updated) : null;
   }
 
@@ -330,10 +363,23 @@ export class OrderRepository extends BaseRepository<OrderRow> {
     expectedCurrentStatus: string,
     patch: Partial<Order>,
   ): Promise<Order | null> {
-    const [updated] = await this.updateWhere(
-      { id, shopId, status: expectedCurrentStatus } as Partial<OrderRow>,
-      patch as Partial<OrderRow>,
-    );
+    // Device-sync outbox (Phase 6): the conditional transition and its
+    // event commit atomically — a race-lost transition (null) appends
+    // nothing, a winner appends exactly one event.
+    const updated = await this.adapter.transaction(async () => {
+      const [row] = await this.updateWhere(
+        { id, shopId, status: expectedCurrentStatus } as Partial<OrderRow>,
+        patch as Partial<OrderRow>,
+      );
+      if (!row) return null;
+      await appendSyncEvent({
+        shopId: row.shopId,
+        kind: 'order.updated',
+        entityId: row.id,
+        payload: toDomain(row) as unknown as Record<string, unknown>,
+      });
+      return row;
+    });
     return updated ? toDomain(updated) : null;
   }
 }

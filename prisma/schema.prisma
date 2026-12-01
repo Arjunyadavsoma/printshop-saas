@@ -70,6 +70,14 @@ model Shop {
   scheduledOrders       Boolean          @default(false)
   minutesPerPageBw      Int              @default(1)
   minutesPerPageColor   Int              @default(2)
+  // ── Device-sync outbox (Phase 6): per-shop monotonic revision counter ──
+  // Every order/job mutation that matters to companion devices appends a
+  // SyncEvent row in the SAME transaction, taking the next rev from this
+  // counter (atomic UPDATE ... syncRev = syncRev + 1 RETURNING). Devices
+  // pull events WHERE (shopId, rev > cursor) — a strictly monotonic,
+  // tie-proof cursor (unlike updatedAt timestamps, which can collide under
+  // concurrent writes and clock skew). See src/lib/sync/outbox.ts.
+  syncRev               Int              @default(0)
   printers              Printer[]
   priceRules            PriceRule[]
   addons                Addon[]
@@ -574,6 +582,29 @@ model DeviceSyncState {
 
   @@unique([shopId, deviceId])
   @@index([shopId])
+}
+
+/// ── Device-sync outbox (Phase 6) ──
+/// Transactional outbox row: appended IN THE SAME TRANSACTION as the
+/// order/job mutation it describes (see src/lib/sync/outbox.ts). The
+/// per-shop monotonic `rev` (allocated from Shop.syncRev) is the device
+/// sync cursor — a strictly monotonic, tie-proof sequence. The
+/// companion's shop-snapshot endpoint serves deltas from this table;
+/// a device whose cursor is older than the retention window gets a
+/// full snapshot instead. Payload is NON-SECRET business data only.
+model SyncEvent {
+  id        String   @id @default(uuid())
+  shopId    String
+  rev       Int
+  // order.updated | order.deleted | job.updated | job.deleted | shop.updated
+  kind      String
+  entityId  String
+  payload   Json?
+  createdAt DateTime @default(now())
+
+  @@unique([shopId, rev])
+  @@index([shopId, rev])
+  @@index([createdAt])
 }
 
 model Customer {

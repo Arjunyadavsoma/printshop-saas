@@ -3,6 +3,7 @@ import { repos } from '@/lib/repositories';
 import { ok } from '@/lib/api/envelope';
 import { ORDER_STATUSES, type OrderStatus } from '@platform/core/domain';
 import { formatINRFromPaise } from '@platform/utils';
+import { getEventsSince, currentShopRev, type SyncEventRow } from '@/lib/sync/outbox';
 
 /**
  * GET /api/v1/companion/shop-snapshot — device-token-authed.
@@ -24,11 +25,43 @@ import { formatINRFromPaise } from '@platform/utils';
  * Analytics follows the same entitlement rule as the shopkeeper dashboard
  * ('analytics' entitlement, starter plan+); a free-tier shop gets
  * `analytics: null` and the app shows em-dashes.
+ *
+ * ── Phase 6: cursor-based incremental sync ──
+ * `?cursor=R` (the shop's monotonic sync revision from a previous response)
+ * switches the endpoint to DELTA mode: the response carries the ordered
+ * SyncEvent list since R (`changes`) instead of the full order list, plus
+ * the advanced cursor. The client applies upserts/deletes keyed by entity
+ * id — no full re-transfer, no missed rows (the rev is strictly monotonic,
+ * unlike timestamps). When the cursor predates the retained event window
+ * (device offline > retention) or is invalid, the endpoint answers with a
+ * FULL snapshot and `full: true` — the client replaces its local state.
+ * Clients that send no cursor always get a full snapshot (legacy shape,
+ * plus the cursor field they may ignore).
  */
-export const GET = withDeviceAuth(async (_req, _ctx, { shopId }) => {
+export const GET = withDeviceAuth(async (req, _ctx, { shopId }) => {
   const shop = await repos.shops.findById(shopId);
   if (!shop) {
     return ok({ shop: null, orders: [], analytics: null });
+  }
+
+  // ── Delta mode (Phase 6) ──
+  const cursorParam = new URL(req.url).searchParams.get('cursor');
+  if (cursorParam !== null) {
+    const cursor = Number.parseInt(cursorParam, 10);
+    if (Number.isFinite(cursor) && cursor >= 0) {
+      const delta = await getEventsSince(shop.id, cursor);
+      if (delta.deltaSafe) {
+        return ok({
+          shop: { id: shop.id, name: shop.name, slug: shop.slug, timezone: shop.timezone },
+          delta: true,
+          cursor: delta.nextCursor,
+          hasMore: delta.hasMore,
+          changes: delta.events.map(serializeEvent),
+        });
+      }
+      // Delta unsafe (pruned window / future cursor) — fall through to the
+      // full snapshot; the client replaces its state wholesale.
+    }
   }
 
   // Orders: same serializer as GET /shops/me/orders (limit 50, newest first).
@@ -81,9 +114,26 @@ export const GET = withDeviceAuth(async (_req, _ctx, { shopId }) => {
     analytics = null; // entitlement not proven (or computation failed) — queue still syncs
   }
 
+  // The current shop revision — clients that understand cursors store this
+  // and send ?cursor=R next time; legacy clients ignore it.
+  const cursor = await currentShopRev(shop.id);
+
   return ok({
     shop: { id: shop.id, name: shop.name, slug: shop.slug, timezone: shop.timezone },
+    full: true, // explicit for cursor-aware clients: replace local state wholesale
     orders,
     analytics,
+    cursor,
   });
 });
+
+/** Wire form of a sync event (JSON-safe: dates as ISO strings). */
+function serializeEvent(e: SyncEventRow) {
+  return {
+    rev: e.rev,
+    kind: e.kind,
+    entityId: e.entityId,
+    payload: e.payload ?? null,
+    at: e.createdAt instanceof Date ? e.createdAt.toISOString() : e.createdAt,
+  };
+}

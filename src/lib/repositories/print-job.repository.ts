@@ -1,5 +1,6 @@
 import type { PrintJob, PrintJobStatus } from '@platform/core/domain';
 import { BaseRepository } from './base.repository';
+import { appendSyncEvent } from '@/lib/sync/outbox';
 
 interface PrintJobRow {
   id: string;
@@ -100,34 +101,44 @@ export type CreatePrintJobInput = {
 export class PrintJobRepository extends BaseRepository<PrintJobRow> {
   async create(input: CreatePrintJobInput): Promise<PrintJob> {
     const now = new Date();
-    const row = await this.insertOne({
-      id: crypto.randomUUID(),
-      shopId: input.shopId,
-      fileId: input.fileId,
-      agentId: null,
-      printerId: input.printerId ?? null,
-      kind: input.kind ?? null,
-      sourcePages: input.sourcePages ?? null,
-      taskPdfStorageKey: input.taskPdfStorageKey ?? null,
-      sheetCount: input.sheetCount ?? null,
-      copies: input.copies ?? null,
-      colorMode: input.colorMode ?? null,
-      paperSize: input.paperSize ?? null,
-      duplex: input.duplex ?? null,
-      pagesPerSheet: input.pagesPerSheet ?? 1,
-      orientation: input.orientation ?? null,
-      scale: input.scale ?? null,
-      setLabel: input.setLabel ?? null,
-      idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
-      status: input.status ?? 'queued',
-      attempts: input.attempts ?? 0,
-      lastError: input.lastError ?? null,
-      queuedAt: input.queuedAt ?? now,
-      startedAt: input.startedAt ?? null,
-      completedAt: input.completedAt ?? null,
-      createdAt: now,
-      updatedAt: now,
-    } as PrintJobRow);
+    // Device-sync outbox (Phase 6): job INSERT + SyncEvent commit atomically.
+    const row = await this.adapter.transaction(async () => {
+      const inserted = await this.insertOne({
+        id: crypto.randomUUID(),
+        shopId: input.shopId,
+        fileId: input.fileId,
+        agentId: null,
+        printerId: input.printerId ?? null,
+        kind: input.kind ?? null,
+        sourcePages: input.sourcePages ?? null,
+        taskPdfStorageKey: input.taskPdfStorageKey ?? null,
+        sheetCount: input.sheetCount ?? null,
+        copies: input.copies ?? null,
+        colorMode: input.colorMode ?? null,
+        paperSize: input.paperSize ?? null,
+        duplex: input.duplex ?? null,
+        pagesPerSheet: input.pagesPerSheet ?? 1,
+        orientation: input.orientation ?? null,
+        scale: input.scale ?? null,
+        setLabel: input.setLabel ?? null,
+        idempotencyKey: input.idempotencyKey ?? crypto.randomUUID(),
+        status: input.status ?? 'queued',
+        attempts: input.attempts ?? 0,
+        lastError: input.lastError ?? null,
+        queuedAt: input.queuedAt ?? now,
+        startedAt: input.startedAt ?? null,
+        completedAt: input.completedAt ?? null,
+        createdAt: now,
+        updatedAt: now,
+      } as PrintJobRow);
+      await appendSyncEvent({
+        shopId: input.shopId,
+        kind: 'job.updated',
+        entityId: inserted.id,
+        payload: jobEventPayload(inserted),
+      });
+      return inserted;
+    });
     return toDomain(row);
   }
 
@@ -169,6 +180,34 @@ export class PrintJobRepository extends BaseRepository<PrintJobRow> {
   }
 
   async update(id: string, patch: Partial<PrintJob>): Promise<void> {
-    await this.updateWhere({ id }, patch as Partial<PrintJobRow>);
+    // Device-sync outbox (Phase 6): mutation + event, one transaction.
+    // Reads the row AFTER the patch (via the adapter's re-query) so the
+    // event carries the post-mutation state.
+    await this.adapter.transaction(async () => {
+      const [row] = await this.updateWhere({ id }, patch as Partial<PrintJobRow>);
+      if (!row) return; // previous behavior: silent no-op on unknown id
+      await appendSyncEvent({
+        shopId: row.shopId,
+        kind: 'job.updated',
+        entityId: row.id,
+        payload: jobEventPayload(row),
+      });
+    });
   }
+}
+
+/**
+ * The minimal, NON-SECRET job payload for device sync events: enough for
+ * the companion to (a) refresh its orders view (order association, status)
+ * and (b) wake its pending-jobs poll when a job becomes relevant. Never
+ * storage keys, presigned URLs, or document content.
+ */
+function jobEventPayload(row: PrintJobRow): Record<string, unknown> {
+  return {
+    jobId: row.id,
+    status: row.status,
+    fileId: row.fileId,
+    printerId: row.printerId ?? null,
+    attempts: row.attempts,
+  };
 }

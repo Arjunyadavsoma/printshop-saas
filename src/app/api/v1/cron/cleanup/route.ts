@@ -1,5 +1,6 @@
 import { processCleanupTasks } from '@/lib/services/delivery-coordinator';
 import { reconcileQueue } from '@/lib/queue/claim-service';
+import { pruneSyncEvents } from '@/lib/sync/outbox';
 import { db } from '@/lib/db';
 import { getContainer } from '@/lib/container';
 import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
@@ -89,6 +90,17 @@ export async function GET(req: Request) {
       // Non-fatal — next daily run retries.
     }
 
+    // Device-sync Phase 6: prune SyncEvent outbox rows older than the
+    // retention window (never the newest per shop — the delta-gap anchor).
+    // A device offline longer than the window falls back to a full snapshot
+    // by design. Failures are non-fatal — next daily run retries.
+    let prunedSyncEvents = 0;
+    try {
+      prunedSyncEvents = await pruneSyncEvents();
+    } catch {
+      // Non-fatal — the outbox grows but correctness is unaffected.
+    }
+
     // Gather operational stats (safe — no customer data)
     let stats = {
       pendingTasks: 0,
@@ -122,6 +134,7 @@ export async function GET(req: Request) {
         expiredLeases,
         staleDevices,
         expiredRefreshTokens,
+        prunedSyncEvents,
         ...stats,
         timestamp: new Date().toISOString(),
       },

@@ -1,5 +1,6 @@
 import type { DatabaseAdapter, Document, Filter, TxLike } from '@platform/core/interfaces';
 import type { PrismaClient } from '@prisma/client';
+import { runInTx, currentTx, type TxClient } from '@/lib/db/tx-scope';
 
 /**
  * Prisma-backed {@link DatabaseAdapter} concrete.
@@ -11,6 +12,18 @@ import type { PrismaClient } from '@prisma/client';
  *
  * Booleans, Dates and Json are marshalled by Prisma itself — the repo layer
  * never hand-encodes them.
+ *
+ * ── Real transactions (device-sync Phase 6) ──
+ * `transaction()` previously ran the work against the ROOT client with a
+ * rollback that merely threw — no atomicity. It now opens a genuine Prisma
+ * interactive transaction and makes the tx client AMBIENT via
+ * AsyncLocalStorage (`tx-scope.ts`): every adapter call made inside the
+ * work callback (including calls from repositories and the sync outbox)
+ * transparently joins the transaction. Rollback semantics are preserved
+ * and strengthened: throwing inside the work callback (including the
+ * `TxLike.rollback()` sentinel) now genuinely rolls back every write.
+ * Nested `transaction()` calls JOIN the outer transaction instead of
+ * opening a conflicting inner one.
  */
 
 // Minimal structural view of a Prisma delegate (the part we use). Typed as
@@ -29,9 +42,19 @@ type PrismaDelegate = {
   count: (args: { where: Record<string, unknown> }) => Promise<number>;
 };
 
+const ROLLBACK_SENTINEL = '__ROLLBACK__';
+
 export class PrismaDatabaseAdapter implements DatabaseAdapter {
   readonly provider = 'prisma';
   constructor(private readonly prisma: PrismaClient) {}
+
+  /**
+   * The client model delegates resolve against: the ambient transaction
+   * client when inside `transaction()`, otherwise the root client.
+   */
+  private get client(): PrismaClient {
+    return (currentTx() as PrismaClient | undefined) ?? this.prisma;
+  }
 
   /**
    * Map a logical table name to the Prisma model property.
@@ -46,7 +69,7 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
    * any name. Resolution order: exact property → camelCase → PascalCase.
    */
   private delegate(table: string): PrismaDelegate {
-    const props = this.prisma as unknown as Record<string, PrismaDelegate | undefined>;
+    const props = this.client as unknown as Record<string, PrismaDelegate | undefined>;
     const camel = table.charAt(0).toLowerCase() + table.slice(1);
     const pascal = table.charAt(0).toUpperCase() + table.slice(1);
     const d = props[table] ?? props[camel] ?? props[pascal];
@@ -65,12 +88,11 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
     filter: Filter,
     opts?: { limit?: number; offset?: number; order?: [string, 'asc' | 'desc'] },
   ): Promise<T[]> {
-    const orderBy = opts?.order ? { [opts.order[0]]: opts.order[1] } : undefined;
     return (await this.delegate(table).findMany({
       where: filter,
       take: opts?.limit ?? 100,
       skip: opts?.offset ?? 0,
-      orderBy,
+      orderBy: opts?.order ? { [opts.order[0]]: opts.order[1] } : undefined,
     })) as T[];
   }
 
@@ -84,8 +106,9 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
     if (result.count === 0) return [];
     // Re-query by id (NOT the full filter, which may no longer match after
     // the patch changed a filter field — e.g., filter={id, status:'queued'}
-    // + patch={status:'printing'} → the row is no longer status='queued').
-    // Using just {id} finds the updated row correctly.
+    // and the patch sets status='printing'; re-querying by the full filter
+    // would return nothing and callers would misread "0 rows" as a lost
+    // race). Falls back to the full filter for non-id filters.
     const idFilter = filter.id ? { id: filter.id } : filter;
     return (await delegate.findMany({ where: idFilter })) as T[];
   }
@@ -99,18 +122,33 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
   }
 
   async transaction<T>(work: (tx: TxLike) => Promise<T>): Promise<T> {
-    // NOTE on isolation: a fully ACID cross-table transaction would thread
-    // the Prisma tx client into every repo call via DbCallOptions.tx (and an
-    // AsyncLocalStorage to scope it). For the Phase-2 demo the work runs
-    // against the root client; rollback() throws to abort the unit of work,
-    // which is the common-case semantic callers depend on. Swapping in true
-    // tx isolation is a concrete-internal change that doesn't touch the
-    // interface or the repo signatures.
-    return work({
+    const txLike: TxLike = {
       rollback: async () => {
-        throw new Error('__ROLLBACK__');
+        // Throwing the sentinel makes Prisma roll the interactive
+        // transaction back; the error propagates to the caller exactly as
+        // the previous (non-atomic) implementation did, so existing
+        // catch-and-report behavior is unchanged.
+        throw new Error(ROLLBACK_SENTINEL);
       },
-    });
+    };
+
+    const outer = currentTx() as PrismaClient | undefined;
+    if (outer) {
+      // Already inside a transaction: JOIN it. A nested unit of work is
+      // part of the same atomic commit — writes from both levels commit
+      // together, and a rollback at either level rolls back both. (Prisma
+      // tx clients do not support opening a second interactive transaction
+      // on themselves; joining is the only correct semantics.)
+      return work(txLike);
+    }
+
+    // timeout: generous bound for a unit of work that may touch several
+    // tables over a pooled connection; maxWait: how long to wait for a
+    // connection from the pool before failing.
+    return this.prisma.$transaction(
+      (tx) => runInTx(tx as unknown as TxClient, () => work(txLike)),
+      { timeout: 15_000, maxWait: 5_000 },
+    );
   }
 
   async ping(): Promise<boolean> {

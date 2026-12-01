@@ -1,4 +1,5 @@
 import type { DatabaseAdapter, Document, Filter, TxLike } from '@platform/core/interfaces';
+import { runInMemoryTx } from '@/lib/db/tx-scope';
 
 /**
  * In-memory DatabaseAdapter that ENFORCES unique constraints — used by the
@@ -163,7 +164,11 @@ export class ConstrainedInMemoryDatabaseAdapter implements DatabaseAdapter {
       },
     };
     try {
-      return await work(tx);
+      // Ambient transaction marker (device-sync Phase 6): see
+      // InMemoryDatabaseAdapter.transaction — the sync outbox checks
+      // whether a transaction is active so an append JOINS this unit of
+      // work instead of opening a nested one.
+      return await runInMemoryTx(() => work(tx));
     } catch (err) {
       this.tables = snapshot;
       this.uniques = snapshotUniques;

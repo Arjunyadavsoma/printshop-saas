@@ -1,4 +1,5 @@
 export * from './database/in-memory.adapter';
+export * from './database/tx-marker';
 export * from './database/supabase.adapter';
 export * from './storage/in-memory.adapter';
 export * from './storage/r2.adapter';

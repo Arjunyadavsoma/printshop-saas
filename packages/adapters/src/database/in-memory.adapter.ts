@@ -1,4 +1,5 @@
 import type { DatabaseAdapter, Document, Filter, TxLike } from '@platform/core/interfaces';
+import { markInMemoryTx } from './tx-marker';
 
 /** In-memory DatabaseAdapter for tests and single-process dev. */
 export class InMemoryDatabaseAdapter implements DatabaseAdapter {
@@ -176,8 +177,14 @@ export class InMemoryDatabaseAdapter implements DatabaseAdapter {
         this.tables = snapshot;
       },
     };
+    // Ambient transaction marker (device-sync Phase 6): the sync outbox
+    // (src/lib/sync/outbox.ts in the app layer) checks whether a
+    // transaction is already active so an append inside `transaction()`
+    // JOINS this unit of work instead of opening a nested one. The marker
+    // is imported lazily via a module-level hook to keep this package
+    // dependency-free (it must not import from src/).
     try {
-      return await work(tx);
+      return await markInMemoryTx(() => work(tx));
     } catch (err) {
       this.tables = snapshot;
       throw err;
