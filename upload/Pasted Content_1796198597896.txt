@@ -1,0 +1,2436 @@
+MASTER ENGINEERING PROMPT
+
+PRINTELYX — UNIFIED MULTI-DEVICE CONTROL, WINDOWS PRINT AGENT, PRINTER MANAGEMENT, SYNCHRONIZATION AND PRODUCTION RELEASE
+
+0. MISSION
+
+Act as a principal software architect, senior Windows desktop engineer, distributed-systems engineer, application-security engineer, backend engineer, Android engineer, QA automation engineer and release engineer.
+
+Your responsibility is to transform the existing Printelyx platform into a complete, production-ready, multi-device printing management system.
+
+You must work directly in the existing repositories, inspect the actual code, research established open-source implementations, make architecture decisions based on evidence, implement the changes, test them, produce a genuine Windows installation package, and verify the complete end-to-end workflow.
+
+This is an implementation assignment, not a theoretical architecture exercise.
+
+Do not stop after:
+
+- Research.
+- Architecture documents.
+- API specifications.
+- UI mockups.
+- Partial backend implementation.
+- A successful TypeScript build.
+- A Linux compilation of Windows application code.
+- Unit tests alone.
+- A generated installer that has never been tested.
+- A GitHub Actions workflow that has not completed successfully.
+
+The final objective is a functioning product that a real shopkeeper can install, sign into, link, use for printing, manage from a website or Android phone, and recover after interruptions.
+
+Primary product requirement
+
+Printelyx must behave as one unified printing workspace.
+
+1. Windows PrintEXE is the local printing and processing engine.
+2. The Printelyx website is a remote management and monitoring interface.
+3. The Printelyx Android application is a remote management and monitoring interface.
+4. The Printelyx SaaS backend coordinates accounts, shops, permissions, devices, printers, commands, synchronization, notifications and print jobs.
+5. Multiple Windows installations must be supported for a shop.
+6. Each Windows installation may discover and manage multiple local printers.
+7. Website and Android must show the printers discovered by the linked Windows installation.
+8. Authorized users must be able to control supported Windows application features remotely.
+9. Windows devices that disconnect, lose power, sleep, lose internet or close PrintEXE must become visibly offline after a defined detection interval.
+10. Devices must reconnect and reconcile state automatically without requiring users to repeat the linking process.
+11. Physical printing must never be duplicated because of an unsafe retry or uncertain printer outcome.
+12. The final Windows application must have a tested, installable, upgradeable and recoverable production release.
+
+---
+
+1. REPOSITORIES AND PROJECT SCOPE
+
+Work with the existing repositories. Do not create replacements or migrate to an unrelated architecture without documented justification.
+
+SaaS repository:
+https://github.com/Arjunyadavsoma/printshop-saas
+
+Windows application repository:
+https://github.com/Arjunyadavsoma/PrintEXE
+
+Production website:
+https://printelyx.cc.cd
+
+The SaaS repository contains the existing Printelyx web application, APIs, Prisma database, authentication, payment and job-management logic, and real-time infrastructure.
+
+The PrintEXE repository contains the Windows shopkeeper companion responsible for local printer integration, job processing, local queues, device communication and printing.
+
+The Android application and website must be included wherever the actual repository architecture places their functionality. Discover the real implementation before deciding where code belongs.
+
+1.1 Non-negotiable repository rules
+
+- Inspect both repositories independently.
+- Record the actual default branch, current HEAD SHA, working tree state, open branches and existing pull requests.
+- Preserve all existing uncommitted user changes.
+- Do not reset, clean, force-push, overwrite or delete existing user work.
+- Do not assume earlier audit reports represent current source code.
+- Verify every claimed feature against implementation.
+- Reuse existing architecture and dependencies where appropriate.
+- Avoid unnecessary microservices, brokers, databases and infrastructure.
+- Do not replace functioning authentication or printing implementations merely because another library exists.
+- Never commit secrets, tokens, private keys, production credentials or populated environment files.
+- Never print secrets in terminal output, logs, documentation, tests or reports.
+- Do not invent repository files, endpoints, model names, test results or commits.
+- Do not claim a phase is complete without evidence.
+- Keep SaaS and PrintEXE API contracts synchronized.
+- Never use production customer documents or real paid print jobs for test execution.
+
+1.2 Required execution behavior
+
+Execute the phases sequentially.
+
+For each phase:
+
+1. Inspect relevant existing implementation.
+2. Write the phase plan.
+3. Identify dependencies and risks.
+4. Implement the actual functionality.
+5. Add or update tests.
+6. Run the relevant test suite.
+7. Inspect the diff.
+8. Verify security and backward compatibility.
+9. Update architecture and implementation documentation.
+10. Commit and push the completed phase to its designated feature branch if repository permissions allow.
+11. Record commit SHAs and test evidence.
+12. Continue to the next phase.
+
+Use coordinated feature branches in both repositories.
+
+Suggested branch names:
+
+- SaaS: "feat/unified-device-control"
+- PrintEXE: "feat/unified-device-control"
+
+Never force-push.
+
+If a push is rejected, preserve local commits, inspect the remote state, reconcile safely and report the blocker. Do not silently claim that the work was pushed.
+
+Do not merge to main or deploy production without explicit authorization.
+
+---
+
+2. DEFINITION OF DONE
+
+The task is complete only when all applicable conditions below are satisfied.
+
+2.1 Windows application
+
+- Genuine Windows-targeted application builds successfully.
+- Windows installer is generated.
+- Installer is digitally signed when signing credentials are available.
+- Installer installs on a clean supported Windows machine.
+- Application launches successfully.
+- Account login works.
+- Device linking works.
+- Device identity persists across restarts.
+- Printer discovery works.
+- Printer inventory synchronizes with SaaS.
+- Local queue persists safely.
+- Cloud connection restores automatically.
+- Commands from website and Android execute correctly.
+- Device revocation prevents unauthorized reconnection.
+- Application upgrades preserve configuration, identity and queue records.
+- Application uninstall behavior is documented and safe.
+- No WPF startup exception or unhandled background exception remains.
+- Windows-specific behavior is tested on a Windows runner and, where hardware is involved, a real Windows machine.
+
+2.2 Website
+
+- Device registry displays all authorized linked devices.
+- Printer inventory is grouped by its Windows device.
+- Online/offline state is accurate.
+- Last-seen timestamps are displayed.
+- Printer management works through the real backend.
+- Remote commands are tracked through completion or failure.
+- Queue and job states are authoritative.
+- Shop permissions are enforced.
+- No fake online state or mock printer inventory is used.
+
+2.3 Android
+
+- Authorized shop users see the same device and printer state as the website.
+- Device selection works.
+- Remote controls work through the SaaS command system.
+- Notifications work through a real configured provider.
+- Offline devices are represented correctly.
+- Permissions are enforced by the backend.
+- Reconnection does not require repeated device linking.
+
+2.4 Backend
+
+- Device enrollment is secure.
+- Device authentication is separate from account authentication.
+- Device credentials can be rotated and revoked.
+- Multiple devices per shop work.
+- Printer inventory is correctly scoped to each device.
+- Commands are durable.
+- Command delivery is recoverable.
+- Synchronization is versioned and idempotent.
+- Job execution is safe against duplicate printing.
+- Security-sensitive actions are audited.
+
+2.5 Evidence
+
+Produce:
+
+- Repository audit report.
+- Open-source comparison report.
+- Architecture decision records.
+- Security threat model.
+- API contract.
+- Event contract.
+- Device state machine.
+- Command state machine.
+- Database migration report.
+- Automated test report.
+- Windows build report.
+- Installer validation report.
+- End-to-end test report.
+- Release notes.
+- Known limitations report.
+
+---
+
+3. PHASE 0 — REPOSITORY AND PRODUCTION BASELINE AUDIT
+
+Do not modify implementation before establishing the current baseline.
+
+3.1 SaaS audit
+
+Inspect:
+
+- Framework and runtime versions.
+- Authentication implementation.
+- Account session persistence.
+- Shop membership and roles.
+- Prisma schema.
+- Existing migrations.
+- PrintAgent/device models.
+- Device registration APIs.
+- Device authentication middleware.
+- Heartbeat endpoint.
+- Sync endpoints.
+- Socket.IO initialization.
+- Socket authentication.
+- Device-specific rooms.
+- Job assignment and execution APIs.
+- Printer-related models.
+- Configuration models.
+- Notifications.
+- Audit logging.
+- Existing rate limiting.
+- Existing tests.
+- Deployment configuration.
+- Environment-variable validation.
+
+Identify whether previous device-linking work exists, including "/api/v1/agents/me", machine identity fields, device registration changes, migrations, device state handling and command infrastructure.
+
+Verify the actual current source and Git history. Do not assume earlier commits or pull requests exist.
+
+3.2 PrintEXE audit
+
+Inspect:
+
+- Solution and project files.
+- Target frameworks.
+- WPF startup lifecycle.
+- Dependency injection registrations.
+- MVVM implementation.
+- Login flow.
+- Account session persistence.
+- Device credential storage.
+- Device registration.
+- Device linking screens.
+- HTTP backend implementation.
+- Socket.IO client.
+- Heartbeat implementation.
+- Reconnection behavior.
+- Printer discovery.
+- Printer configuration.
+- Local queue database.
+- SQLCipher implementation, if present.
+- DPAPI implementation.
+- Job processor.
+- SumatraPDF integration.
+- Windows spooler integration.
+- ESC/POS support, if present.
+- Logging and diagnostics.
+- Background services.
+- Update mechanism.
+- Installer configuration.
+- Windows CI workflows.
+- Existing test projects.
+
+3.3 Critical previously reported incident checks
+
+Explicitly investigate these known historical failures. Reproduce them where possible.
+
+Incident A — Unknown device token
+
+Historical production logs showed:
+
+"DEVICE_TOKEN_INVALID"
+
+and:
+
+"Unknown device token"
+
+Trace:
+
+- Device credential creation.
+- Token hashing.
+- Pepper configuration.
+- Credential rotation.
+- Device record lookup.
+- Device status.
+- Re-linking behavior.
+- Token persistence.
+- Server/client protocol compatibility.
+
+Determine the actual current cause. Do not assume the historical diagnosis remains correct.
+
+Never print the token or pepper.
+
+Incident B — Relink exception
+
+A previously supplied Windows log showed:
+
+"System.InvalidOperationException: Not signed in"
+
+The reported call chain included:
+
+- "HttpShopBackend.EnsureAuthenticated()"
+- "SendAuthedAsync()"
+- "RegisterDeviceForLinkAsync()"
+- "LinkingService.LinkAsync()"
+- "LinkingService.RelinkAsync()"
+- "DeviceLinkViewModel.RelinkAsync()"
+
+Investigate the account session lifecycle and dependency-injection ownership.
+
+A successful local credential restoration must not be confused with a successfully initialized account-authenticated HTTP session.
+
+Create tests that prove re-linking works after:
+
+- Normal application restart.
+- Account session restoration.
+- Device token rejection.
+- Device credential revocation.
+- Network interruption.
+- Expired account session.
+- Account sign-out and subsequent sign-in.
+
+Incident C — Background services starting while device is rejected
+
+Previously reported logs showed JobProcessor, PrinterSyncService and SyncEngine starting after device authentication was rejected.
+
+Investigate all startup paths.
+
+Required behavior:
+
+- Local database initialization and safe local queue recovery may run while disconnected.
+- Cloud job acquisition must not run without valid device authorization.
+- Remote command execution must not run without valid device authorization.
+- Printing must require a valid authorized job and a safe local execution state.
+- Device revocation must stop new cloud work immediately.
+- An uncertain physical print must remain preserved for reconciliation.
+
+Incident D — Version discrepancy
+
+A historical runtime log reported application version "0.0.326.0", while the latest GitHub release was reportedly "1.0.1".
+
+Investigate and clearly distinguish:
+
+- CI run number.
+- AssemblyVersion.
+- FileVersion.
+- ProductVersion.
+- InformationalVersion.
+- Release tag.
+- Installer version.
+- Updater version metadata.
+
+Implement one authoritative versioning strategy.
+
+3.4 Baseline deliverables
+
+Create:
+
+"docs/device-control/BASELINE-AUDIT.md"
+
+Include:
+
+- Repository SHAs.
+- Actual framework versions.
+- Existing device flow.
+- Existing printer flow.
+- Existing job flow.
+- Existing real-time infrastructure.
+- Known defects.
+- Missing features.
+- Security risks.
+- Test baseline.
+- Build baseline.
+- Production configuration risks.
+
+Do not make production changes in this phase.
+
+---
+
+4. PHASE 1 — OPEN-SOURCE AND INDUSTRY RESEARCH
+
+Research established systems before freezing the design.
+
+Do not copy entire architectures blindly. Extract relevant patterns and compare them against Printelyx's requirements.
+
+4.1 Required projects to investigate
+
+Syncthing
+
+Repository:
+https://github.com/syncthing/syncthing
+
+Investigate:
+
+- Device identity.
+- Public/private key model.
+- Certificate identity.
+- Device trust and approval.
+- Device discovery.
+- Connection restoration.
+- Multiple devices.
+- Device removal.
+- Synchronization semantics.
+- Conflict handling.
+- Offline operation.
+- Authentication boundaries.
+
+Explain which ideas can be adapted to a Windows printing agent.
+
+MeshCentral
+
+Repository:
+https://github.com/Ylianst/MeshCentral
+
+Investigate:
+
+- Agent enrollment.
+- Device identity.
+- Server-side device registry.
+- Device ownership.
+- Agent-to-server connection.
+- Remote command model.
+- Device management.
+- Permissions.
+- Audit history.
+- Offline state.
+- Agent upgrades.
+- Recovery.
+
+Identify patterns useful for centralized management of installed Windows agents.
+
+Tailscale and Headscale
+
+Repositories:
+
+https://github.com/tailscale/tailscale
+
+https://github.com/juanfont/headscale
+
+Investigate:
+
+- Device enrollment.
+- Device identity.
+- Authentication and authorization separation.
+- Key rotation.
+- Device revocation.
+- Device ownership.
+- Multi-user permissions.
+- Trust establishment.
+
+Do not assume Printelyx needs a private VPN or direct peer-to-peer networking.
+
+RustDesk
+
+Repository:
+
+https://github.com/rustdesk/rustdesk
+
+Investigate:
+
+- Client identity.
+- Agent connectivity.
+- Relay behavior.
+- Reconnection.
+- Device trust.
+- Access control.
+- Command boundaries.
+
+Remote desktop is not an initial Printelyx requirement.
+
+NATS
+
+Repository:
+
+https://github.com/nats-io/nats-server
+
+Investigate:
+
+- Durable messaging.
+- Acknowledgements.
+- Consumer state.
+- Redelivery.
+- Offline consumers.
+- Message expiration.
+- Idempotency.
+- Ordering.
+- Operational complexity.
+
+Decide whether PostgreSQL-backed commands and existing Socket.IO infrastructure are sufficient.
+
+Do not introduce NATS without a demonstrated requirement.
+
+CUPS
+
+Repository:
+
+https://github.com/OpenPrinting/cups
+
+Investigate:
+
+- Printer discovery.
+- Printer configuration.
+- Queue management.
+- Job lifecycle.
+- Printer capabilities.
+- Error reporting.
+- Operational boundaries.
+
+Translate relevant concepts to the actual Windows printing stack.
+
+4.2 Research additional relevant sources
+
+Inspect authoritative documentation for:
+
+- Windows Print Spooler APIs.
+- Windows printer management.
+- Windows DPAPI.
+- Windows CNG key storage.
+- Windows service lifecycle.
+- Windows application signing.
+- Windows installer technology.
+- .NET worker services.
+- Socket.IO reconnection.
+- OWASP WebSocket security.
+- OWASP authentication and authorization.
+- PostgreSQL transaction and locking semantics.
+- Firebase Cloud Messaging or the existing push notification provider.
+
+Prefer official documentation and source code over SEO articles.
+
+4.3 Licensing review
+
+For every project whose code may be reused:
+
+- Identify license.
+- Check redistribution obligations.
+- Check attribution requirements.
+- Check copyleft implications.
+- Check whether linking or copying code changes licensing obligations.
+
+Prefer architectural inspiration over copying source code.
+
+Do not incorporate AGPL/GPL code into proprietary components without a documented legal and licensing review.
+
+4.4 Comparison matrix
+
+Create:
+
+"docs/device-control/OPEN-SOURCE-RESEARCH.md"
+
+For every project, compare:
+
+- Device identity.
+- Enrollment.
+- Device approval.
+- Multi-device support.
+- Agent connection.
+- Offline detection.
+- Reconnection.
+- Remote commands.
+- Command durability.
+- Authorization.
+- Revocation.
+- Updates.
+- Printer support.
+- Security.
+- Licensing.
+- Operational complexity.
+
+For every recommended pattern, cite the actual upstream source file, official documentation or specification.
+
+Clearly distinguish:
+
+- Verified upstream behavior.
+- Proposed Printelyx adaptation.
+- Assumptions.
+- Rejected alternatives.
+
+Do not claim that a project supports a feature unless verified.
+
+4.5 Architecture decision records
+
+Create individual ADRs covering:
+
+1. Device identity.
+2. Device enrollment.
+3. Device authentication.
+4. Account authentication.
+5. Shop and device ownership.
+6. Real-time communication.
+7. Durable commands.
+8. Offline presence.
+9. Printer identity.
+10. Printer synchronization.
+11. Job execution.
+12. Credential rotation.
+13. Device revocation.
+14. Windows installer and updates.
+15. Backward compatibility.
+
+Do not proceed with implementation until the architecture and threat model have been reviewed against the findings.
+
+---
+
+5. PHASE 2 — FINAL TARGET ARCHITECTURE
+
+Use a centralized Printelyx control plane.
+
+5.1 Product responsibility boundaries
+
+Windows PrintEXE
+
+The local operational authority for:
+
+- Windows printer discovery.
+- Printer configuration application.
+- Printer connectivity observations.
+- Local print queue.
+- Document processing.
+- Print execution.
+- Windows spooler integration.
+- Local job observations.
+- Local diagnostics.
+- Background printing services.
+- Local installation identity.
+- Command execution.
+- Local recovery.
+
+SaaS backend
+
+The authority for:
+
+- Accounts.
+- Shops.
+- Shop membership.
+- User permissions.
+- Device registry.
+- Device authorization.
+- Device credentials.
+- Device presence.
+- Printer inventory records.
+- Desired configuration.
+- Remote commands.
+- Command lifecycle.
+- Job coordination.
+- Cloud job records.
+- Notifications.
+- Audit events.
+
+Website
+
+A management interface for:
+
+- Devices.
+- Printers.
+- Queue.
+- Job state.
+- Settings.
+- Permissions.
+- Diagnostics.
+- Notifications.
+- Remote actions.
+
+Android
+
+A mobile management interface for:
+
+- Devices.
+- Printers.
+- Connection status.
+- Queue.
+- Job status.
+- Supported printer controls.
+- Safe remote actions.
+- Notifications.
+- Device recovery.
+
+Website and Android must use the same authoritative APIs and permission rules.
+
+5.2 High-level architecture
+
+Implement the following logical architecture:
+
+Shop account
+|
++-- Website
+|
++-- Android application
+|
++-- Printelyx SaaS control plane
+|
++-- Authentication and authorization
++-- Shop membership
++-- Device registry
++-- Enrollment service
++-- Device authentication
++-- Presence service
++-- Printer registry
++-- Configuration service
++-- Durable command service
++-- Realtime gateway
++-- Job coordination
++-- Notification service
++-- Audit service
+|
++-- PostgreSQL
+
+Windows PrintEXE
+|
++-- Device identity
++-- Account session
++-- Device connection
++-- Heartbeat
++-- Printer discovery
++-- Printer management
++-- Local queue
++-- Job processor
++-- Command inbox
++-- Command executor
++-- Sync coordinator
++-- Diagnostics
+|
++-- Windows printers and spooler
+
+Windows connections must be outbound over authenticated TLS.
+
+Do not require router port forwarding or expose an unauthenticated Windows listener.
+
+Mobile and website must not communicate directly with Windows over a local IP address.
+
+---
+
+6. PHASE 3 — DEVICE IDENTITY AND SECURE ENROLLMENT
+
+This phase is a critical security boundary.
+
+6.1 Separate identities
+
+Do not reuse one token for all purposes.
+
+Implement separate concepts:
+
+1. Account session.
+2. Shop membership.
+3. Windows installation identity.
+4. Device credential.
+5. Authenticated device session.
+6. Remote command authorization.
+
+Account sign-in does not automatically authorize a Windows device.
+
+A valid Windows device credential does not grant arbitrary account access.
+
+A mobile installation is not a Windows print agent.
+
+6.2 Windows device identity
+
+On first launch:
+
+1. Generate a cryptographic device identity.
+2. Generate the private key locally.
+3. Store the private key using Windows CNG/TPM-backed protection where supported.
+4. Use a documented, secure fallback where TPM protection is unavailable.
+5. Protect fallback material with Windows-supported credential protection such as DPAPI.
+6. Keep private keys out of the database and logs.
+7. Register the public key or equivalent verifier with SaaS.
+8. Store a stable installation identifier.
+9. Store a public-key fingerprint for device identification.
+
+Machine ID, hostname, MAC address and hardware serial number are not authentication credentials.
+
+Do not depend on hardware identifiers that change during normal Windows maintenance.
+
+Document device migration and recovery behavior.
+
+6.3 Enrollment workflow
+
+Required first-time workflow:
+
+1. User installs PrintEXE.
+2. User signs into PrintEXE using the normal Printelyx account.
+3. PrintEXE checks account session validity.
+4. User selects an authorized shop.
+5. User selects Link this device.
+6. PrintEXE submits enrollment using the authenticated account session and its generated device identity.
+7. Backend verifies account and shop membership.
+8. Backend creates a pending or approved enrollment according to the selected approval policy.
+9. User explicitly approves linking this computer.
+10. Backend registers the device.
+11. Device obtains its initial device credential.
+12. Windows securely stores its credential.
+13. Windows authenticates as the registered device.
+14. Backend confirms the linked state.
+15. Printer discovery begins.
+16. The website and Android show the new Windows device.
+
+The user should perform this explicit linking operation once.
+
+Normal restarts, Windows updates and network reconnections must not require another enrollment.
+
+6.4 Multiple installations
+
+A single shop can link multiple Windows installations.
+
+Every installation receives a distinct identity.
+
+Never use shop ID, hostname or machine ID alone to identify a device.
+
+The backend must prevent accidental duplicate enrollment of the same installation while allowing multiple legitimate computers.
+
+6.5 Credential lifecycle
+
+Implement:
+
+- Credential creation.
+- Secure persistence.
+- Authentication.
+- Expiration or renewal where appropriate.
+- Rotation.
+- Revocation.
+- Recovery.
+- Re-linking.
+- Replay prevention.
+- Audit history.
+
+Credential rotation must not silently invalidate a working device without a recovery plan.
+
+When a device credential is rejected:
+
+- Stop new cloud job acquisition.
+- Stop remote command execution.
+- Preserve local queue and identity data.
+- Preserve uncertain print outcomes.
+- Keep safe local diagnostics available.
+- Navigate to a recovery state.
+- Do not silently create a replacement device identity.
+- Do not repeatedly call registration in an uncontrolled retry loop.
+
+6.6 Account session restoration
+
+Implement one shared account-session abstraction.
+
+The login screen, device linking view, HTTP backend and background services must use the same account-session authority.
+
+Do not create independent authentication states in separate services.
+
+Ensure dependency injection lifetimes are correct.
+
+A relink operation must never call an account-authenticated endpoint before the account session has been restored and validated.
+
+Add regression tests for the historical "Not signed in" failure.
+
+---
+
+7. PHASE 4 — WINDOWS DEVICE LIFECYCLE AND CONNECTION
+
+7.1 Device states
+
+Implement explicit states:
+
+- NotInstalled.
+- Initializing.
+- SignedOut.
+- AccountAuthenticated.
+- AwaitingLink.
+- Linking.
+- Linked.
+- Connecting.
+- Online.
+- Reconnecting.
+- Offline.
+- AuthenticationRejected.
+- Revoked.
+- Disabled.
+- Updating.
+- RecoveryRequired.
+- Unlinking.
+
+Use one state coordinator or equivalent authoritative state machine.
+
+Do not let individual screens invent their own device state.
+
+7.2 Connection management
+
+Use:
+
+- Authenticated outbound TLS.
+- Existing Socket.IO infrastructure if it passes audit.
+- REST for durable operations and reconciliation.
+- Heartbeat for presence.
+- Explicit connection lifecycle.
+- Exponential backoff with full jitter.
+- Bounded retries.
+- Cancellation tokens.
+- Network-change handling.
+- Application shutdown handling.
+- Windows sleep/wake handling.
+
+Suggested initial heartbeat policy:
+
+- Heartbeat interval: 15 seconds.
+- Delayed state: 45 seconds without heartbeat.
+- Offline state: 90 seconds without heartbeat.
+
+These are initial proposals. Validate them against real Windows behavior and adjust based on test evidence.
+
+A transient network failure must not trigger repeated re-enrollment.
+
+An invalid credential must not trigger endless retries.
+
+7.3 Device status reporting
+
+Report:
+
+- Device ID.
+- Shop ID.
+- Display name.
+- Application version.
+- Operating system version.
+- Last heartbeat.
+- Connection state.
+- Local service health.
+- Printer discovery timestamp.
+- Current configuration version.
+- Last successful synchronization.
+- Queue summary.
+- Sanitized diagnostic state.
+
+Do not report private credentials or sensitive host information unnecessarily.
+
+---
+
+8. PHASE 5 — PRINTER DISCOVERY AND REGISTRY
+
+8.1 Windows discovery
+
+Implement actual printer discovery using supported Windows APIs.
+
+Inspect the existing printer integration before replacing it.
+
+Discover, where available:
+
+- Windows printer name.
+- Stable local printer identifier.
+- Driver name.
+- Printer model.
+- Port or connection type.
+- Printer status.
+- Default printer.
+- Color capability.
+- Duplex capability.
+- Supported paper sizes.
+- Relevant driver capabilities.
+- Error state.
+
+Do not assume all drivers expose the same metadata.
+
+Represent unsupported or unknown capabilities honestly.
+
+8.2 Printer identity
+
+A printer name is not a unique identifier.
+
+Create a stable Printelyx printer identity scoped to the Windows installation.
+
+Handle:
+
+- Renamed printers.
+- Removed printers.
+- Reinstalled drivers.
+- Reconnected USB printers.
+- Network printer changes.
+- Duplicate printer names on separate PCs.
+- Driver changes.
+- Stale printer records.
+
+Use a reconciliation process to identify newly discovered, changed and removed printers.
+
+Do not immediately delete historical printer references that existing jobs may still need.
+
+8.3 Printer registry
+
+Backend records should distinguish:
+
+- Printer identity.
+- Printer metadata.
+- Last reported state.
+- Desired Printelyx configuration.
+- Applied configuration.
+- Last discovery time.
+- Last status update.
+- Owning Windows device.
+
+8.4 Website and Android behavior
+
+After linking and discovery, both clients must show:
+
+Shop
+|
++-- Windows PC 1
+|      +-- Printer A
+|      +-- Printer B
+|
++-- Windows PC 2
+|      +-- Printer C
+|
++-- Windows PC 3
++-- Printer D
+
+Each printer must be associated with its exact Windows installation.
+
+Do not display printer records as live when their owning PC is offline.
+
+---
+
+9. PHASE 6 — UNIFIED REMOTE COMMAND SYSTEM
+
+This is the central feature enabling website and Android to control PrintEXE.
+
+Do not implement individual remote actions as ad hoc Socket.IO event handlers.
+
+All remote actions must pass through one durable command system.
+
+9.1 Command envelope
+
+Implement a validated command schema containing:
+
+- commandId.
+- shopId.
+- deviceId.
+- optional printerId.
+- commandType.
+- validated payload.
+- requestedBy.
+- createdAt.
+- expiresAt.
+- idempotencyKey.
+- expected configuration version where applicable.
+- authorization context.
+- command status.
+- execution result.
+
+Never accept arbitrary executable commands.
+
+9.2 Command lifecycle
+
+Implement:
+
+Pending
+-> Delivered
+-> Accepted
+-> Executing
+-> Succeeded
+
+Failure states:
+
+- Rejected.
+- Failed.
+- Expired.
+- Cancelled.
+- DeliveryUnknown.
+- OutcomeUnknown.
+
+Persist every important transition.
+
+Use database transactions and concurrency protection to prevent two workers or reconnecting agents from executing the same command simultaneously.
+
+9.3 Durable delivery
+
+PostgreSQL is the durable source of truth.
+
+Socket.IO is a notification and delivery acceleration channel.
+
+Expected behavior:
+
+1. Website or Android creates a command.
+2. Backend validates permission.
+3. Backend stores the command.
+4. Realtime gateway notifies the target Windows device.
+5. Agent fetches the authoritative command.
+6. Agent validates the command and its target.
+7. Agent acknowledges receipt.
+8. Agent executes it through the approved command handler.
+9. Agent persists or reports the outcome.
+10. Backend updates command state.
+11. Website and Android receive the updated state.
+
+If a Socket.IO notification is missed, the agent must fetch pending eligible commands during reconciliation.
+
+Do not treat successful socket delivery as successful command execution.
+
+9.4 Idempotency
+
+Use idempotency keys and command-specific retry policies.
+
+Prefer desired-state operations:
+
+- Set printer default.
+- Set processing enabled.
+- Set printer enabled.
+- Apply configuration version.
+
+Avoid ambiguous toggle commands.
+
+For every command, document:
+
+- Whether it can be retried.
+- Whether it can be queued while offline.
+- Whether it requires confirmation.
+- Whether it is safe after reconnection.
+- What happens when the result is uncertain.
+
+9.5 Initial supported command allowlist
+
+Implement these first:
+
+Read-only:
+
+- GetDeviceStatus.
+- GetPrinterInventory.
+- GetPrinterStatus.
+- GetQueueSummary.
+- GetDiagnostics.
+- GetApplicationVersion.
+
+Configuration:
+
+- RenameDevice.
+- RenamePrinter.
+- SetDefaultPrinter.
+- EnablePrinterForPrintelyx.
+- DisablePrinterForPrintelyx.
+- ApplyPrinterConfiguration.
+- RefreshConfiguration.
+- RefreshPrinterDiscovery.
+
+Processing:
+
+- PauseNewJobAcceptance.
+- ResumeNewJobAcceptance.
+- RestartCloudConnection.
+- RequestSafeSync.
+- RequestApplicationRestart.
+
+Queue:
+
+- CancelEligibleWaitingJob.
+- RequestQueueRefresh.
+
+Testing:
+
+- RequestPrinterTestPrint with explicit confirmation.
+
+Implement only actions that can be safely validated through actual Windows behavior.
+
+9.6 Prohibited initial commands
+
+Do not implement:
+
+- Arbitrary PowerShell.
+- Arbitrary shell execution.
+- Unrestricted file access.
+- Remote desktop.
+- Unrestricted driver installation.
+- Silent queue deletion.
+- Unrestricted Windows registry modification.
+- Arbitrary executable download and execution.
+- Unrestricted OS shutdown/restart.
+- Hidden remote printing.
+
+Any future expansion requires a separate security review and explicit product approval.
+
+---
+
+10. PHASE 7 — PRINTER MANAGEMENT FROM WEBSITE AND ANDROID
+
+Build actual remote printer management.
+
+10.1 Required screens
+
+Device list:
+
+- Device name.
+- Online/offline state.
+- Last seen.
+- Application version.
+- Number of discovered printers.
+- Queue summary.
+- Device health.
+
+Device details:
+
+- General information.
+- Connection status.
+- Printer inventory.
+- Queue.
+- Diagnostics.
+- Settings.
+- Activity.
+- Remote controls.
+
+Printer details:
+
+- Name.
+- Model.
+- Owning Windows PC.
+- Default status.
+- Last-reported status.
+- Capabilities.
+- Configuration.
+- Recent errors.
+- Last status update.
+
+10.2 Printer operations
+
+Implement where supported:
+
+- View printer.
+- Rename printer.
+- Set default printer.
+- Enable/disable for Printelyx.
+- Set supported color mode.
+- Set supported paper size.
+- Set supported duplex mode.
+- Refresh printer status.
+- Refresh discovery.
+- View diagnostics.
+- Request test print with explicit confirmation.
+
+The backend must validate capabilities and configuration values.
+
+The Windows agent must verify that the printer still exists and the driver accepts the requested configuration.
+
+Return a structured failure if the operation cannot be applied.
+
+Do not report success merely because a request was queued.
+
+---
+
+11. PHASE 8 — QUEUE, JOB COORDINATION AND PHYSICAL PRINT SAFETY
+
+This phase is safety-critical.
+
+A remote command is not a print job.
+
+Keep separate state machines for:
+
+1. Remote command.
+2. Cloud print job.
+3. Local print queue entry.
+4. Windows spooler job.
+5. Physical print outcome.
+
+11.1 Queue visibility
+
+Expose:
+
+- Waiting.
+- Downloading.
+- Processing.
+- Ready.
+- Printing.
+- Completed.
+- Failed.
+- CancellationRequested.
+- Cancelled.
+- OutcomeUnknown.
+
+Show timestamps and the owning device/printer.
+
+11.2 Offline job handling
+
+Implement explicit rules:
+
+- Unassigned jobs remain in the cloud queue.
+- Jobs assigned but not accepted by Windows are reconciled before reassignment.
+- Accepted jobs must be checked against the local queue.
+- Printing jobs must be treated as potentially in progress.
+- Uncertain jobs must never be blindly reprinted.
+- Completed jobs must retain authoritative completion evidence.
+
+11.3 Safe printing
+
+Before printing:
+
+- Verify job authorization.
+- Verify payment/authorization requirements.
+- Verify document integrity.
+- Verify device authorization.
+- Verify printer assignment.
+- Verify job lease or execution ownership.
+- Verify local duplicate protection.
+- Persist the transition before initiating the physical side effect where feasible.
+
+After printing:
+
+- Capture available spooler evidence.
+- Record local result.
+- Synchronize result to SaaS.
+- Preserve uncertain outcomes.
+- Reconcile after reconnection.
+
+Do not promise exactly-once physical printing. Windows spooler and physical hardware cannot provide a universal exactly-once guarantee for every interruption scenario.
+
+The system must prioritize avoiding duplicate printing and preserving uncertainty over pretending an ambiguous job completed or failed.
+
+---
+
+12. PHASE 9 — OFFLINE PRESENCE AND RECOVERY
+
+12.1 Presence states
+
+Implement:
+
+- Online.
+- Reconnecting.
+- Delayed.
+- Offline.
+- Unknown.
+- AuthenticationRejected.
+- Revoked.
+- Disabled.
+- Updating.
+
+12.2 Offline detection
+
+The backend should track:
+
+- Last heartbeat.
+- Last authenticated connection.
+- Last successful synchronization.
+- Last known application version.
+- Last known printer inventory.
+- Last known queue summary.
+
+A missing heartbeat cannot prove electrical power failure.
+
+Use accurate UI language:
+
+"Windows device is offline or not responding."
+
+Show:
+
+- Last seen timestamp.
+- Last-known printer state.
+- Last successful synchronization.
+- Possible causes.
+- Live controls unavailable.
+
+Never display a stale printer as currently ready.
+
+12.3 Reconnection
+
+On reconnect:
+
+1. Authenticate device identity.
+2. Validate device authorization.
+3. Restore connection.
+4. Fetch server-side state version.
+5. Fetch current configuration.
+6. Fetch eligible commands.
+7. Reconcile printer inventory.
+8. Reconcile local queue.
+9. Reconcile print-job states.
+10. Report current health.
+11. Publish online presence.
+
+Never repeat enrollment during normal reconnection.
+
+Never replay unsafe side-effecting commands.
+
+Never delete local queue records because the backend is temporarily unreachable.
+
+---
+
+13. PHASE 10 — CONFIGURATION AND SYNCHRONIZATION
+
+Use versioned synchronization.
+
+13.1 Desired state versus reported state
+
+Store both:
+
+Desired state:
+
+- Default printer selection.
+- Printer enablement.
+- Supported print settings.
+- Processing preference.
+- Shop configuration.
+- Device configuration.
+
+Reported state:
+
+- Actually selected default printer.
+- Printer discovery results.
+- Applied configuration version.
+- Processing state.
+- Current queue summary.
+- Printer status.
+- Application health.
+
+The website and Android must distinguish pending configuration from applied configuration.
+
+13.2 Versioning
+
+Every configuration update should have:
+
+- Version.
+- Shop/device scope.
+- Creation time.
+- Author.
+- Validated payload.
+- Application state.
+- Agent acknowledgement.
+- Failure reason.
+
+The Windows agent must reject stale configuration when a newer version has already been applied.
+
+13.3 Reconciliation
+
+Implement idempotent reconciliation for:
+
+- Device metadata.
+- Printer inventory.
+- Configuration.
+- Commands.
+- Job state.
+- Local queue.
+- Application version.
+- Presence.
+
+Document conflict resolution for every synchronized object.
+
+---
+
+14. PHASE 11 — WEBSITE IMPLEMENTATION
+
+Audit the actual existing website before changing UI.
+
+Implement the device and printer management system within the existing design system.
+
+Required pages/components:
+
+1. Shop device overview.
+2. Device details.
+3. Device linking instructions.
+4. Printer inventory.
+5. Printer details.
+6. Printer configuration.
+7. Queue overview.
+8. Job details.
+9. Command activity.
+10. Device diagnostics.
+11. Device settings.
+12. Permission management.
+13. Device revocation and recovery.
+14. Application update status.
+
+14.1 UI rules
+
+- Mobile-first where applicable.
+- Desktop-friendly management layout.
+- Consistent Printelyx design language.
+- Clear status hierarchy.
+- No fabricated ratings or device information.
+- No placeholder controls.
+- No buttons without real actions.
+- No success toast before confirmed execution.
+- No confusing distinction between command accepted and action completed.
+- Show last-seen and data freshness.
+- Show why an action is disabled.
+- Require confirmation for sensitive operations.
+
+14.2 Real-time behavior
+
+Website must update when:
+
+- Device goes online/offline.
+- Printer is discovered or removed.
+- Printer state changes.
+- Configuration is applied.
+- Command state changes.
+- Queue changes.
+- Job execution changes.
+- Device version changes.
+- Device is revoked.
+
+REST remains authoritative if a socket event is missed.
+
+---
+
+15. PHASE 12 — ANDROID IMPLEMENTATION
+
+Audit the existing Android app and its technology before deciding whether to retain Capacitor or another current implementation.
+
+Do not migrate frameworks without evidence that the existing architecture cannot meet the requirements.
+
+Implement:
+
+- Device list.
+- Device details.
+- Printer list.
+- Printer details.
+- Printer configuration.
+- Queue monitoring.
+- Job details.
+- Remote action confirmation.
+- Command progress.
+- Device offline presentation.
+- Push notification registration.
+- Notification preferences.
+- Device revocation flows.
+- Permission-aware UI.
+
+15.1 Mobile notification requirements
+
+Where the existing push provider supports it, implement notifications for:
+
+- Device offline.
+- Device online after outage.
+- Printer error.
+- Printer unavailable.
+- Queue processing failure.
+- Job completed.
+- Job failed.
+- Command failed.
+- Application update required.
+- Device credential rejected.
+
+Push notifications are informative, not authoritative state.
+
+On opening a notification, fetch the latest backend state.
+
+15.2 Mobile security
+
+- Never store Windows device private keys on mobile.
+- Never expose Windows device credentials to the mobile app.
+- Use account authentication.
+- Enforce shop membership.
+- Enforce action-specific permissions.
+- Handle session expiry.
+- Support logout.
+- Avoid sensitive information in push payloads.
+
+---
+
+16. PHASE 13 — SECURITY ENGINEERING
+
+Create a complete threat model before release.
+
+16.1 Threats to investigate
+
+- Stolen account session.
+- Stolen device credential.
+- Device cloning.
+- Malicious shop member.
+- Cross-shop access.
+- Unauthorized command creation.
+- Command replay.
+- Duplicate command execution.
+- Socket impersonation.
+- Malicious Socket.IO room subscription.
+- Origin validation failure.
+- Expired session reuse.
+- Credential rotation failure.
+- Revoked device reconnection.
+- Malicious update package.
+- Local database tampering.
+- Log secret exposure.
+- Malicious document.
+- Printer assignment manipulation.
+- Local queue corruption.
+- Insecure installer.
+- Insecure auto-updater.
+
+16.2 Mandatory protections
+
+- TLS for all remote communications.
+- Exact authorization checks.
+- Server-side role enforcement.
+- Shop isolation.
+- Device-specific authentication.
+- Per-message command validation.
+- Socket.IO room authorization.
+- Strict schema validation.
+- Rate limiting.
+- Replay prevention.
+- Command expiration.
+- Idempotency.
+- Audit logging.
+- Secret redaction.
+- Secure key storage.
+- Signed application updates.
+- Secure installer delivery.
+- Credential rotation and revocation.
+- Safe local data retention.
+
+16.3 Audit requirements
+
+Record:
+
+- User identity.
+- Shop identity.
+- Device identity.
+- Requested action.
+- Target printer if relevant.
+- Authorization result.
+- Command ID.
+- Execution result.
+- Timestamp.
+- Relevant failure category.
+
+Never record:
+
+- Raw device token.
+- Private key.
+- Password.
+- Session secret.
+- Pepper.
+- Unredacted sensitive document contents.
+
+---
+
+17. PHASE 14 — WINDOWS APPLICATION QUALITY AND ARCHITECTURE
+
+The Windows application must be production-grade, not merely compilable.
+
+17.1 Application architecture
+
+Use clear separation between:
+
+- Presentation.
+- ViewModels.
+- Domain state.
+- Application services.
+- Infrastructure.
+- Windows platform integrations.
+- Persistence.
+- Network communication.
+- Printing.
+- Diagnostics.
+
+Use dependency injection consistently.
+
+Avoid service-locator patterns and duplicated global authentication state.
+
+Avoid long-running operations on the UI thread.
+
+Use cancellation and application shutdown coordination.
+
+17.2 UI screens
+
+Implement and test:
+
+- Login.
+- Device Link.
+- Device Status.
+- Shop information.
+- Printer Management.
+- Queue.
+- Job Details.
+- Settings.
+- Diagnostics.
+- Update status.
+- Recovery.
+
+The Device Link screen must distinguish:
+
+- Not linked.
+- Linking.
+- Linked.
+- Connecting.
+- Online.
+- Offline.
+- Credential rejected.
+- Revoked.
+- Recovery required.
+
+17.3 Application stability
+
+- No unhandled UI-thread exceptions.
+- No unobserved background task failures.
+- No duplicate background service initialization.
+- No uncontrolled retry loops.
+- No duplicate command handlers.
+- No database corruption on abrupt shutdown.
+- No silent credential replacement.
+- No automatic destructive cleanup.
+- No printing after device revocation.
+- Safe shutdown and restart.
+- Clear diagnostics for failures.
+
+---
+
+18. PHASE 15 — PRODUCTION WINDOWS BUILD AND INSTALLER
+
+This phase is mandatory.
+
+A Linux build does not prove that the WPF application works on Windows.
+
+Use a real Windows build environment, preferably GitHub Actions Windows runners, and validate the installer on Windows.
+
+18.1 Determine the existing deployment model
+
+Inspect existing installer technology and updater.
+
+Choose the smallest maintainable solution compatible with the application.
+
+Potential options:
+
+- MSIX.
+- WiX Toolset MSI.
+- Existing supported installer framework.
+
+Do not introduce multiple competing installers without justification.
+
+Document the chosen format.
+
+18.2 Release build
+
+Implement:
+
+- Release configuration.
+- Correct target framework.
+- Correct Windows runtime identifier.
+- Dependency validation.
+- Native library validation.
+- WPF resource validation.
+- Printer integration validation.
+- SQLCipher/native dependency validation if used.
+- Version metadata.
+- Application icon.
+- Publisher metadata.
+- Installer metadata.
+- Upgrade code or equivalent stable identity.
+- Logging and crash diagnostics.
+
+18.3 Versioning
+
+Use one authoritative version source.
+
+Keep these aligned:
+
+- Git tag.
+- Application product version.
+- Assembly version.
+- File version.
+- Informational version.
+- Installer version.
+- Update manifest.
+- GitHub release.
+
+Do not confuse a CI run number with an application release version.
+
+18.4 Installer requirements
+
+Installer must:
+
+1. Detect supported Windows version.
+2. Check prerequisites.
+3. Install required runtime if needed or publish self-contained where justified.
+4. Install application files.
+5. Register shortcuts.
+6. Register uninstall metadata.
+7. Set appropriate installation permissions.
+8. Avoid storing user credentials in the installation directory.
+9. Preserve per-user device identity and queue data.
+10. Support upgrade.
+11. Support rollback or recovery.
+12. Provide clear installation failure logs.
+13. Avoid destructive uninstall behavior.
+14. Support clean uninstall without silently deleting valuable local queue records.
+
+18.5 Signing
+
+When signing credentials are available:
+
+- Sign application binaries.
+- Sign installer.
+- Validate signature.
+- Verify publisher.
+- Protect signing secrets in GitHub Actions secrets or an approved signing service.
+- Never commit certificates or private signing keys.
+
+If signing credentials are unavailable, produce a clearly documented unsigned test build. Do not claim a trusted signed production release.
+
+18.6 Windows CI
+
+Create or improve workflows to:
+
+- Restore dependencies.
+- Build solution.
+- Run unit tests.
+- Run integration tests.
+- Publish Windows artifacts.
+- Generate installer.
+- Validate installer metadata.
+- Validate executable metadata.
+- Run static security checks.
+- Upload artifacts.
+- Preserve logs.
+
+Use explicit release tags.
+
+Do not publish a release automatically from an unreviewed branch.
+
+18.7 Installer testing
+
+On Windows, test:
+
+- Clean installation.
+- First launch.
+- Account login.
+- Device enrollment.
+- Printer discovery.
+- Application restart.
+- Credential restoration.
+- Device reconnect.
+- Upgrade from previous supported version.
+- Failed upgrade recovery.
+- Uninstall.
+- Reinstall.
+- Local queue preservation.
+- Local database migration.
+- Windows reboot.
+- Windows sleep/wake.
+
+Use a clean Windows VM or disposable test machine.
+
+Where physical printer behavior cannot be tested in CI, clearly separate automated evidence from real hardware evidence.
+
+---
+
+19. PHASE 16 — DATABASE AND API COMPATIBILITY
+
+19.1 Database
+
+Before schema changes:
+
+- Inspect existing Prisma models.
+- Inspect all migrations.
+- Check production database provider.
+- Check existing indexes and constraints.
+- Check nullable and unique fields.
+- Check migration order.
+- Check rollback and recovery strategy.
+
+Use safe additive migrations where possible.
+
+Do not use SQLite as proof of production PostgreSQL compatibility.
+
+Run migration tests against PostgreSQL.
+
+Never reset production data.
+
+19.2 API design
+
+Use versioned APIs.
+
+Maintain explicit contracts for:
+
+- Device enrollment.
+- Device status.
+- Device authentication.
+- Heartbeat.
+- Printer discovery.
+- Printer inventory.
+- Configuration.
+- Commands.
+- Command acknowledgement.
+- Command results.
+- Queue synchronization.
+- Job reconciliation.
+- Revocation.
+- Diagnostics.
+
+Use consistent response envelopes and structured error codes.
+
+Validate request bodies with the existing schema-validation library.
+
+Document authentication requirements for every endpoint.
+
+19.3 Backward compatibility
+
+The SaaS and Windows agent may be updated at different times.
+
+Implement explicit protocol/application compatibility.
+
+A newer server must not silently break an older supported Windows agent.
+
+A newer agent must gracefully handle a server that does not yet support optional capabilities.
+
+Use capability negotiation and minimum supported versions.
+
+Document upgrade sequencing.
+
+---
+
+20. PHASE 17 — AUTOMATED TESTING
+
+Testing must be layered.
+
+20.1 SaaS tests
+
+Test:
+
+- Device enrollment.
+- Account authentication.
+- Device authentication.
+- Token rejection.
+- Credential rotation.
+- Revocation.
+- Multiple devices per shop.
+- Cross-shop isolation.
+- Device permissions.
+- Printer discovery.
+- Printer reconciliation.
+- Presence transitions.
+- Command creation.
+- Command idempotency.
+- Command expiration.
+- Command acknowledgement.
+- Concurrent delivery.
+- Configuration versioning.
+- Job reconciliation.
+- Offline recovery.
+- Audit logging.
+
+20.2 Windows tests
+
+Test:
+
+- Device identity generation.
+- Key storage.
+- Account session restoration.
+- Device linking.
+- Device authentication.
+- Re-link after rejection.
+- Connection recovery.
+- Heartbeat.
+- Printer discovery.
+- Printer metadata changes.
+- Command validation.
+- Command execution.
+- Command deduplication.
+- Local queue persistence.
+- Application restart.
+- Windows sleep/wake.
+- Update and recovery.
+
+20.3 Integration tests
+
+Use an isolated PostgreSQL database.
+
+Use a test realtime server or isolated Socket.IO environment.
+
+Use mock printer adapters for deterministic logic tests.
+
+Do not confuse a mock printer test with real physical printer verification.
+
+Test both normal and failure paths.
+
+20.4 End-to-end test matrix
+
+At minimum:
+
+1. One shop, one Windows PC, one printer.
+2. One shop, one Windows PC, multiple printers.
+3. One shop, multiple Windows PCs.
+4. Multiple users controlling one shop.
+5. Multiple shops with isolated devices.
+6. Mobile control.
+7. Website control.
+8. Windows network disconnection.
+9. Windows application closure.
+10. Windows sleep/wake.
+11. Windows reboot.
+12. SaaS restart.
+13. Socket reconnect.
+14. Credential rotation.
+15. Device revocation.
+16. Expired account session.
+17. Offline command expiration.
+18. Duplicate command notification.
+19. Duplicate command execution attempt.
+20. Printer removed during command.
+21. Printer driver failure.
+22. Job accepted before disconnection.
+23. Job printing during disconnection.
+24. Uncertain physical print result.
+25. Application update during normal operation.
+
+---
+
+21. PHASE 18 — OBSERVABILITY AND OPERATIONS
+
+Implement operational visibility.
+
+21.1 Structured logs
+
+Use structured logs with:
+
+- Correlation ID.
+- Device ID.
+- Shop ID.
+- Command ID.
+- Job ID.
+- Event category.
+- Error category.
+- Timestamp.
+
+Redact secrets.
+
+Do not log complete customer documents or sensitive payloads.
+
+21.2 Metrics
+
+Where the existing infrastructure supports metrics, track:
+
+- Online devices.
+- Offline devices.
+- Heartbeat latency.
+- Reconnection count.
+- Authentication rejection count.
+- Command delivery latency.
+- Command failure count.
+- Command expiry count.
+- Printer discovery failures.
+- Printer error count.
+- Queue processing time.
+- Job failure count.
+- Uncertain print outcomes.
+- Application update failures.
+
+21.3 Diagnostics
+
+Create a safe diagnostic export containing:
+
+- Application version.
+- OS version.
+- Device state.
+- Last heartbeat.
+- Last synchronization.
+- Printer discovery result.
+- Queue summary.
+- Sanitized recent logs.
+- Connection failure categories.
+
+Never include private keys, credentials, passwords or document contents.
+
+---
+
+22. PHASE 19 — RELEASE AND ROLLOUT
+
+Do not immediately roll out to all production users.
+
+22.1 Staged rollout
+
+Stage 1:
+
+- Local development.
+- Automated tests.
+- Isolated PostgreSQL.
+- Mock printer.
+
+Stage 2:
+
+- Windows VM.
+- Real Windows installation.
+- Test account.
+- No production printing.
+
+Stage 3:
+
+- Controlled shop test environment.
+- Test Windows PC.
+- Test printer.
+- Synthetic print documents.
+- Explicit operator authorization.
+
+Stage 4:
+
+- Limited production rollout after approval.
+
+Stage 5:
+
+- Gradual rollout with monitoring and rollback plan.
+
+22.2 Rollback
+
+Document how to:
+
+- Roll back the website deployment.
+- Restore the prior supported Windows installer.
+- Disable a broken remote command type.
+- Disable a faulty update.
+- Revoke compromised device credentials.
+- Preserve local queues.
+- Recover failed migrations safely.
+- Reconcile outstanding jobs.
+
+Never roll back in a way that duplicates physical print jobs.
+
+22.3 Production approval gates
+
+Do not:
+
+- Change production database schema.
+- Change production credential pepper.
+- Revoke production devices.
+- Re-link production devices.
+- Trigger production print jobs.
+- Change payment behavior.
+- Deploy a production migration.
+- Publish a public installer.
+- Automatically update customer devices.
+
+without explicit authorization.
+
+Prepare the changes and evidence first.
+
+---
+
+23. PHASE 20 — DOCUMENTATION
+
+Maintain documentation in both repositories.
+
+SaaS:
+
+"docs/device-control/"
+
+PrintEXE:
+
+"docs/device-control/"
+
+Required documents:
+
+1. "BASELINE-AUDIT.md"
+2. "OPEN-SOURCE-RESEARCH.md"
+3. "ARCHITECTURE.md"
+4. "ARCHITECTURE-DECISIONS.md"
+5. "SECURITY-THREAT-MODEL.md"
+6. "DEVICE-IDENTITY.md"
+7. "ENROLLMENT-FLOW.md"
+8. "DEVICE-STATE-MACHINE.md"
+9. "COMMAND-STATE-MACHINE.md"
+10. "PRINTER-IDENTITY.md"
+11. "PRINTER-DISCOVERY.md"
+12. "SYNC-PROTOCOL.md"
+13. "OFFLINE-RECOVERY.md"
+14. "JOB-SAFETY.md"
+15. "API-CONTRACTS.md"
+16. "SOCKET-EVENT-CONTRACTS.md"
+17. "PERMISSIONS.md"
+18. "WINDOWS-INSTALLER.md"
+19. "WINDOWS-RELEASE.md"
+20. "TROUBLESHOOTING.md"
+21. "TEST-PLAN.md"
+22. "ROLLOUT-AND-ROLLBACK.md"
+23. "KNOWN-LIMITATIONS.md"
+
+Keep documents synchronized with actual code.
+
+Do not write aspirational documentation that claims unimplemented behavior is already available.
+
+---
+
+24. PHASE 21 — FINAL PRODUCTION ACCEPTANCE
+
+Do not declare the project complete until every applicable acceptance test passes.
+
+A. First installation
+
+- Install Windows PrintEXE.
+- Launch it.
+- Sign in using the shop account.
+- Select shop.
+- Link device.
+- Confirm backend registration.
+- Confirm persistent device identity.
+- Confirm online state.
+
+B. Printer discovery
+
+- Discover multiple Windows printers.
+- Verify printer metadata.
+- Verify stable IDs.
+- Verify printers are scoped to the correct Windows PC.
+- Verify website inventory.
+- Verify Android inventory.
+
+C. Remote control
+
+From website:
+
+- View device.
+- View printers.
+- Change a supported setting.
+- Receive actual Windows acknowledgement.
+- Verify resulting state.
+
+Repeat from Android.
+
+D. Multiple devices
+
+- Install PrintEXE on a second Windows PC.
+- Link to the same shop.
+- Discover its printers.
+- Verify separate device identity.
+- Verify no printer collisions.
+- Control each PC independently.
+
+E. Offline behavior
+
+- Disconnect internet.
+- Close PrintEXE.
+- Put Windows to sleep.
+- Shut down the test PC.
+- Verify offline detection.
+- Verify last-seen timestamp.
+- Verify stale printer status.
+- Verify unavailable remote controls.
+- Restore connectivity.
+- Verify automatic reconnection.
+- Verify synchronization.
+
+F. Job safety
+
+- Submit a synthetic test job.
+- Verify assignment.
+- Verify local queue.
+- Verify print execution.
+- Interrupt connectivity during different execution stages.
+- Verify safe reconciliation.
+- Verify no blind reprint.
+- Verify uncertain outcome handling.
+
+G. Security
+
+- Attempt cross-shop access.
+- Attempt unauthorized device control.
+- Attempt expired command replay.
+- Attempt duplicate command execution.
+- Attempt use of revoked credentials.
+- Attempt unauthorized Socket.IO room access.
+- Verify every attempt is rejected and appropriately audited.
+
+H. Installer
+
+- Clean Windows installation.
+- First launch.
+- Upgrade.
+- Reboot.
+- Sleep/wake.
+- Recovery.
+- Uninstall.
+- Reinstall.
+- Queue preservation.
+- Identity preservation.
+
+I. Build evidence
+
+Provide actual:
+
+- GitHub Actions workflow URLs.
+- Windows build results.
+- Test summaries.
+- Installer artifact name and size.
+- Executable version metadata.
+- Installer version metadata.
+- Signature verification result.
+- Windows installation test result.
+- End-to-end test result.
+
+If hardware testing was not possible, clearly state that physical printer behavior remains unverified. Do not fabricate success.
+
+---
+
+25. FINAL DELIVERY REPORT
+
+At completion, produce a concise but evidence-backed report with these sections.
+
+1. Architecture delivered
+
+Explain the actual final system.
+
+2. SaaS changes
+
+List:
+
+- APIs.
+- Models.
+- Migrations.
+- Services.
+- Socket events.
+- UI pages.
+- Security changes.
+
+Include actual file paths.
+
+3. Windows changes
+
+List:
+
+- Services.
+- ViewModels.
+- Views.
+- Device identity.
+- Printer integration.
+- Queue changes.
+- Command handlers.
+- Update functionality.
+- Installer changes.
+
+Include actual file paths.
+
+4. Android changes
+
+List the actual screens, APIs, notifications and permissions implemented.
+
+5. Open-source research
+
+List the projects reviewed and which verified patterns were adopted or rejected.
+
+6. Security
+
+Explain device authentication, enrollment, revocation, authorization, credential storage and command safety.
+
+7. Tests
+
+Provide exact test counts, pass/fail/skip counts and actual workflow evidence.
+
+8. Windows release
+
+Provide:
+
+- Product version.
+- File version.
+- Assembly version.
+- Git tag.
+- Installer type.
+- Installer filename.
+- Build workflow.
+- Signature status.
+- Installation verification.
+
+9. Git status
+
+For each repository, report:
+
+- Branch.
+- Latest commit.
+- Commits created.
+- Push status.
+- Pull request.
+- CI status.
+- Uncommitted changes.
+
+10. Production status
+
+Clearly distinguish:
+
+- Implemented locally.
+- Committed.
+- Pushed.
+- CI verified.
+- Windows VM verified.
+- Physical printer verified.
+- Production deployed.
+
+Do not combine these into one vague claim such as "fully completed."
+
+11. Remaining blockers
+
+List every incomplete feature, missing credential, unavailable hardware test, deployment dependency or security limitation.
+
+---
+
+26. STRICT EXECUTION RULES
+
+1. Work autonomously within the authorized repositories.
+2. Research before freezing architecture.
+3. Audit before modifying implementation.
+4. Implement real functionality.
+5. Do not stop after writing documentation.
+6. Do not replace working components without evidence.
+7. Do not invent APIs or test results.
+8. Do not use fake printer data in production paths.
+9. Do not use mock authentication in production paths.
+10. Do not treat socket delivery as command completion.
+11. Do not treat command acceptance as printing completion.
+12. Do not blindly replay uncertain physical printing operations.
+13. Do not automatically re-enroll rejected devices.
+14. Do not start cloud printing services without valid device authorization.
+15. Do not lose local queue records during recovery.
+16. Do not expose private keys or device credentials.
+17. Do not weaken authorization to make a test pass.
+18. Do not bypass failing tests.
+19. Do not claim Linux builds prove WPF functionality.
+20. Do not publish an unverified Windows installer.
+21. Do not merge or deploy production changes without approval.
+22. Commit and push completed phases when permitted.
+23. Preserve existing user work.
+24. Report blockers immediately and continue with independent safe tasks.
+25. Maintain a live implementation checklist and update it after every phase.
+
+27. START EXECUTION NOW
+
+Begin with Phase 0.
+
+First inspect both actual Git repositories and the available Windows build environment.
+
+Then research the upstream projects listed in Phase 1.
+
+Produce evidence-backed architecture decisions.
+
+Proceed through implementation phases sequentially.
+
+Do not ask the user to manually repeat information already available in the repositories or conversation.
+
+Do not stop after producing a plan.
+
+The final goal is a genuinely working Printelyx system:
+
+Install Windows PrintEXE → Sign in → Link the Windows device → Discover printers → See printers on website and Android → Control Windows printer and processing features remotely → Monitor queue and printing → Detect offline devices → Automatically reconnect and synchronize → Build and install a verified production Windows release.
+
+Complete the engineering work to that standard, and report exactly what has and has not been verified.
