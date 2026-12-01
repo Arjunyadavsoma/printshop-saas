@@ -11,9 +11,9 @@ export default function OrderLoading() {
   return (
     <div className="">
       {/* AppBar skeleton — same shape as the shop one but with a status pill */}
-      <header className="sticky top-0 z-10 bg-[var(--color-paper)] border-b border-[var(--color-border-ink)] safe-top">
+      <header className="sticky top-0 z-10 bg-[var(--ground)] border-b border-[var(--hairline)] safe-top">
         <div className="flex items-center gap-3 px-4 min-h-[56px]">
-          <SkeletonBox width={24} height={24} radius="var(--radius-tight)" />
+          <SkeletonBox width={24} height={24} radius="var(--radius-sm)" />
           <div className="flex-1 min-w-0 flex flex-col gap-1">
             <SkeletonBox width="short" height={20} />
             <SkeletonBox width="medium" height={20} />
@@ -24,11 +24,11 @@ export default function OrderLoading() {
 
       <main className="mx-auto max-w-xl px-4 py-6 space-y-6 safe-bottom">
         {/* Token slip skeleton — perforated edges preserved */}
-        <div className="rounded-[var(--radius-soft)] bg-[var(--color-surface)] perforated-top perforated-bottom shadow-[var(--shadow-slip)] overflow-hidden">
+        <div className="rounded-[var(--radius-card)] bg-[var(--surface)] perforated-top perforated-bottom shadow-[var(--shadow-slip)] overflow-hidden">
           <div className="px-5 py-6 flex flex-col items-center gap-4">
             <SkeletonBox width="short" height={20} />
-            <SkeletonBox width={120} height={36} radius="var(--radius-default)" />
-            <div className="w-full border-t border-dashed border-[var(--color-border-ink)]" />
+            <SkeletonBox width={120} height={36} radius="var(--radius-input)" />
+            <div className="w-full border-t border-dashed border-[var(--hairline)]" />
             <div className="w-full space-y-2">
               <div className="flex items-baseline justify-between gap-3">
                 <SkeletonBox width="short" height={20} />
@@ -43,7 +43,7 @@ export default function OrderLoading() {
                 <SkeletonBox width="medium" height={20} />
               </div>
             </div>
-            <SkeletonBox width={96} height={96} radius="var(--radius-tight)" />
+            <SkeletonBox width={96} height={96} radius="var(--radius-sm)" />
           </div>
         </div>
 
@@ -63,9 +63,9 @@ export default function OrderLoading() {
         </div>
 
         {/* Price row skeleton */}
-        <div className="rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-4 py-3 flex items-center justify-between">
+        <div className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-3 flex items-center justify-between">
           <div className="flex items-baseline gap-2">
-            <SkeletonBox width={64} height={28} radius="var(--radius-tight)" />
+            <SkeletonBox width={64} height={28} radius="var(--radius-sm)" />
             <SkeletonBox width="short" height={20} />
           </div>
           <SkeletonBox width={84} height={22} radius="9999px" />
@@ -73,9 +73,9 @@ export default function OrderLoading() {
 
         {/* Actions skeleton */}
         <div className="grid grid-cols-2 gap-2">
-          <SkeletonBox width="100%" height={48} radius="var(--radius-default)" />
-          <SkeletonBox width="100%" height={48} radius="var(--radius-default)" />
-          <SkeletonBox width="100%" height={48} radius="var(--radius-default)" />
+          <SkeletonBox width="100%" height={48} radius="var(--radius-input)" />
+          <SkeletonBox width="100%" height={48} radius="var(--radius-input)" />
+          <SkeletonBox width="100%" height={48} radius="var(--radius-input)" />
         </div>
       </main>
     </div>

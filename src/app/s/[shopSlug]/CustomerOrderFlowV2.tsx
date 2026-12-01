@@ -1739,7 +1739,7 @@ export function CustomerOrderFlowV2({
           {active ? (
             <ActiveFileSummary name={active.name} pageCount={active.pageCount ?? 0} totals={activeTotals} />
           ) : (
-            <p className="text-sm text-[var(--color-muted)]">Upload a file to choose options.</p>
+            <p className="text-sm text-[var(--label-2)]">Upload a file to choose options.</p>
           )}
 
           {active?.status === 'ready' && (active.pageCount ?? 0) > 0 && (
@@ -2111,31 +2111,31 @@ function DraftRestoreCard({
     `${Math.floor(mins / 60)} hr ago`;
   return (
     <section
-      className="rounded-[var(--radius-default)] border border-[var(--color-cyan-ink)]/40 bg-[var(--color-cyan-ink)]/5 p-4"
+      className="rounded-[var(--radius-input)] border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-4"
       aria-labelledby="draft-restore-heading"
       role="note"
     >
       <div className="flex items-start gap-3">
-        <RotateCcw className="size-5 shrink-0 mt-0.5 text-[var(--color-cyan-ink)]" aria-hidden="true" />
+        <RotateCcw className="size-5 shrink-0 mt-0.5 text-[var(--accent)]" aria-hidden="true" />
         <div className="flex-1 min-w-0">
-          <p id="draft-restore-heading" className="text-sm font-medium text-[var(--color-ink)]">
+          <p id="draft-restore-heading" className="text-sm font-medium text-[var(--label)]">
             Resume your previous order?
           </p>
-          <p className="mt-0.5 text-xs text-[var(--color-muted)]">
+          <p className="mt-0.5 text-xs text-[var(--label-2)]">
             {fileCount} {fileCount === 1 ? 'file' : 'files'} · saved {rel}
           </p>
           <div className="mt-3 flex flex-col sm:flex-row gap-2">
             <button
               type="button"
               onClick={onAccept}
-              className="touch-target inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[var(--radius-default)] bg-[var(--color-cyan-ink)] text-white font-medium text-sm hover:bg-[var(--color-cyan-ink)]/90 active:bg-[var(--color-cyan-ink)]/80 transition-colors"
+              className="touch-target inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[var(--radius-input)] bg-[var(--accent)] text-white font-medium text-sm hover:bg-[var(--accent)]/90 active:bg-[var(--accent)]/80 transition-colors"
             >
               Resume
             </button>
             <button
               type="button"
               onClick={onDecline}
-              className="touch-target inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[var(--radius-default)] bg-[var(--color-surface)] text-[var(--color-ink)] border border-[var(--color-border-ink)] font-medium text-sm hover:bg-[var(--color-paper)] active:bg-[var(--color-paper)] transition-colors"
+              className="touch-target inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[var(--radius-input)] bg-[var(--surface)] text-[var(--label)] border border-[var(--hairline)] font-medium text-sm hover:bg-[var(--ground)] active:bg-[var(--ground)] transition-colors"
             >
               Start fresh
             </button>
@@ -2221,7 +2221,7 @@ function MoreOptionsContent({
       </ChipGroup>
 
       <div>
-        <p className="text-xs font-medium text-[var(--color-muted)] mb-2">Sides</p>
+        <p className="text-xs font-medium text-[var(--label-2)] mb-2">Sides</p>
         <SegmentedControl
           ariaLabel="Page sides"
           value={file.sides}

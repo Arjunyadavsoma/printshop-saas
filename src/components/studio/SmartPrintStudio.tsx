@@ -674,7 +674,7 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
       ].join(' ')}>
         <div className="min-w-0">
           {error && (
-            <div className="mb-4 rounded-[10px] border border-[var(--error)]/30 bg-[#FEF2F2] px-4 py-3 text-[14px] text-[#991B1B]" role="alert">
+            <div className="mb-4 rounded-[10px] border border-[var(--error)]/30 bg-[var(--coral-soft)] px-4 py-3 text-[14px] text-[var(--danger-text)]" role="alert">
               {error}
             </div>
           )}

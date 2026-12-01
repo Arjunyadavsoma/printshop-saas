@@ -34,7 +34,7 @@ export function CustomerFlowSkeleton() {
       </div>
 
       {/* Upload dropzone skeleton — large dashed area. */}
-      <div className="rounded-[var(--radius-soft)] border-2 border-dashed border-[var(--color-border-ink-strong)] bg-[var(--color-surface)] p-8">
+      <div className="rounded-[var(--radius-card)] border-2 border-dashed border-[var(--label-3)] bg-[var(--surface)] p-8">
         <div className="flex flex-col items-center gap-3">
           <SkeletonBox width={48} height={48} radius="9999px" />
           <SkeletonBox width="short" height={20} />
@@ -43,9 +43,9 @@ export function CustomerFlowSkeleton() {
       </div>
 
       {/* One file-card skeleton — keeps layout stable if a draft hydrates. */}
-      <div className="rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] p-3">
+      <div className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-3">
         <div className="flex items-center gap-3">
-          <SkeletonBox width={56} height={56} radius="var(--radius-tight)" />
+          <SkeletonBox width={56} height={56} radius="var(--radius-sm)" />
           <div className="flex-1 min-w-0 flex flex-col gap-1.5">
             <SkeletonBox width="medium" height={20} />
             <SkeletonBox width="short" height={20} />
@@ -55,20 +55,20 @@ export function CustomerFlowSkeleton() {
 
       {/* Preset row skeleton — four cards like the real step-0 presets. */}
       <div className="grid grid-cols-2 gap-2">
-        <SkeletonBox height={120} radius="var(--radius-default)" />
-        <SkeletonBox height={120} radius="var(--radius-default)" />
-        <SkeletonBox height={120} radius="var(--radius-default)" />
-        <SkeletonBox height={120} radius="var(--radius-default)" />
+        <SkeletonBox height={120} radius="var(--radius-input)" />
+        <SkeletonBox height={120} radius="var(--radius-input)" />
+        <SkeletonBox height={120} radius="var(--radius-input)" />
+        <SkeletonBox height={120} radius="var(--radius-input)" />
       </div>
 
       {/* StickyActionBar skeleton — fixed at the bottom, same chrome. */}
-      <div className="sticky bottom-0 z-10 bg-[var(--color-surface)] border-t border-[var(--color-border-ink)] safe-bottom-bar">
+      <div className="sticky bottom-0 z-10 bg-[var(--surface)] border-t border-[var(--hairline)] safe-bottom-bar">
         <div className="flex items-center gap-4 px-4 py-3">
           <div className="flex-1 min-w-0 flex flex-col gap-1">
             <SkeletonBox width="short" height={20} />
-            <SkeletonBox width={64} height={20} radius="var(--radius-tight)" />
+            <SkeletonBox width={64} height={20} radius="var(--radius-sm)" />
           </div>
-          <SkeletonBox width={120} height={48} radius="var(--radius-default)" />
+          <SkeletonBox width={120} height={48} radius="var(--radius-input)" />
         </div>
       </div>
     </div>

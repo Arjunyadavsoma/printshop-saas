@@ -84,7 +84,7 @@ function OrderDetailsCard({
           >
             {placed.orderNumber}
             {copied.active ? (
-              <CheckCircle2 className="size-4 text-[#16A34A]" aria-hidden="true" />
+              <CheckCircle2 className="size-4 text-[var(--success)]" aria-hidden="true" />
             ) : (
               <Copy className="size-4 text-[var(--label-3)]" aria-hidden="true" />
             )}
@@ -172,9 +172,9 @@ export function StepConfirmation({
         />
 
         {rejectReason && (
-          <div className="mt-[-12px] rounded-[12px] border border-[#FCA5A5]/40 bg-[#FEF2F2] p-4">
-            <p className="text-[12px] font-semibold uppercase tracking-wide text-[#991B1B]">Reason</p>
-            <p className="mt-1 text-[14px] text-[#7F1D1D]">{rejectReason}</p>
+          <div className="mt-[-12px] rounded-[12px] border border-[var(--coral)]/40 bg-[var(--coral-soft)] p-4">
+            <p className="text-[12px] font-semibold uppercase tracking-wide text-[var(--danger-text)]">Reason</p>
+            <p className="mt-1 text-[14px] text-[var(--danger-text)]">{rejectReason}</p>
           </div>
         )}
 
@@ -351,9 +351,9 @@ interface StatusHeaderProps {
 
 function StatusHeader({ tone, icon, title, subtitle }: StatusHeaderProps) {
   const toneClasses: Record<StatusHeaderProps['tone'], { bg: string; iconText: string; title: string }> = {
-    success: { bg: 'bg-[#F0FDF4]', iconText: 'text-[#16A34A]', title: 'text-[var(--label)]' },
-    danger: { bg: 'bg-[#FEF2F2]', iconText: 'text-[#DC2626]', title: 'text-[var(--label)]' },
-    warning: { bg: 'bg-[#FFFBEB]', iconText: 'text-[#D97706]', title: 'text-[var(--label)]' },
+    success: { bg: 'bg-[var(--success-tint)]', iconText: 'text-[var(--success)]', title: 'text-[var(--label)]' },
+    danger: { bg: 'bg-[var(--coral-soft)]', iconText: 'text-[var(--danger)]', title: 'text-[var(--label)]' },
+    warning: { bg: 'bg-[var(--warning-bg)]', iconText: 'text-[var(--warning)]', title: 'text-[var(--label)]' },
     pending: { bg: 'bg-[var(--accent-tint)]', iconText: 'text-[var(--accent)]', title: 'text-[var(--label)]' },
     muted: { bg: 'bg-[var(--ground)]', iconText: 'text-[var(--label-2)]', title: 'text-[var(--label)]' },
   };

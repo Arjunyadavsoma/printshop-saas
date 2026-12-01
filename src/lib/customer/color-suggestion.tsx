@@ -71,28 +71,28 @@ export function ColorSuggestionPrompt({
 
   return (
     <section
-      className="rounded-[var(--radius-default)] border border-[var(--color-cyan-ink)]/40 bg-[var(--color-cyan-ink)]/5 p-4"
+      className="rounded-[var(--radius-input)] border border-[var(--accent)]/40 bg-[var(--accent)]/5 p-4"
       aria-labelledby="color-suggestion-heading"
       role="note"
     >
       <div className="flex items-start gap-3">
         <Sparkles
-          className="size-5 shrink-0 mt-0.5 text-[var(--color-cyan-ink)]"
+          className="size-5 shrink-0 mt-0.5 text-[var(--accent)]"
           aria-hidden="true"
         />
         <div className="flex-1 min-w-0">
           <p
             id="color-suggestion-heading"
-            className="text-sm font-medium text-[var(--color-ink)]"
+            className="text-sm font-medium text-[var(--label)]"
           >
             {colorPageCount} {colorPageCount === 1 ? 'page looks' : 'pages look'} colourful.
           </p>
           {filename ? (
-            <p className="mt-0.5 text-xs text-[var(--color-muted)] truncate">
+            <p className="mt-0.5 text-xs text-[var(--label-2)] truncate">
               In {filename}
             </p>
           ) : null}
-          <p className="mt-1 text-xs text-[var(--color-muted)]">
+          <p className="mt-1 text-xs text-[var(--label-2)]">
             Print those in colour?
           </p>
 
@@ -102,14 +102,14 @@ export function ColorSuggestionPrompt({
             <button
               type="button"
               onClick={onAccept}
-              className="touch-target inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[var(--radius-default)] bg-[var(--color-cyan-ink)] text-white font-medium text-sm hover:bg-[var(--color-cyan-ink)]/90 active:bg-[var(--color-cyan-ink)]/80 transition-colors"
+              className="touch-target inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[var(--radius-input)] bg-[var(--accent)] text-white font-medium text-sm hover:bg-[var(--accent)]/90 active:bg-[var(--accent)]/80 transition-colors"
             >
               Accept
             </button>
             <button
               type="button"
               onClick={onCustomize}
-              className="touch-target inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[var(--radius-default)] bg-[var(--color-surface)] text-[var(--color-ink)] border border-[var(--color-border-ink)] font-medium text-sm hover:bg-[var(--color-paper)] active:bg-[var(--color-paper)] transition-colors"
+              className="touch-target inline-flex items-center justify-center gap-2 min-h-[48px] px-4 rounded-[var(--radius-input)] bg-[var(--surface)] text-[var(--label)] border border-[var(--hairline)] font-medium text-sm hover:bg-[var(--ground)] active:bg-[var(--ground)] transition-colors"
             >
               Customize
             </button>

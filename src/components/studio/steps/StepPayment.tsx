@@ -357,7 +357,7 @@ export function StepPayment({
         >
           {copiedUpi ? (
             <>
-              <CheckCircle2 className="size-3.5 text-[#16A34A]" aria-hidden="true" />
+              <CheckCircle2 className="size-3.5 text-[var(--success)]" aria-hidden="true" />
               Copied
             </>
           ) : (
@@ -499,11 +499,11 @@ export function StepPayment({
           This is the #1 checkout-stuck fix: customers paid via UPI but didn't
           know they needed to enter the UTR. This banner guides them. */}
       {upiReturned && selected === 'upi' && (
-        <div className="flex items-start gap-3 rounded-[14px] border border-[var(--success)]/30 bg-[#F0FDF4] px-4 py-3" role="status">
+        <div className="flex items-start gap-3 rounded-[14px] border border-[var(--success)]/30 bg-[var(--success-tint)] px-4 py-3" role="status">
           <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-[var(--success)]" aria-hidden="true" />
           <div>
-            <p className="text-[14px] font-semibold text-[#15803D]">Welcome back! Enter your UTR to confirm.</p>
-            <p className="mt-0.5 text-[13px] text-[#16A34A]">
+            <p className="text-[14px] font-semibold text-[var(--success-text)]">Welcome back! Enter your UTR to confirm.</p>
+            <p className="mt-0.5 text-[13px] text-[var(--success)]">
               Find the 12-digit transaction reference in your UPI app&rsquo;s payment receipt, then enter it below to submit your payment.
             </p>
           </div>
@@ -522,7 +522,7 @@ export function StepPayment({
               aria-label="Copy order number"
             >
               {placed.orderNumber}
-              {copiedOrder ? <CheckCircle2 className="size-4 text-[#16A34A]" aria-hidden="true" /> : <Copy className="size-4 text-[var(--label-3)]" aria-hidden="true" />}
+              {copiedOrder ? <CheckCircle2 className="size-4 text-[var(--success)]" aria-hidden="true" /> : <Copy className="size-4 text-[var(--label-3)]" aria-hidden="true" />}
             </button>
           </div>
           <div className="text-right">

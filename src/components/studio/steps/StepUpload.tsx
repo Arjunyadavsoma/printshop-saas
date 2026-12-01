@@ -137,9 +137,9 @@ function FileCard({ file, onRemove, onRetry }: { file: StudioFile; onRemove: () 
       case 'converting':
         return <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-tint)] px-2.5 py-1 text-[11px] font-semibold text-[var(--accent-tint-text)]"><Loader2 className="size-3 animate-spin" /> Processing</span>;
       case 'ready':
-        return <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F0FDF4] px-2.5 py-1 text-[11px] font-semibold text-[#16A34A]"><CheckCircle2 className="size-3" /> Ready</span>;
+        return <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-tint)] px-2.5 py-1 text-[11px] font-semibold text-[var(--success)]"><CheckCircle2 className="size-3" /> Ready</span>;
       case 'failed':
-        return <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEF2F2] px-2.5 py-1 text-[11px] font-semibold text-[#DC2626]"><AlertCircle className="size-3" /> Failed</span>;
+        return <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--coral-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--danger)]"><AlertCircle className="size-3" /> Failed</span>;
       default:
         return null;
     }
@@ -162,7 +162,7 @@ function FileCard({ file, onRemove, onRetry }: { file: StudioFile; onRemove: () 
             <span className="uppercase">{file.mimeType.split('/')[1] ?? 'file'}</span>
           </div>
           {file.failReason && (
-            <p className="mt-1.5 text-[12px] text-[#DC2626]">{file.failReason}</p>
+            <p className="mt-1.5 text-[12px] text-[var(--danger)]">{file.failReason}</p>
           )}
         </div>
 
@@ -182,7 +182,7 @@ function FileCard({ file, onRemove, onRetry }: { file: StudioFile; onRemove: () 
           <button
             type="button"
             onClick={onRemove}
-            className="inline-flex size-9 items-center justify-center rounded-[8px] text-[var(--label-3)] hover:bg-[var(--ground)] hover:text-[#DC2626]"
+            className="inline-flex size-9 items-center justify-center rounded-[8px] text-[var(--label-3)] hover:bg-[var(--ground)] hover:text-[var(--danger)]"
             aria-label={`Remove ${file.name}`}
           >
             <X className="size-4" />

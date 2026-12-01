@@ -85,16 +85,16 @@ type Track = {
 
 // ── Per-task status copy (kept terse and in the shop's vocabulary) ────────
 const TASK_STATUS_LABEL: Record<string, { label: string; className: string }> = {
-  queued:      { label: 'Queued',                 className: 'text-[var(--color-muted)]' },
-  dispatched:  { label: 'Sent to printer',        className: 'text-[var(--color-muted)]' },
-  received:    { label: 'Received by printer',    className: 'text-[var(--color-muted)]' },
-  printing:    { label: 'Printing',               className: 'text-[var(--color-cyan-ink)]' },
-  spooled:     { label: 'Spooled',                className: 'text-[var(--color-cyan-ink)]' },
-  printed:     { label: 'Printed',                className: 'text-[var(--color-cyan-ink)]' },
-  completed:   { label: 'Printed',                className: 'text-[var(--color-cyan-ink)]' },
+  queued:      { label: 'Queued',                 className: 'text-[var(--label-2)]' },
+  dispatched:  { label: 'Sent to printer',        className: 'text-[var(--label-2)]' },
+  received:    { label: 'Received by printer',    className: 'text-[var(--label-2)]' },
+  printing:    { label: 'Printing',               className: 'text-[var(--accent)]' },
+  spooled:     { label: 'Spooled',                className: 'text-[var(--accent)]' },
+  printed:     { label: 'Printed',                className: 'text-[var(--accent)]' },
+  completed:   { label: 'Printed',                className: 'text-[var(--accent)]' },
   uncertain:   { label: 'Uncertain — shop checking', className: 'text-[var(--color-warning)]' },
   failed:      { label: 'Failed — shop notified', className: 'text-[var(--color-error)]' },
-  cancelled:   { label: 'Cancelled',              className: 'text-[var(--color-muted)]' },
+  cancelled:   { label: 'Cancelled',              className: 'text-[var(--label-2)]' },
 };
 
 export default function TrackOrderPage() {
@@ -418,18 +418,18 @@ export default function TrackOrderPage() {
         <OfflineBanner variant="offline" show={!online}>You are offline.</OfflineBanner>
         <div className="space-y-6" aria-busy="true" aria-live="polite">
           {/* TokenSlip skeleton */}
-          <div className="rounded-[var(--radius-soft)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] p-6">
+          <div className="rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] p-6">
             <SkeletonBox width="short" height={20} className="self-center" />
             <div className="mt-3 flex justify-center">
-              <SkeletonBox width={160} height={40} radius="var(--radius-default)" />
+              <SkeletonBox width={160} height={40} radius="var(--radius-input)" />
             </div>
-            <div className="mt-4 border-t border-dashed border-[var(--color-border-ink)] pt-4 space-y-2">
+            <div className="mt-4 border-t border-dashed border-[var(--hairline)] pt-4 space-y-2">
               <SkeletonBox width="long" height={20} />
               <SkeletonBox width="medium" height={20} />
               <SkeletonBox width="long" height={20} />
             </div>
             <div className="mt-4 flex justify-center">
-              <SkeletonBox width={96} height={96} radius="var(--radius-tight)" />
+              <SkeletonBox width={96} height={96} radius="var(--radius-sm)" />
             </div>
           </div>
           {/* Timeline skeleton */}
@@ -524,7 +524,7 @@ export default function TrackOrderPage() {
         {/* Urgent badge — if the order is marked urgent, call it out up top */}
         {track.order.urgent && (
           <div
-            className="flex items-center gap-2 rounded-[var(--radius-default)] bg-[var(--color-warning)]/15 px-4 py-2 text-sm text-[var(--color-ink)]"
+            className="flex items-center gap-2 rounded-[var(--radius-input)] bg-[var(--color-warning)]/15 px-4 py-2 text-sm text-[var(--label)]"
             role="status"
           >
             <AlertTriangle className="size-4 text-[var(--color-warning)]" aria-hidden="true" />
@@ -546,35 +546,35 @@ export default function TrackOrderPage() {
           </div>
         ) : cancelled ? (
           <section
-            className="rounded-[var(--radius-default)] border border-[var(--color-error)]/40 bg-[var(--color-surface)] p-4"
+            className="rounded-[var(--radius-input)] border border-[var(--color-error)]/40 bg-[var(--surface)] p-4"
             aria-label="Cancelled order notice"
           >
             <div className="flex items-start gap-3">
               <XCircle className="size-5 shrink-0 text-[var(--color-error)]" aria-hidden="true" />
               <div className="flex-1">
-                <p className="text-sm font-semibold text-[var(--color-ink)]">
+                <p className="text-sm font-semibold text-[var(--label)]">
                   This order was {track.order.status}.
                 </p>
                 {track.order.cancelReason && (
-                  <p className="mt-1 text-sm text-[var(--color-muted)]">{track.order.cancelReason}</p>
+                  <p className="mt-1 text-sm text-[var(--label-2)]">{track.order.cancelReason}</p>
                 )}
-                <p className="mt-2 text-sm text-[var(--color-muted)]">
+                <p className="mt-2 text-sm text-[var(--label-2)]">
                   Place a new order at the shop to print again.
                 </p>
-                <p className="mt-2 text-sm text-[var(--color-muted)]">
+                <p className="mt-2 text-sm text-[var(--label-2)]">
                   If you already paid, ask the shop for a refund — refunds are issued directly by the shop to your UPI account. See our{' '}
-                  <a href="/refund-policy" className="underline hover:text-[var(--color-ink)]">refund policy</a>.
+                  <a href="/refund-policy" className="underline hover:text-[var(--label)]">refund policy</a>.
                 </p>
               </div>
             </div>
           </section>
         ) : (
           <section
-            className="rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] p-4"
+            className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-4"
             aria-label="Order placed"
           >
-            <p className="text-sm font-medium text-[var(--color-ink)]">Order {orderNumber} placed.</p>
-            <p className="mt-1 text-sm text-[var(--color-muted)]">
+            <p className="text-sm font-medium text-[var(--label)]">Order {orderNumber} placed.</p>
+            <p className="mt-1 text-sm text-[var(--label-2)]">
               Your pickup code will appear here once the order is confirmed.
             </p>
           </section>
@@ -644,18 +644,18 @@ export default function TrackOrderPage() {
         {/* ── Per-set printing progress (kept terse — shop vocabulary) ── */}
         {track.tasks.length > 0 && (
           <section aria-labelledby="printing-progress-heading">
-            <h2 id="printing-progress-heading" className="text-sm font-semibold text-[var(--color-ink)] mb-2">
+            <h2 id="printing-progress-heading" className="text-sm font-semibold text-[var(--label)] mb-2">
               Printing progress
             </h2>
             <ul className="space-y-1.5">
               {track.tasks.map(t => {
-                const st = TASK_STATUS_LABEL[t.status] ?? { label: t.status, className: 'text-[var(--color-muted)]' };
+                const st = TASK_STATUS_LABEL[t.status] ?? { label: t.status, className: 'text-[var(--label-2)]' };
                 return (
                   <li
                     key={t.id}
-                    className="flex items-baseline justify-between gap-3 rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-4 py-2.5 text-sm"
+                    className="flex items-baseline justify-between gap-3 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-2.5 text-sm"
                   >
-                    <span className="truncate text-[var(--color-ink)]">
+                    <span className="truncate text-[var(--label)]">
                       {t.setLabel ?? (t.colorMode === 'COLOR' || t.colorMode === 'COLOUR' ? 'Colour set' : 'B&W set')}
                       {t.sheetCount ? ` · ${t.sheetCount} sheet${t.sheetCount === 1 ? '' : 's'}` : ''}
                     </span>
@@ -675,33 +675,33 @@ export default function TrackOrderPage() {
             awaiting payment — the API rejects edits in any other status. */}
         {track.files.length > 0 && (
           <section aria-labelledby="documents-heading">
-            <h2 id="documents-heading" className="text-sm font-semibold text-[var(--color-ink)] mb-2">
+            <h2 id="documents-heading" className="text-sm font-semibold text-[var(--label)] mb-2">
               Documents · {track.files.length}
             </h2>
             <ul className="space-y-2">
               {track.files.map((f) => (
                 <li
                   key={f.id}
-                  className="rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] p-4 space-y-2"
+                  className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-4 space-y-2"
                 >
                   <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-sm font-medium text-[var(--color-ink)]" title={f.name}>
+                    <span className="min-w-0 truncate text-sm font-medium text-[var(--label)]" title={f.name}>
                       {f.name}
                     </span>
-                    <span className="shrink-0 text-sm font-semibold text-[var(--color-ink)] tnum tabular-nums">
+                    <span className="shrink-0 text-sm font-semibold text-[var(--label)] tnum tabular-nums">
                       {formatRupees(f.pricePaise ?? 0)}
                     </span>
                   </div>
-                  <p className="text-xs text-[var(--color-muted)]">
+                  <p className="text-xs text-[var(--label-2)]">
                     {f.pageCount ?? '–'} pages · {f.copies ?? 1} {f.copies === 1 ? 'copy' : 'copies'} ·{' '}
                     {f.colorMode === 'color' ? 'Colour' : 'B&W'} · {String(f.paperSize ?? 'a4').toUpperCase()} ·{' '}
                     {f.duplex ? 'double-sided' : 'single-sided'}
                     {f.pageRange ? ` · pages ${f.pageRange}` : ''}
                   </p>
                   {editingFileId === f.id ? (
-                    <div className="space-y-3 border-t border-dashed border-[var(--color-border-ink)] pt-3">
+                    <div className="space-y-3 border-t border-dashed border-[var(--hairline)] pt-3">
                       <div className="grid grid-cols-2 gap-2">
-                        <label className="text-xs text-[var(--color-muted)]">
+                        <label className="text-xs text-[var(--label-2)]">
                           Copies
                           <input
                             type="number"
@@ -709,26 +709,26 @@ export default function TrackOrderPage() {
                             max={500}
                             value={editDraft.copies}
                             onChange={(e) => setEditDraft((d) => ({ ...d, copies: Math.max(1, Number(e.target.value) || 1) }))}
-                            className="mt-1 w-full rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] min-h-[44px]"
+                            className="mt-1 w-full rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--label)] min-h-[44px]"
                           />
                         </label>
-                        <label className="text-xs text-[var(--color-muted)]">
+                        <label className="text-xs text-[var(--label-2)]">
                           Colour
                           <select
                             value={editDraft.colorMode}
                             onChange={(e) => setEditDraft((d) => ({ ...d, colorMode: e.target.value }))}
-                            className="mt-1 w-full rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] min-h-[44px]"
+                            className="mt-1 w-full rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--label)] min-h-[44px]"
                           >
                             <option value="bw">B&amp;W</option>
                             <option value="color">Colour</option>
                           </select>
                         </label>
-                        <label className="text-xs text-[var(--color-muted)]">
+                        <label className="text-xs text-[var(--label-2)]">
                           Paper size
                           <select
                             value={editDraft.paperSize}
                             onChange={(e) => setEditDraft((d) => ({ ...d, paperSize: e.target.value }))}
-                            className="mt-1 w-full rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-ink)] min-h-[44px]"
+                            className="mt-1 w-full rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--label)] min-h-[44px]"
                           >
                             <option value="a4">A4</option>
                             <option value="a3">A3</option>
@@ -736,12 +736,12 @@ export default function TrackOrderPage() {
                             <option value="legal">Legal</option>
                           </select>
                         </label>
-                        <label className="flex items-end gap-2 pb-1 text-xs text-[var(--color-muted)]">
+                        <label className="flex items-end gap-2 pb-1 text-xs text-[var(--label-2)]">
                           <input
                             type="checkbox"
                             checked={editDraft.duplex}
                             onChange={(e) => setEditDraft((d) => ({ ...d, duplex: e.target.checked }))}
-                            className="size-5 accent-[var(--color-cyan-ink)]"
+                            className="size-5 accent-[var(--accent)]"
                           />
                           Double-sided
                         </label>
@@ -764,7 +764,7 @@ export default function TrackOrderPage() {
                 </li>
               ))}
             </ul>
-            <p className="mt-2 text-xs text-[var(--color-muted)]">
+            <p className="mt-2 text-xs text-[var(--label-2)]">
               {canEditFiles(track.order.status)
                 ? 'Print settings can be changed until payment — the total updates automatically.'
                 : 'Print settings can only be changed before payment.'}
@@ -775,10 +775,10 @@ export default function TrackOrderPage() {
         {/* ── Payment state ── */}
         {(payment || needsUtr) && (
           <section
-            className="rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] p-4 space-y-3"
+            className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-4 space-y-3"
             aria-labelledby="payment-heading"
           >
-            <h2 id="payment-heading" className="text-sm font-semibold text-[var(--color-ink)]">
+            <h2 id="payment-heading" className="text-sm font-semibold text-[var(--label)]">
               Payment
             </h2>
 
@@ -790,13 +790,13 @@ export default function TrackOrderPage() {
             )}
 
             {paymentPending && (
-              <p className="text-sm text-[var(--color-ink)]">
+              <p className="text-sm text-[var(--label)]">
                 Reference <span className="font-semibold tnum tabular-nums">{payment?.utr}</span> submitted — waiting for the shop to confirm your payment.
               </p>
             )}
 
             {paymentCounter && (
-              <p className="text-sm text-[var(--color-ink)]">
+              <p className="text-sm text-[var(--label)]">
                 You will pay at the counter when you collect.
               </p>
             )}
@@ -806,7 +806,7 @@ export default function TrackOrderPage() {
                 <p className="text-[var(--color-error)] font-medium">
                   Payment rejected: {payment?.rejectReason ?? 'check with the shop'}.
                 </p>
-                <p className="mt-1 text-[var(--color-muted)]">
+                <p className="mt-1 text-[var(--label-2)]">
                   Enter the correct UTR below, or pay at the counter instead.
                 </p>
               </div>
@@ -817,7 +817,7 @@ export default function TrackOrderPage() {
                 {track.upiIntentUrl && (
                   <a
                     href={track.upiIntentUrl}
-                    className="touch-target inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-default)] bg-[var(--color-cyan-ink)] px-4 text-base font-medium text-white min-h-[48px]"
+                    className="touch-target inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-input)] bg-[var(--accent)] px-4 text-base font-medium text-white min-h-[48px]"
                     rel="noopener noreferrer"
                   >
                     Open UPI app to pay
@@ -859,39 +859,39 @@ export default function TrackOrderPage() {
         {/* ── Shop details + actions ── */}
         {track.shop && (
           <section
-            className="rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] p-4 space-y-3"
+            className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-4 space-y-3"
             aria-labelledby="shop-heading"
           >
-            <h2 id="shop-heading" className="text-sm font-semibold text-[var(--color-ink)]">
+            <h2 id="shop-heading" className="text-sm font-semibold text-[var(--label)]">
               {shopName}
             </h2>
             {shopAddress && (
-              <p className="text-sm text-[var(--color-muted)]">{shopAddress}</p>
+              <p className="text-sm text-[var(--label-2)]">{shopAddress}</p>
             )}
             <div className="grid grid-cols-2 gap-2 pt-1">
               {shopPhone && (
                 <a
                   href={`tel:${shopPhone}`}
-                  className="touch-target inline-flex items-center justify-center gap-2 rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-3 py-2.5 text-sm font-medium text-[var(--color-ink)] min-h-[48px]"
+                  className="touch-target inline-flex items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--label)] min-h-[48px]"
                 >
-                  <Phone className="size-4 text-[var(--color-cyan-ink)]" aria-hidden="true" />
+                  <Phone className="size-4 text-[var(--accent)]" aria-hidden="true" />
                   Call shop
                 </a>
               )}
               <button
                 type="button"
                 onClick={onDirections}
-                className="touch-target inline-flex items-center justify-center gap-2 rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-3 py-2.5 text-sm font-medium text-[var(--color-ink)] min-h-[48px]"
+                className="touch-target inline-flex items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--label)] min-h-[48px]"
               >
-                <MapPin className="size-4 text-[var(--color-cyan-ink)]" aria-hidden="true" />
+                <MapPin className="size-4 text-[var(--accent)]" aria-hidden="true" />
                 Directions
               </button>
               <button
                 type="button"
                 onClick={onShare}
-                className="touch-target col-span-2 inline-flex items-center justify-center gap-2 rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-3 py-2.5 text-sm font-medium text-[var(--color-ink)] min-h-[48px]"
+                className="touch-target col-span-2 inline-flex items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--label)] min-h-[48px]"
               >
-                <Share2 className="size-4 text-[var(--color-cyan-ink)]" aria-hidden="true" />
+                <Share2 className="size-4 text-[var(--accent)]" aria-hidden="true" />
                 Share order link
               </button>
               {shopLat != null && shopLng != null && (
@@ -899,9 +899,9 @@ export default function TrackOrderPage() {
                   href={openStreetMapUrl(shopLat, shopLng)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="touch-target col-span-2 inline-flex items-center justify-center gap-2 rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-3 py-2.5 text-sm font-medium text-[var(--color-ink)] min-h-[48px]"
+                  className="touch-target col-span-2 inline-flex items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--label)] min-h-[48px]"
                 >
-                  <MapPin className="size-4 text-[var(--color-cyan-ink)]" aria-hidden="true" />
+                  <MapPin className="size-4 text-[var(--accent)]" aria-hidden="true" />
                   View shop on map
                 </a>
               )}
@@ -911,22 +911,22 @@ export default function TrackOrderPage() {
               <div className="pt-1 space-y-2">
                 {showCancel ? (
                   <>
-                    <label htmlFor="cancel-reason" className="block text-xs font-medium text-[var(--color-muted)]">
+                    <label htmlFor="cancel-reason" className="block text-xs font-medium text-[var(--label-2)]">
                       Reason for cancelling
                     </label>
                     <select
                       id="cancel-reason"
                       value={cancelReason}
                       onChange={(e) => setCancelReason(e.target.value)}
-                      className="w-full rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-3 py-2.5 text-sm text-[var(--color-ink)] min-h-[48px]"
+                      className="w-full rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--label)] min-h-[48px]"
                     >
                       {CANCEL_REASONS.map((r) => (
                         <option key={r} value={r}>{r}</option>
                       ))}
                     </select>
-                    <p className="text-xs text-[var(--color-muted)]">
+                    <p className="text-xs text-[var(--label-2)]">
                       Cancelling is free before printing starts. If you already paid, the shop refunds you directly to your UPI account — see our{' '}
-                      <a href="/refund-policy" className="underline hover:text-[var(--color-ink)]">refund policy</a>.
+                      <a href="/refund-policy" className="underline hover:text-[var(--label)]">refund policy</a>.
                     </p>
                     <div className="flex gap-2">
                       <SecondaryButton
@@ -960,7 +960,7 @@ export default function TrackOrderPage() {
                       <XCircle className="size-4 text-[var(--color-error)]" aria-hidden="true" />
                       Cancel order
                     </SecondaryButton>
-                    <p className="mt-1 text-xs text-[var(--color-muted)] text-center">
+                    <p className="mt-1 text-xs text-[var(--label-2)] text-center">
                       Available only before printing starts.
                     </p>
                   </>
@@ -971,12 +971,12 @@ export default function TrackOrderPage() {
         )}
 
         {/* ── Footer links ── */}
-        <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--color-muted)] pt-2">
-          <a href="/orders" className="underline hover:text-[var(--color-ink)]">My orders</a>
+        <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--label-2)] pt-2">
+          <a href="/orders" className="underline hover:text-[var(--label)]">My orders</a>
           <span aria-hidden="true">·</span>
-          <a href="/help" className="underline hover:text-[var(--color-ink)]">Help</a>
+          <a href="/help" className="underline hover:text-[var(--label)]">Help</a>
           <span aria-hidden="true">·</span>
-          <a href="/privacy" className="underline hover:text-[var(--color-ink)]">Privacy</a>
+          <a href="/privacy" className="underline hover:text-[var(--label)]">Privacy</a>
         </nav>
       </div>
 

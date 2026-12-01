@@ -309,11 +309,11 @@ function FileSettings({
                 onChange={(e) => setColourInput(e.target.value)}
                 onBlur={commitColour}
                 placeholder="e.g. 1-5, 8, 12-15"
-                className={['mt-1 h-11 w-full rounded-[8px] border bg-[var(--surface)] px-3 text-[14px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30', colourError ? 'border-[#DC2626]' : 'border-[var(--hairline)] focus:border-[var(--accent)]'].join(' ')}
+                className={['mt-1 h-11 w-full rounded-[8px] border bg-[var(--surface)] px-3 text-[14px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30', colourError ? 'border-[var(--danger)]' : 'border-[var(--hairline)] focus:border-[var(--accent)]'].join(' ')}
                 inputMode="numeric"
               />
               {colourError ? (
-                <p className="mt-1 flex items-center gap-1 text-[11px] text-[#DC2626]"><AlertCircle className="size-3" /> {colourError}</p>
+                <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--danger)]"><AlertCircle className="size-3" /> {colourError}</p>
               ) : (
                 <p className="mt-1 text-[11px] text-[var(--label-2)]">{s.colourPages.length} page(s) selected for colour</p>
               )}
@@ -327,11 +327,11 @@ function FileSettings({
                 onChange={(e) => setBwInput(e.target.value)}
                 onBlur={commitBw}
                 placeholder="e.g. 6-7"
-                className={['mt-1 h-11 w-full rounded-[8px] border bg-[var(--surface)] px-3 text-[14px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30', bwError ? 'border-[#DC2626]' : 'border-[var(--hairline)] focus:border-[var(--accent)]'].join(' ')}
+                className={['mt-1 h-11 w-full rounded-[8px] border bg-[var(--surface)] px-3 text-[14px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30', bwError ? 'border-[var(--danger)]' : 'border-[var(--hairline)] focus:border-[var(--accent)]'].join(' ')}
                 inputMode="numeric"
               />
               {bwError ? (
-                <p className="mt-1 flex items-center gap-1 text-[11px] text-[#DC2626]"><AlertCircle className="size-3" /> {bwError}</p>
+                <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--danger)]"><AlertCircle className="size-3" /> {bwError}</p>
               ) : (
                 <p className="mt-1 text-[11px] text-[var(--label-2)]">{s.skipPages.length} page(s) will be skipped</p>
               )}
@@ -342,7 +342,7 @@ function FileSettings({
           <div className="mt-3 flex flex-wrap gap-2 text-[11px] font-medium">
             <span className="rounded-full bg-[var(--accent-tint)] px-2 py-0.5 text-[var(--accent-tint-text)]">{s.colourPages.length} colour</span>
             <span className="rounded-full bg-[var(--ground)] px-2 py-0.5 text-[var(--label-2)] border border-[var(--hairline)]">{unassignedPages} B&W</span>
-            {s.skipPages.length > 0 && <span className="rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[#DC2626]">{s.skipPages.length} skip</span>}
+            {s.skipPages.length > 0 && <span className="rounded-full bg-[var(--coral-soft)] px-2 py-0.5 text-[var(--danger)]">{s.skipPages.length} skip</span>}
           </div>
 
           {/* Quick fill buttons */}

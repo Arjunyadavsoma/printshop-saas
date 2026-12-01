@@ -26,22 +26,22 @@ export default function OrderNotFound() {
           >
             <Receipt className="size-7" />
           </div>
-          <h2 className="mt-4 text-lg font-semibold text-[var(--color-ink)]">
+          <h2 className="mt-4 text-lg font-semibold text-[var(--label)]">
             Order not found
           </h2>
-          <p className="mt-1 text-sm text-[var(--color-muted)] max-w-xs">
+          <p className="mt-1 text-sm text-[var(--label-2)] max-w-xs">
             Check your link — the order token in the URL may be incomplete or expired. Open the link from your receipt, or see your recent orders on this device.
           </p>
           <div className="mt-5 flex flex-col items-center gap-2 w-full max-w-xs">
             <Link
               href="/orders"
-              className="touch-target inline-flex w-full items-center justify-center rounded-[var(--radius-default)] bg-[var(--color-cyan-ink)] px-6 py-3 text-sm font-medium text-white min-h-[48px]"
+              className="touch-target inline-flex w-full items-center justify-center rounded-[var(--radius-input)] bg-[var(--accent)] px-6 py-3 text-sm font-medium text-white min-h-[48px]"
             >
               See my orders
             </Link>
             <Link
               href="/"
-              className="touch-target inline-flex w-full items-center justify-center rounded-[var(--radius-default)] border border-[var(--color-border-ink)] bg-[var(--color-surface)] px-6 py-3 text-sm font-medium text-[var(--color-ink)] min-h-[48px]"
+              className="touch-target inline-flex w-full items-center justify-center rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-6 py-3 text-sm font-medium text-[var(--label)] min-h-[48px]"
             >
               Go home
             </Link>

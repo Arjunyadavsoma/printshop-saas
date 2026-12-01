@@ -251,7 +251,7 @@ export function StepPreview({
                 )}
                 {s.skipPages.length > 0 && (
                   <p className="mt-1 text-[var(--label-2)]">
-                    <span className="font-semibold text-[#DC2626]">Skip pages:</span> {formatRanges(s.skipPages)}
+                    <span className="font-semibold text-[var(--danger)]">Skip pages:</span> {formatRanges(s.skipPages)}
                   </p>
                 )}
               </div>
@@ -398,7 +398,7 @@ export function StepPreview({
             </div>
             <div>
               <label className="text-[13px] font-semibold text-[var(--label)]" htmlFor="preview-phone">
-                Phone <span className="text-[#DC2626]">*</span>
+                Phone <span className="text-[var(--danger)]">*</span>
               </label>
               <input
                 id="preview-phone"
@@ -418,7 +418,7 @@ export function StepPreview({
                 className="mt-1 h-11 w-full rounded-[8px] border border-[var(--hairline)] bg-[var(--surface)] px-3 text-[14px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]/30"
               />
               {phoneDigits.length > 0 && !phoneValid && (
-                <p className="mt-1 text-[11px] text-[#DC2626]">Enter a valid 10-digit mobile number ({phoneDigits.length}/10).</p>
+                <p className="mt-1 text-[11px] text-[var(--danger)]">Enter a valid 10-digit mobile number ({phoneDigits.length}/10).</p>
               )}
             </div>
           </div>
@@ -445,14 +445,14 @@ export function StepPreview({
 
       {/* Warning banner / proceed button. */}
       {quoteMissingRule || quoteNoTotal ? (
-        <div className="rounded-[14px] border border-[#FCD34D]/60 bg-[#FFFBEB] p-4 sm:p-5" role="alert">
+        <div className="rounded-[14px] border border-[var(--sun-bright)]/60 bg-[var(--warning-bg)] p-4 sm:p-5" role="alert">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-[#D97706]" aria-hidden="true" />
+            <AlertTriangle className="mt-0.5 size-5 shrink-0 text-[var(--warning)]" aria-hidden="true" />
             <div>
-              <p className="text-[15px] font-semibold text-[#92400E]">
+              <p className="text-[15px] font-semibold text-[var(--warning-text)]">
                 Pricing not available for these settings
               </p>
-              <p className="mt-1 text-[13px] text-[#78350F]">
+              <p className="mt-1 text-[13px] text-[var(--warning-text)]">
                 The shop hasn't published a price rule that covers one or more of your selected print modes.
                 Go back to <button type="button" onClick={onBack} className="font-semibold underline">print settings</button> and pick a different mode, or contact the shop directly.
               </p>
