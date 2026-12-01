@@ -1,0 +1,98 @@
+# MapCN + MicroKit Integration — Audit (Phase 0)
+
+> Scope: SaaS web app (`printshop-saas`). PrintEXE is out of scope for this
+> assignment ("Only modify PrintEXE if a shared design requirement genuinely
+> applies" — none does; its native SKYLEARn theme was delivered in batches K–N,
+> commits `5c927ab` → `9742f3d`).
+
+## 1. Repository state (verified before any edit)
+
+| Item | Value |
+|---|---|
+| Branch | `main` (local == `origin/main`) |
+| Starting SHA | `445c76a39bc872ec72921b6cf7fceaa0d4ef108b` |
+| Working tree | clean (one untracked duplicate of the design spec was removed after hash-verifying it identical to the tracked copy at `upload/skylearn-DESIGN (1).md`) |
+| Stray local commit | `6d8646a` (UUID message, only re-added `docs/redesign/evidence/playwright/.last-run.json`) — content already present identically upstream; dropped by rebase with zero data loss (verified by content comparison) |
+| Design system | SKYLEARn tokens live in `src/app/globals.css` since batch A (`@theme inline` + `:root` custom properties) |
+
+### Baseline measurements (recorded 2026-12-01, before changes)
+
+| Check | Result |
+|---|---|
+| `bun run typecheck` | 0 errors |
+| `bun run lint` | 0 errors, 8 warnings (pre-existing, e.g. unused eslint-disable directives) |
+| `bunx vitest run` (full unit+integration) | **1228 passed \| 4 skipped, 98/98 files** — identical to CI's number on `3f1b676` |
+| Real-PostgreSQL tier | 3 suites initially red (`ECONNREFUSED 127.0.0.1:5433`) — sandbox reset had wiped the disposable PG. Re-provisioned per `docs/STAGING_TESTS.md` (user-space PG 17 on 5433, `postgres` superuser, 4 DBs, `prisma db push`). After provisioning: **all 3 suites pass (23 tests)**. Environment issue, not a code regression. |
+| E2E / build | CI site-audit green on `3f1b676` (build + Playwright 11 routes × 4 viewports + axe + UTR journey). Local re-verification scheduled for Phase 11 after the changes. |
+
+## 2. Current map implementation (to be replaced)
+
+**Files:** `src/components/clear/shop-map.tsx` (Leaflet map) and its single consumer `src/app/find-a-shop/page.tsx` (dynamic import, `ssr: false`).
+
+Current behavior contracts that MUST be preserved:
+
+- Markers render **only** for shops with non-null `latitude`/`longitude`; shops without coordinates appear in the list only (never fake pins).
+- Marker click → `onSelect(shop.id)` → parent highlights + scrolls to the shop card (map→list sync).
+- Selection change → map flies to the shop (`flyTo`, zoom ≥ 15); first load with >1 point → `fitBounds`.
+- Customer location renders as a distinct marker; "Recenter" button returns to customer (or first shop) at zoom 14.
+- Empty state: "No located shops yet" panel when no coordinates anywhere; secondary note when only the customer is located.
+- Selected-shop preview card under the map (name, address, distance label or `≈ N km away` fallback, "View shop" → `/s/<slug>`).
+- Footer attribution: "Map data © OpenStreetMap contributors. Distances are approximate straight-line distances."
+- Straight-line distance semantics only — **no route calculation, no road distance/travel time claims**.
+- `scrollWheelZoom={false}` (page scroll not trapped), `zoomControl` top-right, min-height 280–380px responsive.
+
+Known debt: marker/customer dot colors are hardcoded pre-SKYLEARn hexes (`#0A58D6`, `#1E8A56`) inline in `shop-map.tsx` — the last un-migrated accent in the consumer surface. This migration replaces them with tokens.
+
+## 3. Discovery architecture (unchanged by this task)
+
+- `GET /api/shops/nearby?lat&lng&radius&search&openNow&service&sort&page&limit` — page size 20 (max 50), radius ∈ {1,3,5,10,25}, straight-line distance computed server-side; `distanceKm`/`distanceLabel` per shop.
+- Fallback when no location: `GET /api/v1/shops?limit=50&q=<search>`.
+- Client state in `find-a-shop/page.tsx`: `view: 'list' | 'map'` toggle, `selectedId`, filter sheet (service chips, open-now switch, radius segmented control), sort, pagination, recent shops, geolocation flow (`requestGeolocation` / `loadStoredLocation` / permission-denied messaging via `geolocationErrorMessage`).
+- Types: `NearbyShop`, `CustomerLocation`, `GeolocationFailure` in `src/lib/location/shop-filters.ts`.
+- **Max simultaneously visible shops: 50** (API caps) → DOM markers are appropriate; GPU `MapClusterLayer` is not warranted at this density and will NOT be added (documented decision — "do not introduce clustering merely for decoration").
+
+## 4. MapCN research findings (official docs, read before implementing)
+
+Sources read: `https://www.mapcn.dev/llms.txt`, `/llm/map`, the official skill
+(`AnmolSaini16/mapcn` `skills/mapcn/SKILL.md` + `references/components.md` +
+`references/patterns.md`).
+
+- **Install:** `npx shadcn@latest add @mapcn/map` → adds `src/components/ui/map.tsx` (matches this repo's `components.json` `aliases.ui`), installs `maplibre-gl@^6`, appends popup/attribution CSS to `src/app/globals.css`. Never hand-write `map.tsx`.
+- **API surface:** `Map` (`center` is **[lng, lat]** — the inverse of Leaflet; `zoom`, `theme`, `styles`, `blank`, controlled `viewport`/`onViewportChange`, `loading`), `useMap()`, `MapRef` (`flyTo`, `fitBounds`), `MapControls` (`showZoom/showCompass/showLocate/showFullscreen`, `position`), `MapMarker` (`longitude`/`latitude`, click/hover/drag), `MarkerContent`, `MarkerPopup` (opens on marker click), `MarkerTooltip`, `MapPopup` (standalone, controlled), `MapClusterLayer`, `MapGeoJSON`.
+- **Theme:** follows the app's `dark`/`light` class (next-themes works out of the box — this repo uses next-themes). Basemap: default free **CARTO** tiles, no API key. Attribution (© OpenStreetMap contributors © CARTO) is handled by the installed component.
+- **Worker/CSP:** MapLibre loads its tile worker from unpkg by default. This repo sets **no CSP** (only cache headers in `next.config.ts`), so the default would work; nonetheless we **self-host** the worker (`maplibre-gl-worker.mjs` + `maplibre-gl-shared.mjs` copied from `node_modules/maplibre-gl/dist/` into `public/`, `setWorkerUrl` per the official patterns doc) to remove the third-party runtime dependency. No security policy is weakened or changed.
+- **Next.js:** map stays in a client component; page keeps `dynamic(..., { ssr: false })`.
+
+### Compatibility risks & mitigations
+
+| Risk | Mitigation |
+|---|---|
+| `[lat,lng]` (Leaflet) vs `[lng,lat]` (MapLibre) swap bugs | Every coordinate crossing the new component boundary goes through named `latitude`/`longitude` props; a unit test asserts the rendered marker order per MapLibre convention |
+| Leaflet CSS/bundle removal | `react-leaflet`/`leaflet` stay installed until the migration is verified (per assignment), then removed from the page's import graph; `leaflet.css` import is replaced by MapCN's CSS |
+| Worker from unpkg unavailable in some networks | Self-hosted worker (above) |
+| Tile provider change (OSM raster → CARTO) | Attribution updated automatically by MapCN; footer text keeps the straight-line-distance disclaimer |
+| MapLibre GL JS needs a sized parent | Wrapper keeps the existing `h-[320px] sm:h-[380px]` container |
+| Theme switch reloads style (`isLoaded` drops) | No custom layers are added, so nothing to re-add; selection state lives in React |
+
+## 5. Intended changes (phases)
+
+1. **Phase 2 — Install:** `bunx --bun shadcn@latest add @mapcn/map` (bun workspace), verify `src/components/ui/map.tsx`, deps, CSS additions; self-host worker files.
+2. **Phase 3 — Map foundation:** rewrite `src/components/clear/shop-map.tsx` as a MapCN-based `ShopMap` with identical props contract (`shops`, `userLocation`, `selectedId`, `onSelect`), Skylearn-token markers (Sky `#3B82F6` fills, Sky Deep `#1D4ED8` selected ring, Leaf customer dot), popups with real fields only (name, address, distance, open status, "View shop" link), `MapControls` (zoom + locate), selection sync, empty/error/loading states.
+3. **Phase 4 — Discovery experience:** keep all filters/sort/pagination intact; map/list synchronization preserved; graceful fallback if the map fails to init (list remains usable); responsive + touch behavior verified.
+4. **Phases 5–9 — MicroKit-inspired interactions:** selection matrix first (`docs/ui-enhancements/MICROKIT-SELECTION.md`), then shared components in `src/components/interactions/` + `src/lib/motion/`, applied to consumer, merchant, and admin surfaces in restrained, role-appropriate batches.
+5. **Phases 10–12 — audit, regression, final review.**
+
+## 6. Affected files (planned)
+
+- New: `src/components/ui/map.tsx` (MapCN, CLI-installed), `public/maplibre-gl-worker.mjs`, `public/maplibre-gl-shared.mjs`, `src/components/interactions/*`, `src/lib/motion/*`, `docs/ui-enhancements/MICROKIT-SELECTION.md`, tests.
+- Modified: `src/components/clear/shop-map.tsx` (rewrite, same contract), `src/app/find-a-shop/page.tsx` (only if marker/popup wiring needs it), `src/app/globals.css` (MapCN CSS + interaction tokens), `package.json`/`bun.lock` (maplibre-gl; later leaflet removal after verification).
+- Untouched: all API routes, Prisma schema/migrations, payments, queue, auth, PrintEXE.
+
+## 7. Baseline test commands & results
+
+| Command | Result |
+|---|---|
+| `bun run typecheck` | pass (0 errors) |
+| `bun run lint` | pass (0 errors / 8 pre-existing warnings) |
+| `bunx vitest run` | 1228 passed, 4 skipped, 0 failed |
+| PG tier (`payment-connection-loss-phase4`, `payment-webhook-concurrency-phase3`, `upload-sessions-realtime`) | 23/23 pass after PG re-provision |
