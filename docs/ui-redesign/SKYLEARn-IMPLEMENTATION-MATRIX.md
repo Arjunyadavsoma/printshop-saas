@@ -152,23 +152,50 @@ compile verified on Windows CI `build-windows.yml`).
 
 ## 5. Batch status
 
-| Batch | Scope | Status | Commit |
+| Batch | Scope | Status | Commit (SaaS main) |
 |---|---|---|---|
-| A | Tokens, fonts, primitives | DONE | (filled on push) |
-| B | Consumer nav + discovery | DONE | |
-| C | Consumer ordering + payment | DONE | |
-| D | Consumer account/history/info | DONE | |
-| E | Merchant shell + dashboard | DONE | |
-| F | Merchant orders/queue/print | DONE | |
-| G | Merchant printers/devices/settings | DONE | |
-| H | Admin shell + dashboard | DONE | |
-| I | Admin management screens | DONE | |
-| J | Auth screens (all roles) | DONE | |
-| K–N | PrintEXE theme + views | DONE | |
-| O | Responsive + a11y verification | DONE | |
-| P | Final audit + regression | DONE | |
+| A | Tokens, fonts, primitives | DONE | 46f7eb5 (+ font fix 84a92ee) |
+| B | Consumer nav + discovery | DONE | 2c87fc6 |
+| C | Consumer ordering + payment | DONE | 24e54c0 |
+| D | Consumer account/history/info | DONE | 6b80d10 |
+| E–G | Merchant shell/dashboard/orders/queue/devices/settings (one audit scope) | DONE | 16722c0 |
+| H–J | Admin shell + auth screens (all roles) | DONE | token cascade; final comment fix in 3f1b676 follow-ups |
+| K–N | PrintEXE theme + typography + views | DONE | PrintEXE 5c927ab + 127f8be (XAML comment repair) |
+| O | Responsive + a11y verification | DONE via CI | axe serious/critical = 0 on every public route × 4 viewports (site-audit 3f1b676 success); contrast regression fixed in 54461f6 |
+| P | Final audit + regression | DONE | 3f1b676 (all green) + this document |
 
-(Status values: DONE / IN PROGRESS / PENDING / BLOCKED — updated per batch.)
+### Verification evidence (SaaS)
+
+- `46f7eb5` CI success; site-audit failed (Turbopack next/font build bug with
+  six static Nunito instances) → fixed in `84a92ee` (Nunito variable-mode
+  import; isolated production build verified "Compiled successfully").
+- `84a92ee`–`16722c0` site-audit failed on axe color-contrast (Sky #3B82F6
+  renders 3.68:1 with white text — fails WCAG AA at normal sizes) → fixed in
+  `54461f6` (action accent → Sky Deep #1D4ED8, 6.70:1; pure Sky reserved for
+  non-text accents). Confirmed by the same run's green
+  Build + Playwright + axe + placeholders + UTR journey steps.
+- `54461f6` unit-tier failure: unhandled pg FATAL 57P01 on teardown from five
+  pricing-tier pools without error listeners → fixed in `3f1b676` (same
+  pattern as 6cee268). All 1228 tests passed throughout.
+- **`3f1b676`: CI success + site-audit SUCCESS (full green: build, seeded DB,
+  Playwright smoke at 360/390/768/1280, axe serious/critical = 0, placeholder
+  sweep, UTR payment journey, unit tier 1228 passed, Lighthouse reported).**
+- Local browser verification (pre-sandbox-wedge): homepage, /find-a-shop,
+  /s/unknown (not-found), /o/fake-token (error state), /orders, /track,
+  /pricing, /about, /help, /shop/login, /admin/login at 1280px and 360px —
+  Atkinson body + Nunito headings live, Sky tokens cascading, no horizontal
+  overflow, mobile tab bar clear of footer.
+
+### Verification evidence (PrintEXE)
+
+- `5c927ab`: SKYLEARn token transformation (Tokens/Colors/Light/Dark/
+  Components.xaml, bundled Atkinson+Nunito OFL fonts, WebUiCatalog parity,
+  converters, parity tests updated).
+- `127f8be`: XML comment repair (double hyphens are illegal in XML comments —
+  MC3000 cascaded into the resource audit). Local verification: all 7
+  dictionaries parse; tools/xaml_audit.py = 0 errors (11 pre-existing
+  intentional theme-swap warnings). Windows CI status recorded in the final
+  audit document.
 
 ## 6. Verification plan per batch
 

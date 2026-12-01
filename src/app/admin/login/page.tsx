@@ -14,8 +14,8 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 /**
  * /admin/login — platform admin login.
  *
- * Restyled to the Consumer Blue+White identity (tokens: --accent #2563EB,
- * --surface #FFFFFF, --ground #F8FAFC, --label, --label-2, --hairline).
+ * Renders on the SKYLEARn token cascade (--accent Sky Deep #1D4ED8,
+ * --surface #F8FAFC, --ground #FFFFFF, --label, --label-2, --hairline).
  *
  * SECURITY LAYERS (PRESERVED — no logic changes):
  * 1. This page is NOT linked from the homepage (hidden URL)
