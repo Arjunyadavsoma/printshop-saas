@@ -4,6 +4,7 @@ import type {
 } from '@platform/core/interfaces';
 import type { AccessTokenClaims, RefreshTokenClaims, User, UserRole } from '@platform/core/domain';
 import type { CacheAdapter } from '@platform/core/interfaces';
+import type { RefreshTokenStore } from '@/lib/auth/refresh-token-store';
 
 const PBKDF2_ITERATIONS = 600_000; // OWASP 2023 recommendation for SHA-256
 const KEY_LENGTH_BYTES = 32;
@@ -132,6 +133,14 @@ export class JwtAuthAdapter implements AuthAdapter {
       refreshTtlSeconds: number;
     },
     private readonly cache: CacheAdapter,
+    /**
+     * Refresh-token rotation store. When provided, single-use rotation
+     * state lives HERE (DB-backed in production — shared across serverless
+     * instances) instead of the per-instance cache. Optional only for the
+     * pre-existing unit-test constructions; the production container
+     * ALWAYS injects the DB store (see container.ts).
+     */
+    private readonly refreshTokenStore?: RefreshTokenStore,
   ) {}
 
   // ---------- password hashing (PBKDF2-SHA256) ----------
@@ -310,8 +319,11 @@ export class JwtAuthAdapter implements AuthAdapter {
       this.config.refreshSecret,
       this.config.refreshTtlSeconds,
     );
-    // Store the jti so we can revoke / detect replayed rotation.
-    await this.cache.set(`refresh:${jti}`, user.id, this.config.refreshTtlSeconds);
+    // Store the jti so we can revoke / detect replayed rotation. Serverless
+    // fix: the DB-backed store shares this state across lambda instances
+    // (the per-instance cache made /auth/refresh 401 valid tokens in
+    // production — see refresh-token-store.ts).
+    await this.refreshStore.save(jti, user.id, new Date(Date.now() + this.config.refreshTtlSeconds * 1000));
     return { token, claims: claims as unknown as RefreshTokenClaims };
   }
 
@@ -346,11 +358,12 @@ export class JwtAuthAdapter implements AuthAdapter {
   async rotateRefreshToken(token: string): Promise<{ access: string; refresh: string } | null> {
     const claims = await this.verify(token, this.config.refreshSecret);
     if (!claims || claims.type !== 'refresh' || typeof claims.jti !== 'string') return null;
-    // Replay guard: the jti must still be live.
-    const live = await this.cache.get(`refresh:${claims.jti}`);
-    if (!live) return null;
-    // Rotate: delete the old jti, issue a fresh pair.
-    await this.cache.del(`refresh:${claims.jti}`);
+    // Replay guard: the jti must still be live. Serverless fix: this check
+    // + consume run against the shared DB store — on Vercel the request may
+    // land on ANY instance, and the old per-instance cache check rejected
+    // perfectly valid tokens (production "already used" 401s).
+    const consumed = await this.refreshStore.consume(claims.jti);
+    if (!consumed) return null;
     const role = claims.role as UserRole;
     const userId = claims.sub as string;
     const shopId = (claims.shopId as string | null) ?? null;
@@ -360,6 +373,43 @@ export class JwtAuthAdapter implements AuthAdapter {
   }
 
   async revokeRefreshToken(jti: string): Promise<void> {
-    await this.cache.del(`refresh:${jti}`);
+    await this.refreshStore.revoke(jti);
+  }
+
+  /**
+   * The rotation store in force: the injected DB store when present (the
+   * production wiring), otherwise the legacy per-instance cache shim.
+   * Exposed for the container startup log — the store in use is a
+   * security-relevant deployment fact that must be visible in logs.
+   */
+  get refreshStoreKind(): 'db' | 'cache' {
+    return this.refreshTokenStore ? 'db' : 'cache';
+  }
+
+  /**
+   * The sweepable store when a real (DB-backed) store is injected — the
+   * daily cleanup cron sweeps expired rotation rows through this. Null for
+   * the legacy cache fallback (the cache enforces its own TTL).
+   */
+  get refreshSweepTarget(): RefreshTokenStore | null {
+    return this.refreshTokenStore ?? null;
+  }
+
+  private get refreshStore(): RefreshTokenStore {
+    if (this.refreshTokenStore) return this.refreshTokenStore;
+    // Legacy fallback (direct unit-test constructions without a store).
+    const cache = this.cache;
+    const ttl = this.config.refreshTtlSeconds;
+    return {
+      save: (jti, userId) => cache.set(`refresh:${jti}`, userId, ttl),
+      consume: async (jti) => {
+        const live = await cache.get(`refresh:${jti}`);
+        if (!live) return false;
+        await cache.del(`refresh:${jti}`);
+        return true;
+      },
+      revoke: (jti) => cache.del(`refresh:${jti}`) as Promise<void>,
+      sweepExpired: async () => 0,
+    };
   }
 }

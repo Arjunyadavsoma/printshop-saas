@@ -168,6 +168,20 @@ model CustomerAccount {
 //      a RefreshToken table to enumerate jtis per user; for now the old
 //      tokens remain live until their TTL expires).
 //   3. Token is single-use: `usedAt` is checked on every reset attempt.
+/// Refresh-token rotation state (serverless auth fix, 2026-12-01).
+/// Single-use refresh tokens (jwt jti) are tracked HERE — the database is
+/// shared across every serverless instance, unlike the per-instance memory
+/// cache that made /auth/refresh reject valid tokens in production.
+/// Rows are swept by the daily cleanup cron once expired.
+model RefreshToken {
+  jti       String   @id
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
 model PasswordResetToken {
   id        String    @id @default(uuid())
   userId    String

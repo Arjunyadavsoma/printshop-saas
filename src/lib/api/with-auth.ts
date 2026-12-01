@@ -259,12 +259,28 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
         }
         isPreviousCredential = agent !== null;
       }
-      if (!agent) throw new UnauthorizedError('Unknown device token');
+      if (!agent) {
+        // Production triage (2026-12-01 device-auth investigation): a 401
+        // here means the presented token's hash matches NO PrintAgent row —
+        // the device row was deleted (dashboard revoke), the pepper changed
+        // since pairing, or a rotation outlived its 10-minute grace window.
+        // Log the CATEGORY (never the token or hash fragments — no oracle
+        // for brute-forcers beyond the 401 they already have).
+        getContainer().logger.warn(
+          'device auth rejected: unknown token',
+          { evt: 'device_auth_rejected', reason: 'unknown-token', path: req.nextUrl.pathname },
+        );
+        throw new UnauthorizedError('Unknown device token');
+      }
       // H2: a disabled device is a security revocation — reject every
       // authenticated call. The token is still recognised (so we don't leak
       // whether the token exists to a brute-forcer), but the device can no
       // longer mutate any state on the shop's behalf.
       if (agent.isEnabled === false) {
+        getContainer().logger.warn(
+          'device auth rejected: device disabled',
+          { evt: 'device_auth_rejected', reason: 'device-disabled', path: req.nextUrl.pathname },
+        );
         throw new ForbiddenError(
           'DEVICE_DISABLED: This device has been disabled by the shopkeeper. Ask them to re-enable it from /shop/devices.',
         );
@@ -278,6 +294,10 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
         !PREVIOUS_CREDENTIAL_ALLOWED.has(routeKey) &&
         !PREVIOUS_CREDENTIAL_ALLOWED.has(req.nextUrl.pathname)
       ) {
+        getContainer().logger.warn(
+          'device auth rejected: previous token outside read-only allowlist',
+          { evt: 'device_auth_rejected', reason: 'token-overlap-read-only', path: req.nextUrl.pathname },
+        );
         throw new ForbiddenError(
           'TOKEN_OVERLAP_READ_ONLY: The previous token is only accepted for heartbeat, read-only polling, and rotation recovery. Complete the rotation or re-pair the device.',
         );

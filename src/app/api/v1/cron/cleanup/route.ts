@@ -1,6 +1,8 @@
 import { processCleanupTasks } from '@/lib/services/delivery-coordinator';
 import { reconcileQueue } from '@/lib/queue/claim-service';
 import { db } from '@/lib/db';
+import { getContainer } from '@/lib/container';
+import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
 
 /**
  * GET /api/v1/cron/cleanup — Vercel Cron endpoint.
@@ -72,6 +74,21 @@ export async function GET(req: Request) {
     // Process due cleanup tasks
     const result = await processCleanupTasks(limit);
 
+    // Sweep expired refresh-token rotation rows (serverless auth fix,
+    // 2026-12-01). Rotation consumes rows on use; this removes the rows of
+    // sessions that simply expired unused (30-day TTL), keeping the table
+    // bounded. Bounded per invocation; failures are non-fatal.
+    let expiredRefreshTokens = 0;
+    try {
+      const auth = getContainer().auth;
+      if (auth instanceof JwtAuthAdapter) {
+        const store = auth.refreshSweepTarget;
+        if (store) expiredRefreshTokens = await store.sweepExpired();
+      }
+    } catch {
+      // Non-fatal — next daily run retries.
+    }
+
     // Gather operational stats (safe — no customer data)
     let stats = {
       pendingTasks: 0,
@@ -104,6 +121,7 @@ export async function GET(req: Request) {
         ...result,
         expiredLeases,
         staleDevices,
+        expiredRefreshTokens,
         ...stats,
         timestamp: new Date().toISOString(),
       },

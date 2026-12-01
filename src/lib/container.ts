@@ -42,6 +42,7 @@ import {
 import { PrismaDatabaseAdapter } from '@/lib/adapters/prisma-database.adapter';
 import { JsonConsoleLogger } from '@/lib/logger/json-logger.adapter';
 import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
+import { DbRefreshTokenStore } from '@/lib/auth/refresh-token-store';
 import { assertDeviceTokenPepperConfigured } from '@/lib/api/device-token';
 import { PaymentAdapterRegistry } from '@/lib/payments/registry';
 
@@ -397,6 +398,14 @@ function buildContainer(): Container {
   const paymentRegistry = new PaymentAdapterRegistry();
 
   // Auth — JWT (HS256) + PBKDF2. Secrets fail-fast in production.
+  // Refresh-token rotation state is DB-BACKED (serverless fix, 2026-12-01):
+  // the production deployment runs on Vercel with CACHE_PROVIDER=memory
+  // (per-instance), which made /auth/refresh 401 valid tokens ("already
+  // used") whenever the request landed on a different lambda instance —
+  // killing shopkeeper sessions after the 15-min access TTL and blocking
+  // PrintEXE's automatic re-pair. The DB is the one store shared across
+  // every instance; see src/lib/auth/refresh-token-store.ts.
+  const refreshTokenStore = new DbRefreshTokenStore(database);
   const auth: AuthAdapter = new JwtAuthAdapter(
     {
       accessSecret: requireSecret('JWT_ACCESS_SECRET'),
@@ -405,7 +414,9 @@ function buildContainer(): Container {
       refreshTtlSeconds: Number(env('REFRESH_TOKEN_TTL_SECONDS', '2592000')),
     },
     cache,
+    refreshTokenStore,
   );
+  console.log(`[container] auth: refresh-token rotation store = ${auth instanceof JwtAuthAdapter ? auth.refreshStoreKind : '?'} (db = shared across serverless instances)`);
 
   // Device-token pepper (Phase C): fail fast at container build so a
   // production deploy without DEVICE_TOKEN_PEPPER dies at boot, not on the
