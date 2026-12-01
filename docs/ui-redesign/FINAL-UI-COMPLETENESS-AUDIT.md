@@ -12,7 +12,7 @@ Repo states at audit time:
   Lighthouse reported).
 - **PrintEXE main `9742f3d`** — SKYLEARn token/theme/typography transformation
   (5c927ab + 127f8be XAML parse repair + 9742f3d font restore); Windows CI
-  verification status recorded below (build + tests + MSI validation).
+  **fully green**: windows-build success + msi-validation success.
 
 ---
 
@@ -92,8 +92,9 @@ across every browser-checked route).
 | Axe accessibility, 11 public routes × 4 viewports | VERIFIED — serious/critical = 0 |
 | UPI payment journey (seeded, E2E) | VERIFIED — Playwright UTR journey green |
 | Unit/integration suites | VERIFIED — 1228 passed / 4 skipped (same as baseline; the 3 local PG-file failures are environmental — no local PostgreSQL — and pass in CI) |
-| PrintEXE Windows compile + XAML audit + tests | VERIFIED via Windows CI — see repo runs for `9742f3d` (final status recorded in the repo's Actions; the two intermediate failures are documented and fixed in §4) |
+| PrintEXE Windows compile + XAML audit + tests | VERIFIED — windows-build **success** on `9742f3d` (Release build, XAML resource audit, unit tests incl. updated parity tests, packaging) |
 | Real physical printer output | NOT TESTED — no physical printer; print pipeline code untouched by design |
+| PrintEXE MSI installer validation | VERIFIED — msi-validation **success** on `9742f3d` |
 | Real Windows desktop session (DPI 100/125/150%, tray, native dialogs) | NOT TESTED in this environment — WPF build + XAML resource audit + UIA probe CI cover startup integrity; visual DPI verification requires a Windows session |
 | Production deployment (printelyx.cc.cd) | NOT TESTED — no deployment credentials exercised; deployment config untouched |
 | Real customer payment / refund | NOT TESTED — sandbox/test data only (by rule) |
