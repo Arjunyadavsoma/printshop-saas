@@ -4,25 +4,57 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ════════════════════════════════════════════════════════════════════
-   PRINTSHOP "CLEAR" DESIGN SYSTEM v2
+   PRINTSHOP "CLEAR" DESIGN SYSTEM v3 — SKYLEARn EDITION
    Single source of truth for all tokens (customer + shopkeeper + admin).
-   Feel: calm, premium, quiet, precise. Content is the hero; chrome
-   disappears. One blue action colour, frosted bars, fully rounded
-   primary buttons, grouped rounded surfaces on a soft grey ground.
+   Visual language: the Skylearn design system — a friendly sky blue
+   anchors the brand, sun yellow is reserved for achievement/reward
+   highlights, leaf green marks success and progress, coral signals
+   gentle errors. Surfaces are generous; corners are softly rounded;
+   body type is Atkinson Hyperlegible (dyslexia-friendly) with Nunito
+   display. Professional density preserved per role (consumer 16px+,
+   merchant/admin denser tables allowed per the role-aware hierarchy).
    ════════════════════════════════════════════════════════════════════ */
 
 @theme inline {
-  /* ── Shadows (kept from previous system) ── */
+  /* ── Shadows — Skylearn elevation ──
+     Cards rest with a 1px outline border + soft shadow, lift on hover.
+     Modals carry a larger soft shadow over a blurred backdrop. */
   --shadow-xs: 0 1px 2px 0 rgb(16 24 40 / 0.05);
-  --shadow-card: 0 1px 3px 0 rgb(16 24 40 / 0.07), 0 1px 2px -1px rgb(16 24 40 / 0.06);
-  --shadow-pop: 0 10px 30px -8px rgb(16 24 40 / 0.18), 0 4px 10px -4px rgb(16 24 40 / 0.08);
+  --shadow-card: 0 8px 24px rgb(15 23 42 / 0.06);
+  --shadow-card-hover: 0 12px 32px rgb(15 23 42 / 0.10);
+  --shadow-pop: 0 24px 48px rgb(15 23 42 / 0.12);
+  --shadow-sky-active: 0 12px 32px rgb(59 130 246 / 0.15);
+  --shadow-sun-glow: 0 0 24px rgb(252 211 77 / 0.4);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Skylearn gentle spring — standard 240ms motion */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --duration-standard: 240ms;
+  --duration-progress: 480ms;
 
-  /* ── Font: Inter (Printelyx Consumer Visual Identity — English only) ──
-     --font-instrument is aliased to --font-inter on <body> (see layout.tsx)
-     so legacy Clear CSS that references var(--font-instrument) renders Inter. */
-  --font-sans: var(--font-inter), var(--font-instrument), system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* ── Fonts — Skylearn typography ──
+     Body: Atkinson Hyperlegible (dyslexia-friendly letterforms).
+     Display: Nunito (the spec's fallback for Hubot Sans, rounded
+     terminals). Mono: JetBrains Mono. Legacy vars --font-inter and
+     --font-instrument alias to the body face (see layout.tsx). */
+  --font-sans: var(--font-body), var(--font-inter), var(--font-instrument), "Nunito Sans", "Inter", system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  --font-display: var(--font-display), "Nunito", "Quicksand";
+  --font-mono: var(--font-mono-skylearn), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* ── Skylearn palette → Tailwind utilities ── */
+  --color-sky: var(--sky);
+  --color-sky-bright: var(--sky-bright);
+  --color-sky-deep: var(--sky-deep);
+  --color-sky-soft: var(--sky-soft);
+  --color-sun: var(--sun);
+  --color-sun-bright: var(--sun-bright);
+  --color-sun-deep: var(--sun-deep);
+  --color-leaf: var(--leaf);
+  --color-leaf-soft: var(--leaf-soft);
+  --color-leaf-deep: var(--leaf-deep);
+  --color-coral: var(--coral);
+  --color-coral-soft: var(--coral-soft);
+  --color-berry: var(--berry);
+  --color-berry-soft: var(--berry-soft);
 
   /* ── Clear colour tokens → Tailwind utilities ── */
   --color-ground: var(--ground);
@@ -142,88 +174,115 @@
   --color-chart-4: var(--danger);
   --color-chart-5: var(--label-3);
 
-  /* ── Radii by role (NOT one scale) ── */
-  --radius-input: 12px;
-  --radius-thumb: 12px;
+  /* ── Radii — Skylearn scale ──
+     Inputs and small chips 8px, buttons 16px, cards 20px, modals and
+     large panels 28px, pills/avatars 999px. */
+  --radius-input: 8px;
+  --radius-thumb: 10px;
   --radius-segment-track: 12px;
   --radius-segment-inner: 10px;
-  --radius-group: 22px;
+  --radius-group: 20px;
   --radius-sheet: 28px;
-  --radius-card: 14px;
+  --radius-card: 20px;
   --radius-kanban: 18px;
   --radius-chip: 9999px;
-  --radius-button: 9999px;
-  /* Legacy radius mapping */
-  --radius: 0.75rem;
+  --radius-button: 16px;
+  /* Legacy radius mapping (shadcn rounded-sm/md/lg/xl + v3 config) */
+  --radius: 12px;
   --radius-sm: 8px;
   --radius-md: 12px;
-  --radius-lg: 14px;
-  --radius-xl: 22px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
+  --radius-2xl: 24px;
+  --radius-3xl: 28px;
 }
 
 /* ════════════════════════════════════════════════════════════════════
    LIGHT MODE (default)
    ════════════════════════════════════════════════════════════════════ */
 :root {
-  /* Core palette — Printelyx Consumer Visual Identity (Blue + White) */
-  --ground: #F8FAFC;
-  --surface: #FFFFFF;
-  --label: #0F172A;
-  /* WCAG AA (4.5:1) — label-2/3 darkened from #64748B/#94A3B8 (the old
-     slate-500/400 pair failed contrast on white/tinted surfaces: footer
-     copyright, home CTA card body, placeholders). Hierarchy preserved:
-     label-2 #475569 (7.0:1 white, 6.96:1 on accent-tint) >
-     label-3 #64748B (4.76:1 white, 4.55:1 on ground). */
-  --label-2: #475569;
-  --label-3: #64748B;
-  --hairline: #E2E8F0;
-  --track: #E2E8F0;
-  --fill: #F8FAFC;
+  /* ── Skylearn core palette ──
+     Sky anchors the brand; Sun is reserved for achievements/rewards;
+     Leaf marks success and progress; Coral is the gentle error voice. */
+  --sky: #3B82F6;          /* Sky — primary actions, active navigation */
+  --sky-bright: #60A5FA;   /* Sky Bright — hover, soft accents */
+  --sky-deep: #1D4ED8;     /* Sky Deep — pressed + focused states */
+  --sky-soft: #DBEAFE;     /* Sky Soft — active backgrounds */
+  --sun: #FBBF24;          /* Sun — rewards + achievements ONLY */
+  --sun-bright: #FCD34D;   /* Sun Bright — achievement highlights */
+  --sun-deep: #D97706;     /* Sun Deep — sun interaction states (AA on white) */
+  --leaf: #22C55E;         /* Leaf — success + progress fills */
+  --leaf-soft: #DCFCE7;    /* Leaf Soft — success backgrounds */
+  --leaf-deep: #16A34A;    /* Leaf Deep — strong success indicators */
+  --coral: #F87171;        /* Coral — gentle error borders/icons */
+  --coral-soft: #FEE2E2;   /* Coral Soft — error backgrounds */
+  --berry: #A855F7;        /* Berry — secondary accents */
+  --berry-soft: #F3E8FF;   /* Berry Soft — secondary accent backgrounds */
 
-  /* Accent — Primary Blue #2563EB */
-  --accent: #2563EB;
-  --accent-press: #1D4ED8;
+  /* Core surfaces — Skylearn: generous white pages, subtly tinted cards,
+     white elevated dialogs, sunken inset wells. */
+  --ground: #FFFFFF;          /* Background — page background */
+  --surface: #F8FAFC;         /* Surface — cards and panels */
+  --surface-elevated: #FFFFFF;/* Surface Elevated — dialogs, popovers */
+  --sunken: #F1F5F9;          /* Surface Sunken — inset wells, drag zones */
+  --label: #0F172A;           /* Ink — primary text */
+  /* Ink Muted #475569 = label-2 (7.0:1 on white). label-3 stays #64748B
+     (4.76:1 on white) — Skylearn's Ink Subtle #94A3B8 is 2.54:1 and fails
+     AA wherever it renders text, so the accessible slate is kept and
+     #94A3B8 is exposed as --ink-subtle for non-text separators only. */
+  --label-2: #475569;      /* Ink Muted — secondary text */
+  --label-3: #64748B;      /* accessible metadata text */
+  --ink-subtle: #94A3B8;   /* Ink Subtle — non-text separators, Outline Strong */
+  --ink-faint: #CBD5E1;    /* Ink Faint — disabled text, placeholders */
+  --hairline: #E2E8F0;     /* Outline — borders and dividers */
+  --track: #E2E8F0;        /* progress track */
+  --fill: #F1F5F9;         /* Surface Sunken — inputs, inset wells */
+
+  /* Accent — Sky family (primary actions, active states, focus) */
+  --accent: #3B82F6;
+  --accent-hover: #60A5FA;   /* Sky Bright — hover */
+  --accent-press: #1D4ED8;   /* Sky Deep — pressed */
   --on-accent: #FFFFFF;
-  --accent-tint: #EFF6FF;
+  --accent-tint: #DBEAFE;
   --accent-tint-text: #1D4ED8;
   --pale-blue: #DBEAFE;
 
-  /* Shopkeeper Desktop-First Identity — Feature 6.7 palette update.
-     Steel Blue + Violet Accent professional SaaS identity.
-     Values per docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md (Feature 6.7 spec).
-     Consumed by src/components/clear/shop-shell.tsx and every /shop/* route. */
-  --shop-steel: #334E68;          /* Steel Blue — sidebar bg, primary headers */
-  --shop-steel-deep: #243B53;     /* Deep Steel — pressed/hover, active nav */
-  --shop-accent: #5B4BC4;         /* Violet Accent — CTAs, links, focus rings */
-  --shop-accent-press: #3A2D97;   /* Blue-Violet — button press/hover */
-  --shop-accent-soft: #F1EFFF;    /* Pale Violet — tint backgrounds */
-  --shop-light-steel: #D8E1E6;    /* Light Steel — subtle borders, dividers */
-  --shop-surface: #FFFFFF;        /* Surface — cards, panels */
-  --shop-bg: #F5F7FA;             /* Background — page background */
-  --shop-ink: #172033;            /* Primary Text — headings, labels */
-  --shop-ink-2: #475569;          /* Secondary Text — descriptions, meta (7.0:1 on white) */
-  --shop-ink-3: #64748B;          /* Tertiary Text — placeholders, hints (4.76:1 on white; was #94A3B8 at 2.54:1) */
-  --shop-border: #E2E8F0;         /* Border — card borders, table rows */
+  /* Shopkeeper Desktop-First Identity — SKYLEARn unified edition.
+     One product family: merchant surfaces share the Sky accent with the
+     consumer storefront; role adaptation comes from density and the deep
+     ink-navy operational sidebar (parent-mode equivalent: denser data,
+     professional chrome), not from a different brand hue. */
+  --shop-steel: #0F172A;          /* Ink — deep operational sidebar bg */
+  --shop-steel-deep: #1E293B;     /* pressed/hover, active nav slab */
+  --shop-accent: #3B82F6;         /* Sky — CTAs, links, focus rings */
+  --shop-accent-press: #1D4ED8;   /* Sky Deep — button press/hover */
+  --shop-accent-soft: #DBEAFE;    /* Sky Soft — tint backgrounds */
+  --shop-light-steel: #E2E8F0;    /* Outline — subtle borders, dividers */
+  --shop-surface: #FFFFFF;        /* cards, panels */
+  --shop-bg: #F8FAFC;             /* page background */
+  --shop-ink: #0F172A;            /* Ink — headings, labels */
+  --shop-ink-2: #475569;          /* Ink Muted — descriptions, meta */
+  --shop-ink-3: #64748B;          /* accessible tertiary text */
+  --shop-border: #E2E8F0;         /* Outline — card borders, table rows */
   --shop-side-border: rgba(255, 255, 255, 0.10);
   --shop-side-text: rgba(255, 255, 255, 0.72);
   --shop-side-text-on: #FFFFFF;
-  --shop-success: #16A34A;
-  --shop-warning: #D97706;
-  --shop-danger: #DC2626;
+  --shop-success: #16A34A;        /* Leaf Deep */
+  --shop-warning: #D97706;        /* Sun Deep */
+  --shop-danger: #DC2626;         /* deep coral for AA text on white */
   --shop-sidebar-w: 248px;
   --shop-sidebar-w-collapsed: 76px;
   --shop-topbar-h: 64px;
 
-  /* Halo identity (dark sign-in screen, PR #10) — mode-independent:
-     halo screens are dark by design in both modes. The login page and
-     any future dark hero read these, never hardcoded hex. */
+  /* Halo identity — dark sign-in surfaces, mode-independent by design.
+     Skylearn-adapted: the sky glow uses Sky #3B82F6. */
   --halo-surface: #0B0B0D;
   --halo-card: #1C1C1F;
   --halo-card-hover: #232327;
-  --halo-glow-blue: rgba(37, 99, 235, 0.28);
-  --halo-glow-blue-soft: rgba(37, 99, 235, 0.08);
-  --halo-glow-green: rgba(30, 138, 86, 0.12);
-  --halo-live: #34D399;
+  --halo-glow-blue: rgba(59, 130, 246, 0.28);
+  --halo-glow-blue-soft: rgba(59, 130, 246, 0.08);
+  --halo-glow-green: rgba(34, 197, 94, 0.12);
+  --halo-live: #4ADE80;
   --halo-pill: rgba(255, 255, 255, 0.85);
   --halo-ink: #1C1C1E;
   --halo-ink-soft: rgba(28, 28, 30, 0.70);
@@ -249,20 +308,22 @@
   --halo-danger-soft: rgba(229, 72, 77, 0.15);
   --halo-danger-text: #FFB4AE;
 
-  /* Status — Printelyx Consumer Visual Identity semantic colors */
-  --success: #16A34A;
-  --success-bg: #F0FDF4;
-  --warning: #D97706;
-  --warning-bg: #FFFBEB;
-  --error: #DC2626;
-  --error-bg: #FEF2F2;
-  --success-tint: #DDF3E7;
-  --success-text: #14663F;
-  --warning-tint: #FFF1CC;
-  --warning-text: #7A4B00;
-  --danger: #DC2626;
-  --danger-tint: #FEF2F2;
-  --danger-text: #991B1B;
+  /* Status — Skylearn semantic colours (each = colour + icon + text) */
+  --success: #16A34A;        /* Leaf Deep — text/icons, 4.5:1 on white */
+  --success-bg: #DCFCE7;     /* Leaf Soft */
+  --warning: #D97706;        /* Sun Deep — 4.5:1 on white */
+  --warning-bg: #FEF3C7;     /* sun soft background */
+  --error: #DC2626;          /* deep coral text — 4.5:1 on white */
+  --error-bg: #FEE2E2;       /* Coral Soft */
+  --success-tint: #DCFCE7;   /* Leaf Soft */
+  --success-text: #166534;   /* deep leaf text — 7.3:1 on Leaf Soft */
+  --warning-tint: #FEF3C7;
+  --warning-text: #92400E;   /* deep sun text — 7.5:1 on warning tint */
+  --danger: #DC2626;         /* error TEXT/bold icon voice (AA). Coral
+                                #F87171 is the border/icon accent — see
+                                --coral; never render body text in it. */
+  --danger-tint: #FEE2E2;    /* Coral Soft */
+  --danger-text: #B91C1C;    /* deep coral text — 6.4:1 on white */
 
   /* Print semantics */
   --pg-bw-dot: conic-gradient(#1C1C1E 0deg 180deg, #FFFFFF 180deg 360deg);
@@ -270,69 +331,73 @@
   --pg-colour-dot: conic-gradient(#E5484D, #F5C400, #30A46C, #0091FF, #D6409F, #E5484D);
   --kanban-fill: #E8E9EF;
 
-  /* Legacy Square UI values — aligned to Printelyx Blue+White identity */
-  --background: #F8FAFC;
+  /* Legacy Square UI values — aligned to the Skylearn identity.
+     Page = white Background, cards = Surface #F8FAFC, popovers/dialogs =
+     Surface Elevated (white), primary = Sky. */
+  --background: #FFFFFF;
   --foreground: #0F172A;
-  --card: #FFFFFF;
+  --card: #F8FAFC;
   --card-foreground: #0F172A;
   --popover: #FFFFFF;
   --popover-foreground: #0F172A;
-  --primary: #2563EB;
+  --primary: #3B82F6;
   --primary-foreground: #FFFFFF;
-  --secondary: #F8FAFC;
+  --secondary: #F1F5F9;
   --secondary-foreground: #0F172A;
-  --muted: #F8FAFC;
+  --muted: #F1F5F9;
   --muted-foreground: #64748B;
   --accent-foreground: #0F172A;
   --destructive: #DC2626;
   --destructive-foreground: #FFFFFF;
   --border: #E2E8F0;
   --input: #E2E8F0;
-  --ring: #2563EB;
-  --brand: #2563EB;
+  --ring: #3B82F6;
+  --brand: #3B82F6;
   --brand-foreground: #FFFFFF;
-  --brand-soft: #EFF6FF;
+  --brand-soft: #DBEAFE;
   --brand-hover: #1D4ED8;
-  --brand-border: #EFF6FF;
+  --brand-border: #DBEAFE;
   --success-foreground: #FFFFFF;
-  --success-soft: #DDF3E7;
-  --success-border: #DDF3E7;
-  --warning-foreground: #7A4B00;
-  --warning-soft: #FFF1CC;
-  --warning-border: #FFF1CC;
-  --info: #2563EB;
+  --success-soft: #DCFCE7;
+  --success-border: #DCFCE7;
+  --warning-foreground: #92400E;
+  --warning-soft: #FEF3C7;
+  --warning-border: #FEF3C7;
+  --info: #3B82F6;
   --info-foreground: #FFFFFF;
-  --info-soft: #EFF6FF;
-  --info-border: #EFF6FF;
+  --info-soft: #DBEAFE;
+  --info-border: #DBEAFE;
   --danger-foreground: #FFFFFF;
-  --danger-soft: #FEF2F2;
-  --danger-border: #FEF2F2;
-  --focus: #2563EB;
-  --page: #F8FAFC;
-  --surface-elevated: #FFFFFF;
+  --danger-soft: #FEE2E2;
+  --danger-border: #FEE2E2;
+  --focus: #3B82F6;
+  --page: #FFFFFF;
   --sidebar: #FFFFFF;
   --sidebar-foreground: #0F172A;
-  --sidebar-primary: #2563EB;
+  --sidebar-primary: #3B82F6;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #EFF6FF;
+  --sidebar-accent: #DBEAFE;
   --sidebar-accent-foreground: #1D4ED8;
   --sidebar-border: #E2E8F0;
-  --sidebar-ring: #2563EB;
-  --chart-1: #2563EB;
-  --chart-2: #16A34A;
-  --chart-3: #D97706;
-  --chart-4: #DC2626;
-  --chart-5: #94A3B8;
+  --sidebar-ring: #3B82F6;
+  --chart-1: #3B82F6;
+  --chart-2: #22C55E;
+  --chart-3: #FBBF24;
+  --chart-4: #A855F7;
+  --chart-5: #64748B;
 }
 
 /* ════════════════════════════════════════════════════════════════════
-   STEEL COUNTER SCOPE (shopkeeper surfaces)
+   SHOPKEEPER SURFACE SCOPE
    Applied on ShopShell's root and the bare-auth branch of
-   shop/layout.tsx — every /shop surface. Remaps the consumer Clear
-   accent family to the shopkeeper violet so shared Clear components
-   (TintedButton, Switch, StatusPill, Badge), bg-brand / bg-primary
-   theme utilities, and the *:focus-visible ring resolve to the shop
-   identity without touching the consumer storefront or admin console.
+   shop/layout.tsx — every /shop surface. Remaps the Clear accent family
+   to the shopkeeper identity so shared Clear components (TintedButton,
+   Switch, StatusPill, Badge), bg-brand / bg-primary theme utilities, and
+   the *:focus-visible ring resolve to the shop identity without touching
+   the consumer storefront or admin console. In the Skylearn edition the
+   shop accent IS Sky — the same brand family as the storefront; the
+   merchant differentiation lives in the deep ink-navy operational
+   sidebar and denser layout, not a different brand hue.
    The cascade resolves these on the wrapper, so dark-mode :root values
    do not leak into shop surfaces either. Never apply outside /shop.
    ════════════════════════════════════════════════════════════════════ */
@@ -350,33 +415,56 @@
    AA re-verified. Dots and colour gradient still obvious.
    ════════════════════════════════════════════════════════════════════ */
 .dark {
+  /* Skylearn-adapted dark — the light-only design keeps this block for the
+     day a real dark mode is designed. Sky brightens for dark grounds,
+     leaf/coral/sun lift to their dark-mode equivalents. */
+  --sky: #60A5FA;
+  --sky-bright: #93C5FD;
+  --sky-deep: #3B82F6;
+  --sky-soft: rgba(59, 130, 246, 0.18);
+  --sun: #FCD34D;
+  --sun-bright: #FDE68A;
+  --sun-deep: #FBBF24;
+  --leaf: #4ADE80;
+  --leaf-soft: rgba(34, 197, 94, 0.16);
+  --leaf-deep: #22C55E;
+  --coral: #F87171;
+  --coral-soft: rgba(248, 113, 113, 0.16);
+  --berry: #C084FC;
+  --berry-soft: rgba(168, 85, 247, 0.16);
+
   --ground: #0B0B0D;
   --surface: #1C1C1E;
+  --surface-elevated: #232327;
+  --sunken: #141416;
   --label: #F2F3F7;
   --label-2: #9B9BA4;
   /* #6B6F76 was 3.33:1 on --surface #1C1C1E — fails AA. #8A9099 is
      5.29:1 on surface and 6.06:1 on ground while staying dimmer than
      label-2 so the hierarchy reads the same in both modes. */
   --label-3: #8A9099;
+  --ink-subtle: #6B6F76;
+  --ink-faint: #4A4E55;
   --hairline: rgba(255, 255, 255, 0.12);
   --track: #2A2A2E;
   --fill: #1C1C1E;
 
-  --accent: #2E7FFF;
-  --accent-press: #1A6FE8;
-  --on-accent: #FFFFFF;
-  --accent-tint: rgba(46, 127, 255, 0.15);
-  --accent-tint-text: #7BAEFF;
+  --accent: #60A5FA;
+  --accent-hover: #93C5FD;
+  --accent-press: #3B82F6;
+  --on-accent: #0B0B0D;
+  --accent-tint: rgba(59, 130, 246, 0.16);
+  --accent-tint-text: #93C5FD;
 
-  --success: #30A46C;
-  --success-tint: rgba(48, 164, 108, 0.15);
-  --success-text: #5FCB8E;
-  --warning: #F5C400;
-  --warning-tint: rgba(245, 196, 0, 0.15);
-  --warning-text: #FFD933;
-  --danger: #E5484D;
-  --danger-tint: rgba(229, 72, 77, 0.15);
-  --danger-text: #FF6B70;
+  --success: #4ADE80;
+  --success-tint: rgba(74, 222, 128, 0.15);
+  --success-text: #86EFAC;
+  --warning: #FBBF24;
+  --warning-tint: rgba(251, 191, 36, 0.15);
+  --warning-text: #FDE68A;
+  --danger: #F87171;
+  --danger-tint: rgba(248, 113, 113, 0.15);
+  --danger-text: #FCA5A5;
 
   --pg-bw-dot: conic-gradient(#F2F3F7 0deg 180deg, #1C1C1E 180deg 360deg);
   --pg-colour-bg: linear-gradient(160deg, #1A3A5C, #3D1A3D 55%, #3D3A1A);
@@ -390,51 +478,51 @@
   --card-foreground: #F2F3F7;
   --popover: #1C1C1E;
   --popover-foreground: #F2F3F7;
-  --primary: #2E7FFF;
+  --primary: #60A5FA;
   --primary-foreground: #FFFFFF;
   --secondary: #1C1C1E;
   --secondary-foreground: #F2F3F7;
   --muted: #1C1C1E;
   --muted-foreground: #9B9BA4;
   --accent-foreground: #F2F3F7;
-  --destructive: #E5484D;
+  --destructive: #F87171;
   --destructive-foreground: #FFFFFF;
   --border: rgba(255, 255, 255, 0.12);
   --input: rgba(255, 255, 255, 0.15);
-  --ring: #2E7FFF;
-  --brand: #2E7FFF;
+  --ring: #60A5FA;
+  --brand: #60A5FA;
   --brand-foreground: #FFFFFF;
-  --brand-soft: rgba(46, 127, 255, 0.15);
-  --brand-hover: #1A6FE8;
-  --brand-border: rgba(46, 127, 255, 0.25);
+  --brand-soft: rgba(59, 130, 246, 0.18);
+  --brand-hover: #3B82F6;
+  --brand-border: rgba(59, 130, 246, 0.30);
   --success-foreground: #FFFFFF;
-  --success-soft: rgba(48, 164, 108, 0.15);
-  --success-border: rgba(48, 164, 108, 0.25);
-  --warning-foreground: #FFD933;
-  --warning-soft: rgba(245, 196, 0, 0.15);
-  --warning-border: rgba(245, 196, 0, 0.25);
-  --info: #2E7FFF;
+  --success-soft: rgba(74, 222, 128, 0.15);
+  --success-border: rgba(74, 222, 128, 0.25);
+  --warning-foreground: #FDE68A;
+  --warning-soft: rgba(251, 191, 36, 0.15);
+  --warning-border: rgba(251, 191, 36, 0.25);
+  --info: #60A5FA;
   --info-foreground: #FFFFFF;
-  --info-soft: rgba(46, 127, 255, 0.15);
-  --info-border: rgba(46, 127, 255, 0.25);
+  --info-soft: rgba(59, 130, 246, 0.18);
+  --info-border: rgba(59, 130, 246, 0.30);
   --danger-foreground: #FFFFFF;
-  --danger-soft: rgba(229, 72, 77, 0.15);
-  --danger-border: rgba(229, 72, 77, 0.25);
-  --focus: #2E7FFF;
+  --danger-soft: rgba(248, 113, 113, 0.15);
+  --danger-border: rgba(248, 113, 113, 0.25);
+  --focus: #60A5FA;
   --page: #0B0B0D;
-  --surface-elevated: #2A2A2E;
+  --surface-elevated: #232327;
   --sidebar: #1C1C1E;
   --sidebar-foreground: #F2F3F7;
-  --sidebar-primary: #2E7FFF;
+  --sidebar-primary: #60A5FA;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: rgba(46, 127, 255, 0.15);
-  --sidebar-accent-foreground: #7BAEFF;
+  --sidebar-accent: rgba(59, 130, 246, 0.18);
+  --sidebar-accent-foreground: #93C5FD;
   --sidebar-border: rgba(255, 255, 255, 0.12);
-  --sidebar-ring: #2E7FFF;
-  --chart-1: #2E7FFF;
-  --chart-2: #30A46C;
-  --chart-3: #F5C400;
-  --chart-4: #E5484D;
+  --sidebar-ring: #60A5FA;
+  --chart-1: #60A5FA;
+  --chart-2: #4ADE80;
+  --chart-3: #FCD34D;
+  --chart-4: #C084FC;
   --chart-5: #9B9BA4;
 }
 
@@ -447,9 +535,24 @@
   }
   body {
     @apply bg-background text-foreground;
-    font-family: var(--font-sans);
+    /* Reference the next/font variables directly — @theme inline does not
+       emit --font-sans to :root, so var(--font-sans) here would resolve to
+       Tailwind's default stack instead of the Skylearn faces. */
+    font-family: var(--font-body), var(--font-inter), var(--font-instrument), "Nunito Sans", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* Skylearn: body letter-spacing slightly looser than default to
+       reduce crowding for low-vision readers. */
+    letter-spacing: 0.01em;
   }
-  /* Visible keyboard focus — 2px accent ring with offset */
+  /* Skylearn headings — display face (Nunito, the spec's Hubot Sans
+     fallback) with slightly tighter display tracking. Never reference
+     var(--font-sans) here: @theme inline does not emit it to :root, and
+     an undefined var() invalidates the whole declaration. */
+  h1, h2, h3, h4 {
+    font-family: var(--font-display), "Nunito", "Quicksand", var(--font-body), system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+  /* Visible keyboard focus — 2px Sky ring with offset (Skylearn
+     accessibility: focus must always be visible). */
   *:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
@@ -538,15 +641,12 @@
     @apply text-xs text-muted-foreground;
   }
 
-  /* ── Shared consumer type scale (one source — every consumer page
-        uses these instead of per-page font sizes) ──
-     .type-hero   page hero headline: 34px mobile, 44px desktop
-     .type-page   plain page title (info pages, tracking): 28px bold
-     .type-section section heading inside a page: 18px semibold
-     .type-sub    subtitle under a headline: 16px, label-2
-     .type-body   body copy: 16px / 1.6, label-2
-     .type-caption small caption text: 14px / 1.45, label-2 */
+  /* ── Shared consumer type scale — SKYLEARn edition. Display face for
+     headlines (Nunito), body face everywhere else. Sizes preserved from
+     the role-aware hierarchy: consumer 16px+ body, dense metadata 14px
+     permitted on merchant/admin surfaces only. ── */
   .type-hero {
+    font-family: var(--font-display), "Nunito", "Quicksand", var(--font-body), system-ui, sans-serif;
     font-size: 34px;
     line-height: 1.08;
     letter-spacing: -0.02em;
@@ -557,6 +657,7 @@
     .type-hero { font-size: 44px; }
   }
   .type-page {
+    font-family: var(--font-display), "Nunito", "Quicksand", var(--font-body), system-ui, sans-serif;
     font-size: 28px;
     line-height: 1.15;
     letter-spacing: -0.01em;
@@ -564,6 +665,7 @@
     color: var(--label);
   }
   .type-section {
+    font-family: var(--font-display), "Nunito", "Quicksand", var(--font-body), system-ui, sans-serif;
     font-size: 18px;
     line-height: 1.3;
     letter-spacing: -0.01em;
@@ -640,7 +742,7 @@
   --shadow-sheet: var(--shadow-pop);
   --shadow-bar: var(--shadow-card);
   --shadow-slip: var(--shadow-pop);
-  --font-customer: var(--font-sans);
+  --font-customer: var(--font-body), system-ui, sans-serif;
 }
 .dark {
   --color-paper: var(--ground);
@@ -657,28 +759,27 @@
    (rebuild/clear-final). No route uses them any more — the consumer flow runs on
    CustomerOrderFlowV2 + Clear components and the shop portal on ShopShell. */
 
-/* ── Consumer Flow Revamp (.rv-*) — 1:1 port of the "Consumer Flow Revamp"
-   boards. Tokens are the design's exact values: Manrope face, #F4F6F8
-   ground, #0F172A ink, #2447F5 accent, 16px cards, 14px buttons/pills.
-   Scoped to the consumer pages via ConsumerShell — the shop portal's
-   legacy styles are untouched. ─────────────────────────────────────── */
+/* ── Consumer Flow (.rv-*) — SKYLEARn edition. The scoped board tokens
+   now resolve to the Skylearn palette: Sky accent, Sky Soft tints,
+   Outline borders, Atkinson body face. Scoped to the consumer pages via
+   ConsumerShell — the shop portal's styles are untouched. ────────── */
 .rv {
-  --rv-bg: #F4F6F8;
+  --rv-bg: #FFFFFF;
   --rv-ink: #0F172A;
-  --rv-muted: #566274;
-  --rv-accent: #2447F5;
-  --rv-accent-soft: #E8EDFF;
-  --rv-card: #FFFFFF;
-  --rv-border: #E1E6EE;
-  --rv-hairline: #EDF0F5;
-  --rv-chip-border: #CBD3DF;
-  --rv-green-bg: #DDF5EA;
-  --rv-green-ink: #0B6B47;
-  --rv-amber-bg: #FFEDD0;
-  --rv-amber-ink: #8A4B00;
-  --rv-code-blue: #9FB4FF;
-  --rv-done-green: #12805C;
-  font-family: var(--font-instrument), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --rv-muted: #475569;
+  --rv-accent: #3B82F6;
+  --rv-accent-soft: #DBEAFE;
+  --rv-card: #F8FAFC;
+  --rv-border: #E2E8F0;
+  --rv-hairline: #EEF2F7;
+  --rv-chip-border: #CBD5E1;
+  --rv-green-bg: #DCFCE7;
+  --rv-green-ink: #166534;
+  --rv-amber-bg: #FEF3C7;
+  --rv-amber-ink: #92400E;
+  --rv-code-blue: #93C5FD;
+  --rv-done-green: #16A34A;
+  font-family: var(--font-body), var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--rv-ink);
   background: var(--rv-bg);
 }

@@ -49,13 +49,14 @@ const VARIANT_CLASSES: Record<ClearButtonVariant, string> = {
   primary: [
     'bg-[var(--accent)] text-[var(--on-accent)]',
     'hover:bg-[var(--accent-press)] active:bg-[var(--accent-press)]',
+    'shadow-[0_1px_2px_rgba(15,23,42,0.08)]',
   ].join(' '),
   tinted: [
     'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]',
     'hover:brightness-95 active:brightness-90',
   ].join(' '),
   destructive: [
-    'bg-[var(--surface)] text-[var(--danger)] border border-[var(--hairline)]',
+    'bg-[var(--surface)] text-[var(--danger)] border border-[var(--coral,#F87171)]',
     'hover:bg-[var(--fill)] active:bg-[var(--fill)]',
   ].join(' '),
   text: [
@@ -96,9 +97,10 @@ export const ClearButton = forwardRef<HTMLButtonElement, ClearButtonProps>(
         aria-busy={loading || undefined}
         className={[
           'relative inline-flex items-center justify-center text-center',
-          'rounded-full select-none whitespace-nowrap',
-          'transition-colors duration-150 ease-out',
-          'disabled:opacity-50 disabled:pointer-events-none',
+          'rounded-[var(--radius-button)] select-none whitespace-nowrap',
+          'transition-[background-color,box-shadow,transform] duration-[240ms]',
+          'ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.97]',
+          'disabled:opacity-50 disabled:pointer-events-none disabled:active:scale-100',
           VARIANT_CLASSES[variant],
           SIZE_CLASSES[size],
           className,

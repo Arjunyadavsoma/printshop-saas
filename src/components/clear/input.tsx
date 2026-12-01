@@ -110,14 +110,18 @@ export const Input = forwardRef<HTMLInputElement, ClearInputProps>(function Inpu
         aria-describedby={describedBy}
         className={[
           // 48px height + 16px text → no iOS zoom + thumb-friendly target.
-          // radius 12 (--radius-input), fill bg, label text colour.
+          // Skylearn inputs: 1px outline border, surface background, 8px
+          // radius (--radius-input). Focus paints a sky border + 4px
+          // sky-soft ring (handled below), error a coral border.
           'min-h-[48px] w-full px-3.5 py-3 text-base',
-          'rounded-[var(--radius-input)] border bg-[var(--fill)]',
+          'rounded-[var(--radius-input)] border bg-[var(--surface)]',
           'text-[var(--label)] placeholder:text-[var(--label-3)]',
-          'transition-colors duration-150',
+          'transition-[border-color,box-shadow] duration-[240ms]',
           'focus:outline-none',
-          // Error paints a danger border; otherwise transparent border (fill carries the shape).
-          error ? 'border-[var(--danger)]' : 'border-transparent',
+          // Focus: sky border + 4px sky-soft ring (Skylearn input spec).
+          'focus:border-[var(--accent)] focus:ring-[4px] focus:ring-[var(--accent-tint)]',
+          // Error paints a coral border; otherwise the outline hairline.
+          error ? 'border-[var(--coral,#F87171)]' : 'border-[var(--hairline)]',
         ].join(' ')}
         {...rest}
       />

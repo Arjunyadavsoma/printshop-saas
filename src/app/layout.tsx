@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter, Manrope } from "next/font/google";
+import { Atkinson_Hyperlegible, Nunito, JetBrains_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import "./clear.css";
@@ -12,26 +12,44 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { isClerkEnabled } from "@/lib/clerk";
 
 /**
- * Printelyx Consumer Visual Identity — Inter is the primary typeface.
- * Exposed as `--font-inter` (canonical, per the identity doc) and
- * `--font-instrument` (backward-compat alias so the existing Clear CSS,
- * which references var(--font-instrument), renders in Inter without edits).
- * Manrope remains the consumer-flow display face.
+ * SKYLEARn typography — Printelyx UI transformation.
+ *
+ * Body: Atkinson Hyperlegible — the spec's non-negotiable dyslexia-friendly
+ *   body face (open apertures, distinct b/d/p/q, weighted bottoms). Weights
+ *   400/700 are the full released range; UI `font-semibold` (600) resolves to
+ *   the nearest available weight (700) rather than a synthetic blur.
+ * Display: Nunito — the spec's first fallback for Hubot Sans (a commercial
+ *   Monotype face we cannot redistribute). Nunito shares the rounded
+ *   terminals and warmth with the full 200–1000 weight range.
+ * Mono: JetBrains Mono — timers, scores, codes, tabular data.
+ *
+ * Exposed canonically as --font-body / --font-display / --font-mono-skylearn,
+ * plus legacy aliases --font-inter (body) and --font-manrope (display) so all
+ * existing Clear CSS var(--font-instrument)/var(--font-manrope) references
+ * resolve to the Skylearn faces without per-file edits.
  */
-const inter = Inter({
+const atkinson = Atkinson_Hyperlegible({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-inter",
+  weight: ["400", "700"],
+  variable: "--font-body",
   display: "swap",
-  fallback: ["system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
+  fallback: ["Nunito Sans", "Inter", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
 });
 
-const manrope = Manrope({
+const nunito = Nunito({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700", "800"],
-  variable: "--font-manrope",
+  weight: ["400", "500", "600", "700", "800", "900"],
+  variable: "--font-display",
   display: "swap",
-  fallback: ["system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
+  fallback: ["Quicksand", "system-ui", "-apple-system", "Segoe UI", "Roboto", "sans-serif"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-mono-skylearn",
+  display: "swap",
+  fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
 });
 
 export const metadata: Metadata = {
@@ -74,7 +92,7 @@ export const viewport: Viewport = {
   // Single light entry: the Clear design has no dark mode (the PDF is
   // light-only and .ref-* hardcodes light colours), so the browser chrome
   // must never advertise a dark theme.
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#2563EB" }],
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#3B82F6" }],
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
@@ -99,8 +117,14 @@ export default function RootLayout({
       </head>
       <body
         suppressHydrationWarning
-        className={`${inter.variable} ${manrope.variable} antialiased bg-background text-foreground`}
-        style={{ ['--font-instrument' as string]: 'var(--font-inter)' } as React.CSSProperties}
+        className={`${atkinson.variable} ${nunito.variable} ${jetbrainsMono.variable} antialiased bg-background text-foreground`}
+        style={{
+          // Legacy aliases: Clear CSS references var(--font-inter) and
+          // var(--font-instrument); both now resolve to the Skylearn body
+          // face (Atkinson Hyperlegible). Display face is --font-display.
+          ['--font-inter' as string]: 'var(--font-body)',
+          ['--font-instrument' as string]: 'var(--font-body)',
+        } as React.CSSProperties}
       >
         <AuthProvider>
           {/*
