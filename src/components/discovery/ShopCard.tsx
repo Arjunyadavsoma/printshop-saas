@@ -78,9 +78,9 @@ export function ShopCard({ shop, showDistance = false, selected = false, onHover
   const colour = shop.pricingSummary?.colorA4PerPage;
 
   const statusChip = closed
-    ? <span className="rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">Closed</span>
+    ? <span className="rounded-full bg-[var(--warning-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--warning-text)]">Closed</span>
     : open
-      ? <span className="rounded-full bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-semibold text-[#15803D]">Open</span>
+      ? <span className="rounded-full bg-[var(--success-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success-text)]">Open</span>
       : <span className="rounded-full bg-[var(--ground)] px-2 py-0.5 text-[11px] font-semibold text-[var(--label-2)] border border-[var(--hairline)]">Hours not listed</span>;
 
   const waitLine = (() => {
@@ -145,7 +145,7 @@ export function ShopCard({ shop, showDistance = false, selected = false, onHover
             </p>
           )}
           {!accepting && (
-            <p className="mt-1 text-[12px] font-medium text-[#B45309]">Not accepting orders right now</p>
+            <p className="mt-1 text-[12px] font-medium text-[var(--warning-text)]">Not accepting orders right now</p>
           )}
 
           {/* Services */}

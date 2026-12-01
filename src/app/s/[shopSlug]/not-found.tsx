@@ -21,20 +21,20 @@ export default function ShopNotFound() {
           role="alert"
         >
           <div
-            className="flex size-14 items-center justify-center rounded-full bg-[rgb(0_111_166_/_0.12)] text-[var(--color-cyan-ink)]"
+            className="flex size-14 items-center justify-center rounded-full bg-[var(--accent-tint)] text-[var(--accent)]"
             aria-hidden="true"
           >
             <Store className="size-7" />
           </div>
-          <h2 className="mt-4 text-lg font-semibold text-[var(--color-ink)]">
+          <h2 className="mt-4 text-lg font-semibold text-[var(--label)]">
             Shop not found
           </h2>
-          <p className="mt-1 text-sm text-[var(--color-muted)] max-w-xs">
+          <p className="mt-1 text-sm text-[var(--label-2)] max-w-xs">
             The shop link is invalid or the shop is no longer listed. Scan the QR code at the shop again, or browse all shops.
           </p>
           <Link
-            href="/"
-            className="touch-target mt-5 inline-flex items-center justify-center rounded-[var(--radius-default)] bg-[var(--color-cyan-ink)] px-6 py-3 text-sm font-medium text-white min-h-[48px]"
+            href="/find-a-shop"
+            className="touch-target mt-5 inline-flex items-center justify-center rounded-[var(--radius-button)] bg-[var(--accent)] px-6 py-3 text-sm font-medium text-[var(--on-accent)] min-h-[48px]"
           >
             Browse all shops
           </Link>

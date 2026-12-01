@@ -440,7 +440,7 @@ export default function HomePage() {
           <div className="flex items-center justify-between px-1">
             <h2 className="text-[18px] font-semibold text-[var(--label)]">Shops near you</h2>
             <Link href="/find-a-shop" className="inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--accent)] hover:underline">
-              View all <ArrowRight className="size-3.5" aria-hidden="true" />
+              {filtered.length > 0 ? 'View all' : 'Browse shops'} <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>
           </div>
           <div className="mt-3">{shopsCard(true)}</div>
