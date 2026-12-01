@@ -65,6 +65,20 @@ export function middleware(req: NextRequest) {
   const printlatchOrigin = 'http://127.0.0.1:32191';
   const nativePrinterOrigin = 'http://127.0.0.1:32192';
 
+  // MapCN / MapLibre basemap hosts — the /find-a-shop shop map loads the
+  // free CARTO basemap: the style JSON from basemaps.cartocdn.com and the
+  // vector tiles + glyphs + sprite from tiles.basemaps.cartocdn.com (both
+  // styles — positron light + dark-matter dark — reference exactly these
+  // two hosts, verified against the published style documents; no other
+  // origin is needed). MapLibre fetches all of these over fetch/XHR, so
+  // they belong in connect-src only. The tile WORKER itself is self-hosted
+  // (/maplibre-gl-worker.mjs — see src/components/ui/map.tsx), so no
+  // script-src / worker-src additions are required: `worker-src 'self'
+  // blob:` already covers it. These two entries are the minimum possible;
+  // nothing is widened beyond the basemap.
+  const MAP_BASEMAP_ORIGINS =
+    'https://basemaps.cartocdn.com https://tiles.basemaps.cartocdn.com';
+
   // Clerk Frontend API origin + protection CDN — only added when Clerk is
   // configured (NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY set), mirroring the
   // Supabase gate.
@@ -92,8 +106,8 @@ export function middleware(req: NextRequest) {
     : '';
 
   const connectSrc = supabaseOrigin
-    ? `'self' ws: wss: blob: ${supabaseOrigin} ${printlatchOrigin} ${nativePrinterOrigin}${clerkOrigins ? ` ${clerkOrigins}` : ''}`
-    : `'self' ws: wss: blob: ${printlatchOrigin} ${nativePrinterOrigin}${clerkOrigins ? ` ${clerkOrigins}` : ''}`;
+    ? `'self' ws: wss: blob: ${supabaseOrigin} ${printlatchOrigin} ${nativePrinterOrigin} ${MAP_BASEMAP_ORIGINS}${clerkOrigins ? ` ${clerkOrigins}` : ''}`
+    : `'self' ws: wss: blob: ${printlatchOrigin} ${nativePrinterOrigin} ${MAP_BASEMAP_ORIGINS}${clerkOrigins ? ` ${clerkOrigins}` : ''}`;
   const imgSrc = supabaseOrigin
     ? `'self' data: blob: ${supabaseOrigin}`
     : "'self' data: blob:";

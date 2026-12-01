@@ -170,6 +170,27 @@ describe('CSP middleware — Supabase origin in connect-src (ROOT CAUSE FIX)', (
     }
   });
 
+  it('includes the MapCN basemap origins in connect-src (shop map tiles)', async () => {
+    // The /find-a-shop MapLibre map fetches the free CARTO basemap:
+    // style JSON from basemaps.cartocdn.com, vector tiles + glyphs +
+    // sprite from tiles.basemaps.cartocdn.com. Without these connect-src
+    // entries the browser CSP-blocks the style fetch → the map renders a
+    // blank canvas with no markers (verified 2026-12-01 during the MapCN
+    // migration). Regression guard for the minimal basemap CSP addition.
+    vi.resetModules();
+    const { middleware } = await import('@/middleware');
+    const { NextRequest } = await import('next/server');
+    const req = new NextRequest('http://localhost:3000/');
+    const res = middleware(req);
+    const csp = res.headers.get('Content-Security-Policy') ?? '';
+    expect(csp).toContain('https://basemaps.cartocdn.com');
+    expect(csp).toContain('https://tiles.basemaps.cartocdn.com');
+    // The basemap addition must not leak into script-src (the tile worker
+    // is self-hosted — no script/worker origins are needed).
+    const scriptSrc = /script-src ([^;]+)/.exec(csp)?.[1] ?? '';
+    expect(scriptSrc).not.toContain('cartocdn');
+  });
+
   it('includes the Supabase origin in connect-src when SUPABASE_URL is set', async () => {
     process.env.SUPABASE_URL = 'https://duyharicyurufmsjyhgs.supabase.co';
     // Re-import the middleware to pick up the env var.

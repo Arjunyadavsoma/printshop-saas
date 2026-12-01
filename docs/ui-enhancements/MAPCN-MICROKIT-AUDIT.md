@@ -96,3 +96,61 @@ Sources read: `https://www.mapcn.dev/llms.txt`, `/llm/map`, the official skill
 | `bun run lint` | pass (0 errors / 8 pre-existing warnings) |
 | `bunx vitest run` | 1228 passed, 4 skipped, 0 failed |
 | PG tier (`payment-connection-loss-phase4`, `payment-webhook-concurrency-phase3`, `upload-sessions-realtime`) | 23/23 pass after PG re-provision |
+
+## 8. Phase 2–4 implementation record (2026-12-01)
+
+**Phase 2 (commit `0d77dc2`)** — MapCN installed via the official shadcn CLI;
+tile worker self-hosted (`public/maplibre-gl-worker.mjs` + shared compat file,
+`setWorkerUrl` per the official pattern); no CSP existed at install time.
+
+**Phase 3–4 (this commit)** — `src/components/clear/shop-map.tsx` rewritten on
+MapCN/MapLibre with the identical `ShopMapProps` contract; Leaflet usage fully
+replaced (react-leaflet stays installed until final cleanup, per plan).
+Markers are real `<button>`s (keyboard focusable, named after the real shop);
+customer marker distinct; single controlled popup keyed to the selection with
+real fields only; `MapControls` (zoom) + custom Recenter (bottom-left, never
+re-requests geolocation); `MapSync` (fitBounds once, padded flyTo on selection
+so the popup always fits); `MapReadyGate` (markers mount only once the style
+has loaded — no mispositioned pins on degraded networks); error boundary for
+WebGL-less devices (map degrades, discovery never breaks).
+
+**Root-caused defects fixed along the way (with regression tests):**
+
+1. **CSP blocked the basemap** (`src/middleware.ts`): the production
+   Content-Security-Policy had no `connect-src` entries for the CARTO basemap,
+   so the map would have rendered a blank canvas with no markers in
+   production. Fix: added exactly `https://basemaps.cartocdn.com` (style JSON)
+   and `https://tiles.basemaps.cartocdn.com` (tiles/glyphs/sprite — the only
+   hosts both published styles reference, verified against the style
+   documents). Nothing else widened; the worker needed no additions
+   (self-hosted, covered by `worker-src 'self' blob:`). Regression test added
+   in `src/lib/upload-lifecycle.test.ts` (asserts both origins present AND
+   absent from script-src).
+2. **Popup close-on-click race**: MapLibre's default `closeOnClick: true` made
+   the popup race the marker's own opening click (the click bubbles to the map
+   canvas and fires a map `click`): fast interactions closed the popup the
+   instant it opened. Fix: `closeOnClick={false}` + `focusAfterOpen={false}`
+   (the MapCN controlled-popup example's exact pattern), closing via the X
+   button or by selecting another shop. Reproduced, root-caused via DOM
+   mutation traces + patched `Element.prototype.remove` stacks, fixed, covered
+   by the E2E suite.
+
+**Verification (all on the seeded disposable PostgreSQL, CI recipe):**
+
+- `tests/map-discovery.spec.ts` (new, committed): 6 tests × 3 viewport
+  projects = 18 runs → **12 passed, 6 skipped** (the unseeded-empty-state test
+  skips per environment, by design). Covers: map+markers+controls render,
+  popup with real data + list sync + single-popup invariant, keyboard
+  focus/Enter selection, permission-denied honest error, total basemap
+  failure never breaking discovery, 360px no-overflow.
+- Real-tile run (no mock, real CARTO): popup shows live data
+  ("Shri Sai Xerox · Open now · 12-4-5, Court Road, Kothi · 1.8 km · B&W ₹2/page
+  · Colour ₹5/page · View shop" → `/s/sai-xerox`), 11/11 tile requests OK,
+  zero failed requests, zero page errors. Screenshots captured
+  (`/tmp/map-final2.png`, `/tmp/find-a-shop-full.png`; not committed — the
+  repo ignores `*.png` by policy) and inspected with a vision model: basemap
+  with real Hyderabad street labels, Skylearn sky markers, clean popup,
+  no overlaps after the flyTo padding fix (marker ~106px from top, popup
+  140–322px inside the 380px map).
+- Full unit/integration suite: **1229 passed | 4 skipped** (baseline 1228 +
+  the new CSP test). `tsc --noEmit` clean.
