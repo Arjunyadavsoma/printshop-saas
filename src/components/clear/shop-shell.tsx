@@ -29,7 +29,7 @@ import { Badge } from './badge';
  * Printelyx Shopkeeper Desktop-First Visual Identity
  * (docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md)
  *
- * Steel-blue sidebar + blue-violet accents + desktop topbar.
+ * Deep ink-navy sidebar + Sky accents + desktop topbar (Skylearn edition).
  * Mobile keeps the existing top bar + 5-tab bottom nav.
  *
  * SINGLE-MOUNT: `{children}` is rendered exactly once, in the single
@@ -163,7 +163,7 @@ export function ShopSidebar({
         style={{ height: 'var(--shop-topbar-h)' }}
       >
         <span
-          className="size-7 rounded-[8px] bg-[var(--shop-accent)] grid place-items-center shrink-0 shadow-[0_0_0_3px_rgba(91,75,196,0.18)]"
+          className="size-7 rounded-[8px] bg-[var(--shop-accent)] grid place-items-center shrink-0 shadow-[0_0_0_3px_rgba(59,130,246,0.18)]"
           aria-hidden="true"
         >
           <span className="size-2 rounded-full bg-white" />

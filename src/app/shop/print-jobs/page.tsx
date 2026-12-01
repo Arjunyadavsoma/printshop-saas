@@ -74,7 +74,7 @@ function timeAgoShort(iso: string | null): string {
 
 /* Complete TaskStatus coverage (12 backend states) + safe fallback so an
  * unknown value can never render an empty/uncoloured pill. Status Trinity:
- * violet tint = in flight toward/inside the printer, success = printed,
+ * sky tint = in flight toward/inside the printer, success = printed,
  * warning = unknown outcome needing the operator, danger = failed,
  * muted = neutral/terminal-no-op. Every pill carries a text label. */
 const STATUS_LABEL: Record<string, string> = {

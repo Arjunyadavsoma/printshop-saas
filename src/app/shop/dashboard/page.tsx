@@ -111,7 +111,7 @@ function statusPillStatus(
     case 'awaiting_payment':
       return 'pending';
     // Phase 10 fix (issue: red status for paid orders): a PAID order is
-    // money-received and queued for print — the violet "in flight" accent
+    // money-received and queued for print — the sky "in flight" accent
     // pill, NEVER the red error pill. The missing case previously fell
     // through to default: 'error'.
     case 'paid':

@@ -118,7 +118,7 @@ function passwordStrength(p: string): { score: number; label: string; color: str
   if (/[0-9]/.test(p)) score++;
   if (/[^A-Za-z0-9]/.test(p)) score++;
   const labels = ['Too short', 'Weak', 'Fair', 'Good', 'Strong', 'Excellent'];
-  // Shopkeeper visual identity — steel-blue + blue-violet status palette.
+  // Shopkeeper visual identity — Skylearn ink-navy + Sky status palette.
   const colors = [
     'bg-[var(--shop-danger)]',
     'bg-[var(--shop-danger)]',

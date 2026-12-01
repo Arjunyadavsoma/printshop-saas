@@ -98,7 +98,7 @@ function pillStatus(
     case 'awaiting_payment':
       return 'pending';
     // Phase 10 fix (issue: red status for paid orders): paid = money received
-    // and queued for print — the violet in-flight pill, never red.
+    // and queued for print — the sky in-flight pill, never red.
     case 'paid':
       return 'printing';
     case 'printing':

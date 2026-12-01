@@ -26,7 +26,7 @@ const DEMO_ACCOUNTS: { email: string; label: string }[] = process.env.NODE_ENV =
  * /shop/login — shopkeeper entry screen.
  *
  * Light, desktop-first centered card using the Shopkeeper Desktop-First
- * Identity (steel-blue + blue-violet, white surface on a light neutral
+ * Identity (ink-navy + Sky, white surface on a light neutral
  * background). Two provider entry points: Google (real Clerk OAuth when
  * configured, otherwise an honest "Soon" button) and email (real POST
  * /api/v1/auth/login → JWT, role-based redirect). All auth is real —

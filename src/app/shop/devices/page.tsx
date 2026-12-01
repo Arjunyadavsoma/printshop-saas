@@ -894,7 +894,7 @@ interface DeviceCommandView {
 }
 
 const COMMAND_STATUS_META: Record<string, { label: string; cls: string }> = {
-  // Status Trinity only (DESIGN.md): violet tint for in-flight toward the
+  // Status Trinity only (DESIGN.md): sky tint for in-flight toward the
   // device, success for completed, danger for failed/rejected, muted for
   // neutral/terminal-no-op. Raw sky/amber/emerald/rose/zinc Tailwind colors
   // were replaced — they sat outside the --shop token set and outside the
