@@ -436,13 +436,16 @@ model DeviceCommand {
   agent           PrintAgent @relation(fields: [agentId], references: [id])
   commandType     String    // refresh_printers|pause|resume|cancel_job|retry_job|test_print|diagnostics
   payload         String    // JSON string — validated per command type
-  status          String    @default("requested") // requested|delivered|accepted|executing|succeeded|failed|outcome_unknown|expired|cancelled
+  status          String    @default("requested") // requested|delivered|accepted|executing|succeeded|failed|outcome_unknown|rejected|expired|cancelled
   initiatedBy     String    // user ID who sent the command
   result          String?   // JSON string with execution result/error
   idempotencyKey  String    @unique
   expiresAt       DateTime
   deliveredAt     DateTime?
   executedAt      DateTime?
+  // Unified-device-control ADR-7.3: how many times this command was handed
+  // to an agent (delivery-loop observability). Default 0; additive column.
+  deliveries      Int       @default(0)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
