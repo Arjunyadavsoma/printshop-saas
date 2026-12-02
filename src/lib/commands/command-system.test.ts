@@ -351,10 +351,12 @@ describe('Unified device control — issue route integration', () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.commandType).toBe('apply_printer_configuration');
-    expect(body.data.payload).toEqual({ printerId, colorMode: 'monochrome', paperSize: 'a4' });
-    // Persisted with the validated payload.
+    // The issue route enriches printer-scoped payloads with systemName so the
+    // agent can resolve the printer without a registry round-trip (0f10dc5).
+    expect(body.data.payload).toEqual({ printerId, systemName: 'Microsoft Print to PDF', colorMode: 'monochrome', paperSize: 'a4' });
+    // Persisted with the validated (enriched) payload.
     const row = await getContainer().db.findOne('deviceCommand', { id: body.data.commandId });
-    expect(JSON.parse((row as { payload: string }).payload)).toEqual({ printerId, colorMode: 'monochrome', paperSize: 'a4' });
+    expect(JSON.parse((row as { payload: string }).payload)).toEqual({ printerId, systemName: 'Microsoft Print to PDF', colorMode: 'monochrome', paperSize: 'a4' });
   });
 
   it('rejects a malformed payload with 400 and persists nothing', async () => {

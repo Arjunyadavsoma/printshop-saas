@@ -21,3 +21,22 @@ CREATE TABLE IF NOT EXISTS "DeviceConfigState" (
     CONSTRAINT "DeviceConfigState_pkey" PRIMARY KEY ("id")
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "DeviceConfigState_agentId_key" ON "DeviceConfigState"("agentId");
+
+-- FK to PrintAgent matching the datamodel relation (required → RESTRICT/CASCADE).
+-- Idempotent guard: databases that already applied the first revision of this
+-- migration (which shipped without the constraint) converge on re-run tooling;
+-- `prisma migrate deploy` itself never re-applies an applied migration, so the
+-- guard is defense-in-depth only.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'DeviceConfigState_agentId_fkey'
+          AND conrelid = '"DeviceConfigState"'::regclass
+    ) THEN
+        ALTER TABLE "DeviceConfigState"
+            ADD CONSTRAINT "DeviceConfigState_agentId_fkey"
+            FOREIGN KEY ("agentId") REFERENCES "PrintAgent"("id")
+            ON DELETE RESTRICT ON UPDATE CASCADE;
+    END IF;
+END $$;
