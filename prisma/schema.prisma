@@ -391,6 +391,7 @@ model PrintAgent {
   capabilities    String    @default("[]") // JSON array: ["queue.v2","ipp.lan"]
   agentName       String?                   // human-readable: "Ana's phone"
   printerPaths    PrinterPath[]
+  configState     DeviceConfigState?
   // ── Device linking (Phase 2, additive) ──
   // Stable client-generated GUID for the physical machine. NON-SECRET: a
   // dedupe/re-link/audit hint only — the token hash remains the credential.
@@ -451,6 +452,28 @@ model DeviceCommand {
 
   @@index([shopId, agentId, status])
   @@index([agentId, status])
+}
+
+/// Unified device control (ADR-10): per-device versioned desired-vs-applied
+/// configuration. The dashboard authors `desired` (version monotonically
+/// bumps); the agent pulls, applies, and acks `appliedVersion`.
+model DeviceConfigState {
+  id              String   @id @default(uuid())
+  agentId         String   @unique
+  agent           PrintAgent @relation(fields: [agentId], references: [id])
+  /// Monotonic desired version. 0 = never configured.
+  version         Int      @default(0)
+  /// Desired state JSON: {acceptNewJobs, defaultPrinterId, processingPrefs...}
+  desired         String   @default("{}")
+  desiredBy       String?
+  desiredAt       DateTime?
+  /// The version the agent last confirmed applied (acks advance this).
+  appliedVersion  Int      @default(0)
+  appliedAt       DateTime?
+  /// Structured failure applying `appliedVersion` (agent-reported).
+  applyError      String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 }
 
 model Subscription {
@@ -713,6 +736,17 @@ model Printer {
   jobs           PrintJob[]
   paths          PrinterPath[]
   printerUuid    String?   // IPP printer-uuid or mDNS UUID for merging
+  // ── Unified device control (ADR-9, CUPS vocabulary) — additive ──
+  // IPP keyword reasons array (coarse status + fine reasons, CUPS pattern):
+  // ["paused","offline","media-empty","toner-low",...]. Reported by agent.
+  stateReasons      String?
+  // Reported defaults alongside supported values (CUPS -supported/-default pairing)
+  defaultColorMode  String?   // monochrome|color
+  defaultDuplex     String?   // one-sided|two-sided-long-edge|two-sided-short-edge
+  defaultPaperSize  String?   // IPP media keyword, e.g. a4
+  // Desired-state (ADR-10): the dashboard-authored target. NULL = inherit.
+  desiredConfig     String?   // JSON: {colorMode,duplex,paperSize,copies,enabledForPrintelyx}
+  desiredVersion    Int?      // bumped on every desired change
 
   @@unique([shopId, systemName])
   @@index([shopId, enabled])
