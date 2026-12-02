@@ -22,6 +22,7 @@ import {
   LogOut,
   Home,
   type LucideIcon,
+  Printer as PrinterIcon,
 } from 'lucide-react';
 import { Badge } from './badge';
 
@@ -71,6 +72,7 @@ const NAV_SECTIONS: NavSection[] = [
       { href: '/shop/customers', label: 'Customers', icon: Users },
       { href: '/shop/services', label: 'Services', icon: Wrench },
       { href: '/shop/devices', label: 'Devices', icon: Monitor },
+      { href: '/shop/printers', label: 'Printers', icon: PrinterIcon },
     ],
   },
   {
@@ -92,6 +94,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/shop/customers': 'Customers',
   '/shop/services': 'Services',
   '/shop/devices': 'Devices',
+  '/shop/printers': 'Printers',
   '/shop/reports': 'Reports',
   '/shop/staff': 'Staff',
   '/shop/billing': 'Billing',
@@ -354,6 +357,7 @@ const TABS: Tab[] = [
   { href: '/shop/orders', label: 'Orders', icon: ClipboardList },
   { href: '/shop/payments', label: 'Payments', icon: CreditCard },
   { href: '/shop/devices', label: 'Devices', icon: Monitor },
+      { href: '/shop/printers', label: 'Printers', icon: PrinterIcon },
   { href: '/shop/settings', label: 'More', icon: MoreHorizontal },
 ];
 
