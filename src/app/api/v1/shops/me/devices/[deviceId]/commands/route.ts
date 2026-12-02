@@ -139,7 +139,7 @@ export const POST = withAuth(async (req, ctx, principal) => {
   if (def.entityRef === 'printer') {
     const printerId = (validatedPayload as { printerId?: string }).printerId;
     if (!printerId) throw new ValidationError('This command requires a payload.printerId.', { commandType: body.commandType });
-    const printer = await getContainer().db.findOne<{ id: string; shopId: string; agentId: string | null }>('printer', { id: printerId });
+    const printer = await getContainer().db.findOne<{ id: string; shopId: string; agentId: string | null; systemName: string }>('printer', { id: printerId });
     if (!printer || printer.shopId !== shopId) {
       throw new NotFoundError('Printer not found in your shop.');
     }
@@ -152,6 +152,10 @@ export const POST = withAuth(async (req, ctx, principal) => {
         { printerId, ownerDeviceId: printer.agentId, commandDeviceId: agent.id },
       );
     }
+    // Enrich the payload with the Windows queue name (systemName) so the
+    // agent can resolve the printer locally — it knows printers by name,
+    // not by the SaaS UUID (which only the server assigns).
+    validatedPayload.systemName = printer.systemName;
   }
   // get_printer_status carries an OPTIONAL printerId — check it only when present.
   if (body.commandType === 'get_printer_status') {
