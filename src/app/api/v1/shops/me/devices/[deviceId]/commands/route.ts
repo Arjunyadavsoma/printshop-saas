@@ -21,10 +21,10 @@ import {
  * Body: { commandType, payload?, idempotencyKey? }
  *
  * Unified-device-control (ADR-7) hardening on top of the prior 7-type route:
- *   - 24-type allowlist from the shared registry (single source of truth).
+ *   - 23-type allowlist from the shared registry (single source of truth).
  *   - SERVER-SIDE per-type payload validation (zod) — malformed payloads are
  *     rejected at issue time, never reach a device.
- *   - Capability gating: the 13 new types require the `commands.v2`
+ *   - Capability gating: the 16 new types require the `commands.v2`
  *     capability; issuing one to an old agent fails fast with an actionable
  *     "update the app" error instead of a command that silently expires.
  *   - Tenant-scoped entity refs: printer/job payloads are resolved against

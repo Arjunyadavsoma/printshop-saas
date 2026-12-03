@@ -22,6 +22,7 @@ import {
   LogOut,
   Home,
   Bell,
+  Activity,
   type LucideIcon,
   Printer as PrinterIcon,
 } from 'lucide-react';
@@ -81,6 +82,7 @@ const NAV_SECTIONS: NavSection[] = [
     heading: 'Manage',
     items: [
       { href: '/shop/reports', label: 'Reports', icon: BarChart3 },
+      { href: '/shop/diagnostics', label: 'Diagnostics', icon: Activity },
       { href: '/shop/staff', label: 'Staff', icon: UserCog },
       { href: '/shop/billing', label: 'Billing', icon: Receipt },
       { href: '/shop/settings', label: 'Settings', icon: Settings },
@@ -99,6 +101,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/shop/devices': 'Devices',
   '/shop/printers': 'Printers',
   '/shop/reports': 'Reports',
+  '/shop/diagnostics': 'Diagnostics',
   '/shop/staff': 'Staff',
   '/shop/billing': 'Billing',
   '/shop/settings': 'Settings',

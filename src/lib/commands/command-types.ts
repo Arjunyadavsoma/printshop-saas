@@ -5,13 +5,13 @@ import { z } from 'zod';
  * command type the shopkeeper can issue to a PrintEXE companion device.
  *
  * Unified-device-control program (docs/device-control/ARCHITECTURE-DECISIONS.md
- * ADR-7): the prior 7-type allowlist is EXTENDED to the full 24-command set of
+ * ADR-7): the prior 7-type allowlist is EXTENDED to the full 23-command set of
  * the program brief §9.5, with:
  *
  *   1. Per-type SERVER-SIDE zod payload validation (previously delegated to
  *      the companion — now the server rejects malformed payloads at issue
  *      time, before they ever reach a device).
- *   2. Capability gating: the 13 NEW types require the `commands.v2`
+ *   2. Capability gating: the 16 NEW types require the `commands.v2`
  *      capability, advertised by companions built for this program. Old
  *      agents (v1.0.x and earlier) never advertise it, so the issue route
  *      can reject up-front with an actionable "update the app" error, and
