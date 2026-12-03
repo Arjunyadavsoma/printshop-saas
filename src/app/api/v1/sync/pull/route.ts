@@ -9,6 +9,14 @@ import {
 /**
  * GET /api/v1/sync/pull?cursor=&limit= — device-token-authed.
  *
+ * ⚠️ FROZEN (unified-device-control ADR-15.5): this ISO-timestamp-cursor
+ * sync path receives NO NEW FEATURES. The canonical sync spine is the
+ * rev-cursor path — `GET /companion/shop-snapshot?cursor=<rev>` backed by
+ * the transactional outbox (`src/lib/sync/outbox.ts`) with gap-safe delta
+ * detection. This route stays functional for the installed agent base and
+ * is deprecated on a documented schedule once agent rev-cursor adoption is
+ * verified. Do not extend; new capabilities go on the rev-cursor path only.
+ *
  * Incremental pull of changes since the cursor for the device's shop.
  * The cursor is an ISO timestamp; the initial cursor is the epoch
  * (`1970-01-01T00:00:00Z`) which pulls everything on first sync.

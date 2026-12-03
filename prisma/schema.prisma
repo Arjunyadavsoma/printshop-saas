@@ -439,8 +439,12 @@ model DeviceCommand {
   shop            Shop      @relation(fields: [shopId], references: [id])
   agentId         String
   agent           PrintAgent @relation(fields: [agentId], references: [id])
-  commandType     String    // refresh_printers|pause|resume|cancel_job|retry_job|test_print|diagnostics
-  payload         String    // JSON string — validated per command type
+  // Canonical registry: src/lib/commands/command-types.ts (23 types; the
+  // legacy 7 — refresh_printers|pause|resume|cancel_job|retry_job|test_print|
+  // diagnostics — stay ungated for installed-base compatibility, the 13
+  // commands.v2 types are capability-gated). Never edit this allowlist here.
+  commandType     String
+  payload         String    // JSON string — validated per command type (zod, server-side)
   status          String    @default("requested") // requested|delivered|accepted|executing|succeeded|failed|outcome_unknown|rejected|expired|cancelled
   initiatedBy     String    // user ID who sent the command
   result          String?   // JSON string with execution result/error

@@ -88,6 +88,12 @@ interface PushResultEntry {
  *     business rules (payment verification, job dispatch, token allocation).
  *     The desktop MUST use those endpoints to mutate them — push returns
  *     `accepted: false` with a `reason` pointing to the right endpoint.
+ *
+ * FROZEN (unified-device-control ADR-15.5): this ISO-cursor sync path
+ * receives NO NEW FEATURES. The canonical sync spine is the rev-cursor
+ * outbox path (`GET /companion/shop-snapshot?cursor=<rev>`). This route
+ * stays functional for the installed agent base; deprecated on a documented
+ * schedule once agent rev-cursor adoption is verified. Do not extend.
  */
 export const POST = withDeviceAuth(async (req, _ctx, agentPrincipal) => {
   const body = PushSchema.parse(await req.json());
