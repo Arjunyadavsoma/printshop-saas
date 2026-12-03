@@ -21,6 +21,7 @@ import {
   MoreHorizontal,
   LogOut,
   Home,
+  Bell,
   type LucideIcon,
   Printer as PrinterIcon,
 } from 'lucide-react';
@@ -47,8 +48,8 @@ interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Optional pending-count badge (driven by orderCount / paymentCount). */
-  badge?: 'orders' | 'payments';
+  /** Optional pending-count badge (driven by orderCount / paymentCount / notificationCount). */
+  badge?: 'orders' | 'payments' | 'notifications';
 }
 
 interface NavSection {
@@ -64,6 +65,7 @@ const NAV_SECTIONS: NavSection[] = [
       { href: '/shop/orders', label: 'Orders', icon: ClipboardList, badge: 'orders' },
       { href: '/shop/print-jobs', label: 'Print Jobs', icon: FileText },
       { href: '/shop/payments', label: 'Payments', icon: CreditCard, badge: 'payments' },
+      { href: '/shop/notifications', label: 'Notifications', icon: Bell, badge: 'notifications' },
     ],
   },
   {
@@ -91,6 +93,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/shop/orders': 'Orders',
   '/shop/print-jobs': 'Print Jobs',
   '/shop/payments': 'Payments',
+  '/shop/notifications': 'Notifications',
   '/shop/customers': 'Customers',
   '/shop/services': 'Services',
   '/shop/devices': 'Devices',
@@ -120,9 +123,10 @@ function isActivePath(activePath: string, href: string): boolean {
 /* Sidebar count pill (shopkeeper tokens, not consumer Badge)          */
 /* ------------------------------------------------------------------ */
 
-function SidebarCountPill({ kind, count }: { kind: 'orders' | 'payments'; count: number }) {
+function SidebarCountPill({ kind, count }: { kind: 'orders' | 'payments' | 'notifications'; count: number }) {
   if (count <= 0) return null;
-  const bg = kind === 'payments' ? 'var(--shop-warning)' : 'var(--shop-accent)';
+  const bg =
+    kind === 'payments' ? 'var(--shop-warning)' : kind === 'notifications' ? 'var(--shop-danger)' : 'var(--shop-accent)';
   return (
     <span
       aria-label={`${count} pending`}
@@ -143,6 +147,7 @@ export interface ShopSidebarProps {
   shopName: string;
   orderCount?: number;
   paymentCount?: number;
+  notificationCount?: number;
   /** When true, the sidebar renders in its 76px collapsed (icon-only) form. */
   collapsed?: boolean;
 }
@@ -152,6 +157,7 @@ export function ShopSidebar({
   shopName,
   orderCount = 0,
   paymentCount = 0,
+  notificationCount = 0,
   collapsed = false,
 }: ShopSidebarProps) {
   return (
@@ -210,7 +216,9 @@ export function ShopSidebar({
                     ? orderCount
                     : item.badge === 'payments'
                       ? paymentCount
-                      : 0;
+                      : item.badge === 'notifications'
+                        ? notificationCount
+                        : 0;
                 return (
                   <Link
                     key={item.href}
@@ -427,12 +435,14 @@ export function ShopShell({
   children,
   orderCount,
   paymentCount,
+  notificationCount,
 }: {
   shopName: string;
   activePath: string;
   children: ReactNode;
   orderCount?: number;
   paymentCount?: number;
+  notificationCount?: number;
 }) {
   // Sidebar collapse state — persisted to localStorage. Read on mount to
   // avoid an SSR/CSR mismatch; default to expanded.
@@ -480,6 +490,7 @@ export function ShopShell({
         shopName={shopName}
         orderCount={orderCount}
         paymentCount={paymentCount}
+        notificationCount={notificationCount}
         collapsed={effectiveCollapsed}
       />
       <div className="flex-1 flex flex-col min-w-0">

@@ -270,9 +270,38 @@ export class NotificationRepository extends BaseRepository<NotificationRow> {
     return this.findMany({ shopId, readAt: null }, { order: ['createdAt', 'desc'], limit });
   }
 
+  /**
+   * Recent notifications regardless of read state (newest first) — the
+   * shopkeeper Notifications page and the companion (Windows) read surface
+   * both render a merged stream: unread rows emphasized, recently-read rows
+   * dimmed below them.
+   */
+  async recentForShop(shopId: string, limit = 50): Promise<NotificationRow[]> {
+    return this.findMany({ shopId }, { order: ['createdAt', 'desc'], limit });
+  }
+
+  /** Count of unread rows — drives the sidebar/tab badges. */
+  async unreadCount(shopId: string): Promise<number> {
+    return (await this.findMany({ shopId, readAt: null })).length;
+  }
+
   async markRead(shopId: string, id: string): Promise<NotificationRow | null> {
     const [updated] = await this.updateWhere({ shopId, id }, { readAt: new Date(), updatedAt: new Date() });
     return updated ?? null;
+  }
+
+  /**
+   * Mark every unread notification of the shop as read ("Mark all read").
+   * Returns the number of rows transitioned. Notifications are shop-scoped
+   * (no per-user read state in the model), so this clears the stream for the
+   * whole shop — matching how the badges and the Windows surface read them.
+   */
+  async markAllRead(shopId: string): Promise<number> {
+    const updated = await this.updateWhere(
+      { shopId, readAt: null },
+      { readAt: new Date(), updatedAt: new Date() },
+    );
+    return updated.length;
   }
 }
 
