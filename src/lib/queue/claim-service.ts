@@ -7,15 +7,40 @@
  * - Claim sets a lease (60s, renewed by 15s heartbeats).
  * - Lease expiry before PRINTED → status UNCERTAIN (never auto-retry).
  * - "Pull back from PC": allowed only if PC reports not-yet-started.
+ * - Unified-device-control ADR-11: claims are DELIVERIES — paced by a capped
+ *   backoff ladder when released (never flat/instant re-offer), bounded by a
+ *   per-device in-flight cap, and parked terminal-with-reason when the
+ *   ladder is exhausted. Uncertain outcomes are never auto-retried/parked.
  */
 
 import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { AppError, NotFoundError, ForbiddenError } from '@platform/core/errors';
 import { resolveDownloadUrl, DEVICE_DOWNLOAD_TTL_SECONDS } from '@/lib/api/download-url';
+import {
+  ladderExhausted,
+  ladderExhaustionReason,
+  nextClaimAtFor,
+  MAX_IN_FLIGHT_PER_DEVICE,
+} from '@/lib/queue/delivery-ladder';
 
 const LEASE_DURATION_MS = 60 * 1000; // 60 seconds
 const LEASE_RENEW_MS = 60 * 1000; // extend by 60s on renewal
+
+/** Count a device's ACTIVE claims (dispatched|printing) across both claim
+ *  column sets: mobile claims (claimedByAgentId) and PC status-claims
+ *  (agentId). ADR-11.2 — the explicit MaxAckPending analog. */
+export async function countInFlightClaims(agentId: string): Promise<number> {
+  const db = getContainer().db;
+  const active = await db.findMany('PrintJob', {
+    status: { in: ['dispatched', 'printing'] },
+  }, { limit: 1000 });
+  let count = 0;
+  for (const row of active as Array<Record<string, unknown>>) {
+    if (row.claimedByAgentId === agentId || row.agentId === agentId) count++;
+  }
+  return count;
+}
 
 export interface ClaimResult {
   taskId: string;
@@ -63,6 +88,27 @@ export async function claimTask(
   const claimedBy = t.claimedByAgentId as string | null;
   const version = t.version as number;
 
+  // ── ADR-11.1 — delivery backoff guard: a released job inside its backoff
+  // window is NOT claimable (the ladder paces re-delivery; never a flat
+  // instant re-offer). Uncertain states can never reach this point (claim
+  // is only legal from queued/held — the guard below enforces that).
+  const nextClaimAt = t.nextClaimAt as Date | null;
+  if (nextClaimAt && nextClaimAt.getTime() > Date.now()) {
+    throw new ForbiddenError(
+      `Job is in delivery backoff until ${nextClaimAt.toISOString()} (retry pacing, ADR-11)`,
+    );
+  }
+
+  // ── ADR-11.2 — per-device in-flight cap (MaxAckPending analog): a device
+  // holding MAX_IN_FLIGHT_PER_DEVICE active claims gets no more work until
+  // it acks (completes/fails) or releases one.
+  const inFlight = await countInFlightClaims(agentId);
+  if (inFlight >= MAX_IN_FLIGHT_PER_DEVICE) {
+    throw new ForbiddenError(
+      `Device in-flight cap reached (${inFlight} active claims, max ${MAX_IN_FLIGHT_PER_DEVICE}) — complete or release a job first (ADR-11)`,
+    );
+  }
+
   // Precondition: task must be queued or held
   if (status !== 'queued' && !(status === 'queued' && isHeld)) {
     if (status === 'dispatched' || status === 'printing') {
@@ -90,6 +136,10 @@ export async function claimTask(
       version: version + 1,
       lastExecutorKind: executorKind,
       status: 'dispatched', // mark as dispatched so PC doesn't pick it up
+      // ADR-11.1: this claim is delivery #attempts+1; a successful claim
+      // clears any residual backoff marker (ladder re-arms only on release).
+      attempts: (t.attempts as number | undefined ?? 0) + 1,
+      nextClaimAt: null,
     }
   );
 
@@ -242,15 +292,36 @@ export async function releaseClaim(taskId: string, agentId: string): Promise<voi
     );
   }
 
+  // ── ADR-11.1 — delivery ladder on release. The delivery count is
+  // `attempts` (incremented at claim). Exhausted ladder → park TERMINAL
+  // 'failed' with a machine-readable reason (CUPS discipline: cap →
+  // terminal-with-reason — never an infinite re-offer loop). Otherwise the
+  // job returns to 'queued' but is not re-claimable until nextClaimAt.
+  // UNCERTAINTY INVARIANT: release is only legal from dispatched/printing
+  // (guard above); uncertain/needs_review jobs never reach this code.
+  const attempts = (t.attempts as number | undefined) ?? 0;
+  const exhausted = ladderExhausted(attempts);
+  const nextClaimAt = exhausted ? null : nextClaimAtFor(attempts);
+
   const updated = await db.update(
     'PrintJob',
     { id: taskId, version, claimedByAgentId: agentId },
-    {
-      claimedByAgentId: null,
-      claimLeaseExpiresAt: null,
-      status: 'queued', // back to queue
-      version: version + 1,
-    },
+    exhausted
+      ? {
+          claimedByAgentId: null,
+          claimLeaseExpiresAt: null,
+          status: 'failed',
+          lastError: ladderExhaustionReason(attempts),
+          nextClaimAt: null,
+          version: version + 1,
+        }
+      : {
+          claimedByAgentId: null,
+          claimLeaseExpiresAt: null,
+          status: 'queued', // back to queue
+          nextClaimAt,      // …but paced by the ladder (ADR-11.1)
+          version: version + 1,
+        },
   );
 
   if (!updated || (Array.isArray(updated) && updated.length === 0)) {
@@ -262,10 +333,12 @@ export async function releaseClaim(taskId: string, agentId: string): Promise<voi
   try {
     await repos.audit.log({
       shopId: t.shopId as string,
-      action: 'queue.release',
+      action: exhausted ? 'queue.ladder_exhausted' : 'queue.release',
       entityType: 'PrintJob',
       entityId: taskId,
-      metadata: { agentId },
+      metadata: exhausted
+        ? { agentId, attempts, reason: ladderExhaustionReason(attempts) }
+        : { agentId, attempts, nextClaimAt: nextClaimAt?.toISOString() ?? null },
     });
   } catch { /* best-effort */ }
 }

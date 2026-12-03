@@ -6,6 +6,7 @@ import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { NotFoundError } from '@platform/core/errors';
 import { shopChannel } from '@platform/core/interfaces';
+import { MAX_IN_FLIGHT_PER_DEVICE } from '@/lib/queue/delivery-ladder';
 
 const StatusSchema = z.object({
   status: z.enum(['printing', 'completed', 'failed', 'needs_review']),
@@ -70,6 +71,27 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
     }
 
     if (body.status === 'printing') {
+      // ── ADR-11.1 — delivery backoff guard (PC claim path). A job inside
+      // its release-ladder window must not be re-claimed; the PC treats this
+      // like any other skip (its local queue keeps the job parked).
+      const nextClaimAt = (job as unknown as Record<string, unknown>).nextClaimAt as Date | null | undefined;
+      if (nextClaimAt && new Date(nextClaimAt).getTime() > Date.now()) {
+        return ok({
+          jobId: id,
+          skipped: true,
+          reason: `job is in delivery backoff until ${new Date(nextClaimAt).toISOString()} — retry pacing (ADR-11)`,
+        });
+      }
+      // ── ADR-11.2 — per-device in-flight cap (MaxAckPending analog).
+      const { countInFlightClaims } = await import('@/lib/queue/claim-service');
+      const inFlight = await countInFlightClaims(agent.id);
+      if (inFlight >= MAX_IN_FLIGHT_PER_DEVICE) {
+        return ok({
+          jobId: id,
+          skipped: true,
+          reason: `device in-flight cap reached (${inFlight} active claims, max ${MAX_IN_FLIGHT_PER_DEVICE}) — complete or release a job first (ADR-11)`,
+        });
+      }
       // ATOMIC CLAIM: conditional update WHERE id AND status='queued'.
       // Only one concurrent agent's update will affect a row; the loser
       // gets an empty result → skipped. This is atomic at the DB level
@@ -77,7 +99,13 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
       const claimed = await container.db.update(
         'printJob',
         { id, shopId, status: 'queued' },
-        { status: 'printing', agentId: agent.id, startedAt: now },
+        {
+          status: 'printing', agentId: agent.id, startedAt: now,
+          // ADR-11.1: PC claim = a delivery; count it and clear any residual
+          // backoff marker (the ladder re-arms on release, not on claim).
+          attempts: ((((job as unknown as Record<string, unknown>).attempts) as number | undefined) ?? 0) + 1,
+          nextClaimAt: null,
+        },
       );
       if (claimed.length === 0) {
         // Distinguish crash-leftover from a live multi-device race loss: the

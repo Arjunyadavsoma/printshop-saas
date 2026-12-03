@@ -336,6 +336,9 @@ model PrintJob {
   printedAt   DateTime?
   status      String    @default("queued")
   attempts    Int       @default(0)
+  // Unified-device-control ADR-11.1: delivery backoff ladder — before this
+  // timestamp a released job must not be re-claimed (null = claimable now).
+  nextClaimAt DateTime?
   lastError   String?
   queuedAt    DateTime  @default(now())
   startedAt   DateTime?
@@ -360,6 +363,7 @@ model PrintJob {
   @@index([printerId])
   @@index([shopId, isHeld, priority, position])
   @@index([claimedByAgentId])
+  @@index([status, nextClaimAt])
 }
 
 model PrintAgent {
