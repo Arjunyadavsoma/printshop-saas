@@ -13,6 +13,7 @@ import { authFetch } from '../auth';
 import { useCallback, useEffect, useState } from 'react';
 import {
   Monitor, RefreshCw, Smartphone, Stethoscope, Activity as ActivityIcon, Pencil,
+  RotateCw, Signal, PowerOff,
 } from 'lucide-react';
 import {
   Chip, ConfirmDialog, DetailDrawer, EmptyState, ErrorState, KeyValue, MetricCard,
@@ -142,6 +143,10 @@ function DeviceDetailDrawer({
   const [renameValue, setRenameValue] = useState('');
   const [renameInit, setRenameInit] = useState<string | null>(null);
   const [confirmDisable, setConfirmDisable] = useState(false);
+  // Phase C: restart_application is HIGH-RISK — the button only fires after
+  // this explicit confirmation dialog (the API requires payload.confirm=true
+  // regardless, so a stray click can never restart the app).
+  const [confirmRestart, setConfirmRestart] = useState(false);
   const { busy, run } = useApiAction();
 
   const loadCommands = useCallback(async () => {
@@ -174,14 +179,21 @@ function DeviceDetailDrawer({
         body: JSON.stringify(body),
       });
       return res;
-    }, { onDone: onChanged });
+    }, {
+      // A rename also enqueues a rename_device command (Phase C) — refresh
+      // the history so the command's real lifecycle is visible immediately.
+      onDone: () => {
+        onChanged();
+        void loadCommands();
+      },
+    });
 
-  const sendCommand = (op: string) =>
+  const sendCommand = (op: string, payload?: Record<string, unknown>) =>
     run(async () => {
       const res = await authFetch(`/api/console/devices/${device!.id}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ op }),
+        body: JSON.stringify(payload ? { op, payload } : { op }),
       });
       return res;
     }, { onDone: () => void loadCommands() });
@@ -285,6 +297,32 @@ function DeviceDetailDrawer({
               >
                 <Stethoscope className="size-3.5" aria-hidden="true" /> Run diagnostics
               </button>
+              {/* ── Phase C: device-side self-healing commands ── */}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void sendCommand('restart_sync')}
+                className="flex h-[var(--px-control-h)] items-center gap-1.5 rounded-[var(--px-radius-sm)] border border-[var(--px-border-strong)] px-3 text-[13px] font-bold text-[var(--px-ink-2)] hover:bg-[var(--px-surface-2)] disabled:opacity-40"
+              >
+                <RotateCw className="size-3.5" aria-hidden="true" /> Restart sync
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void sendCommand('refresh_cloud_connection')}
+                className="flex h-[var(--px-control-h)] items-center gap-1.5 rounded-[var(--px-radius-sm)] border border-[var(--px-border-strong)] px-3 text-[13px] font-bold text-[var(--px-ink-2)] hover:bg-[var(--px-surface-2)] disabled:opacity-40"
+              >
+                <Signal className="size-3.5" aria-hidden="true" /> Refresh connection
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirmRestart(true)}
+                className="flex h-[var(--px-control-h)] items-center gap-1.5 rounded-[var(--px-radius-sm)] border px-3 text-[13px] font-bold"
+                style={{ borderColor: 'var(--px-danger-border)', color: 'var(--px-danger-ink)' }}
+              >
+                <PowerOff className="size-3.5" aria-hidden="true" /> Restart app
+              </button>
               {device.isEnabled ? (
                 <button
                   type="button"
@@ -382,6 +420,23 @@ function DeviceDetailDrawer({
         onConfirm={async () => {
           setConfirmDisable(false);
           await patch({ isEnabled: false });
+        }}
+      />
+
+      {/* Phase C: HIGH-RISK restart confirmation — required before the
+          restart_application command is sent (the API double-checks with
+          payload.confirm=true). */}
+      <ConfirmDialog
+        open={confirmRestart}
+        onOpenChange={setConfirmRestart}
+        title={`Restart PrintEXE on ${device.name}?`}
+        description="This will restart PrintEXE on the device. Continue? The app closes and relaunches itself — queued jobs are preserved locally and resume after the restart."
+        confirmLabel={busy ? 'Restarting…' : 'Restart app'}
+        destructive
+        busy={busy}
+        onConfirm={async () => {
+          setConfirmRestart(false);
+          await sendCommand('restart_application', { confirm: true });
         }}
       />
     </>

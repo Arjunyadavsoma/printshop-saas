@@ -112,6 +112,11 @@ interface CommandOption {
   description: string;
   /** Lucide icon node rendered before the label. */
   icon: React.ReactNode;
+  /** HIGH-RISK commands (Phase C) render destructive and open a
+   *  confirmation dialog before emission — restart_application requires
+   *  payload { confirm: true } server-side, so the dialog is not optional
+   *  decoration: without it the API rejects the request. */
+  requiresConfirmation?: boolean;
 }
 
 const COMMAND_OPTIONS: CommandOption[] = [
@@ -145,6 +150,26 @@ const COMMAND_OPTIONS: CommandOption[] = [
     description: 'Collect health info from the companion (printer, spooler, OS).',
     icon: <TerminalSquare className="size-4" aria-hidden="true" />,
   },
+  // ── Phase C.1: device-side self-healing commands ──
+  {
+    type: 'restart_sync',
+    label: 'Restart sync',
+    description: 'Restart the companion’s sync engine (self-healing).',
+    icon: <RefreshCw className="size-4" aria-hidden="true" />,
+  },
+  {
+    type: 'refresh_cloud_connection',
+    label: 'Refresh cloud connection',
+    description: 'Re-establish the cloud socket and heartbeat.',
+    icon: <Wifi className="size-4" aria-hidden="true" />,
+  },
+  {
+    type: 'restart_application',
+    label: 'Restart app',
+    description: 'Restart PrintEXE on the device. Requires confirmation.',
+    icon: <AlertTriangle className="size-4" aria-hidden="true" />,
+    requiresConfirmation: true,
+  },
 ];
 
 /** Pairing ticket lifetime is 5 minutes server-side; mirror it client-side. */
@@ -176,6 +201,11 @@ export default function ShopDevicesPage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   /** Tracks the device + commandType currently being dispatched. */
   const [sendingCommand, setSendingCommand] = useState<string | null>(null);
+  // ── Phase C: restart_application confirmation ──
+  // The HIGH-RISK command is only emitted after the shopkeeper confirms
+  // this dialog; the emission then carries payload { confirm: true } which
+  // the API requires (a stray dropdown click can never restart the app).
+  const [restartTarget, setRestartTarget] = useState<Device | null>(null);
 
   // Document title — kept in sync so browser tabs reflect the page.
   useEffect(() => {
@@ -318,7 +348,7 @@ export default function ShopDevicesPage() {
 
   // ── Per-device actions ───────────────────────────────────────────────
   const sendCommand = useCallback(
-    async (device: Device, commandType: string) => {
+    async (device: Device, commandType: string, payload?: Record<string, unknown>) => {
       setSendingCommand(commandType + ':' + device.id);
       try {
         const r = await api.request<{
@@ -327,7 +357,7 @@ export default function ShopDevicesPage() {
         }>(
           'POST',
           `/api/v1/shops/me/devices/${device.id}/commands`,
-          { body: { commandType } },
+          { body: payload ? { commandType, payload } : { commandType } },
         );
         if (r.status >= 200 && r.status < 300 && r.data?.data) {
           const replayed = r.data.data.idempotentReplay;
@@ -744,7 +774,12 @@ export default function ShopDevicesPage() {
                 })
               }
               onToggleEnabled={() => void toggleEnabled(device)}
-              onSendCommand={(commandType) => void sendCommand(device, commandType)}
+              onSendCommand={(opt) => {
+                // Phase C: HIGH-RISK commands route through the confirmation
+                // dialog instead of firing directly from the dropdown.
+                if (opt.requiresConfirmation) setRestartTarget(device);
+                else void sendCommand(device, opt.type);
+              }}
               onRevoke={() => setRevokeTarget(device)}
               isToggling={togglingId === device.id}
               sendingCommandKey={sendingCommand}
@@ -764,6 +799,45 @@ export default function ShopDevicesPage() {
         onCopy={(which) => void copyToClipboard(which)}
         onRegenerate={() => void beginPairing()}
       />
+
+      {/* Restart-application confirmation (Phase C) — the HIGH-RISK
+          restart_application command is emitted with payload { confirm: true }
+          only after this explicit confirmation. */}
+      <AlertDialog
+        open={!!restartTarget}
+        onOpenChange={(open) => {
+          if (!open) setRestartTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Restart PrintEXE on {restartTarget ? `"${restartTarget.name}"` : 'this device'}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This will restart PrintEXE on the device. Continue? The app
+              closes and relaunches itself — the local print queue is
+              preserved and resumes after the restart. The device briefly
+              goes offline during the restart.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-[44px]">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-[44px] bg-danger text-danger-foreground hover:bg-danger/90"
+              onClick={(e) => {
+                e.preventDefault();
+                const target = restartTarget;
+                setRestartTarget(null);
+                if (target) void sendCommand(target, 'restart_application', { confirm: true });
+              }}
+            >
+              <AlertTriangle className="size-4" aria-hidden="true" />
+              Restart app
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Revoke confirmation */}
       <AlertDialog
@@ -865,7 +939,7 @@ interface DeviceCardProps {
   onRenameCancel: () => void;
   onRenameSave: (nextName: string) => void;
   onToggleEnabled: () => void;
-  onSendCommand: (commandType: string) => void;
+  onSendCommand: (opt: CommandOption) => void;
   onRevoke: () => void;
   isToggling: boolean;
   /** Format: `${commandType}:${deviceId}` — used to show a spinner on the
@@ -973,6 +1047,16 @@ const COMMAND_TYPE_LABELS: Record<string, string> = {
   retry_job: 'Reprint job',
   test_print: 'Test print',
   diagnostics: 'Diagnostics',
+  // ── Phase C.1 ──
+  rename_device: 'Rename device',
+  rename_printer: 'Rename printer',
+  set_default_printer: 'Set default printer',
+  enable_printer: 'Enable printer',
+  disable_printer: 'Disable printer',
+  apply_printer_settings: 'Apply printer settings',
+  restart_sync: 'Restart sync',
+  refresh_cloud_connection: 'Refresh cloud connection',
+  restart_application: 'Restart app',
 };
 
 function CommandsPanel({ api, deviceId }: { api: ReturnType<typeof useApiClient>; deviceId: string }) {
@@ -1301,10 +1385,14 @@ function DeviceCard({
                   {COMMAND_OPTIONS.map((opt) => (
                     <DropdownMenuItem
                       key={opt.type}
-                      onSelect={() => onSendCommand(opt.type)}
+                      onSelect={() => onSendCommand(opt)}
                       className="min-h-[44px] flex-col items-start gap-0.5 py-2"
                     >
-                      <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+                      <span
+                        className={`flex items-center gap-2 text-sm font-medium ${
+                          opt.requiresConfirmation ? 'text-danger' : 'text-foreground'
+                        }`}
+                      >
                         {opt.icon}
                         {opt.label}
                       </span>

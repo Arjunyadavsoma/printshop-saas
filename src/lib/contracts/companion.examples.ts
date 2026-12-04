@@ -89,9 +89,54 @@ export const EXAMPLES: Record<string, unknown[]> = {
   commandAckResponse: [
     { success: true, data: { commandId: 'c1d2e3f4-1111-4222-8333-444455556666', status: 'succeeded', updatedAt: '2026-11-20T12:31:00.000Z' } },
   ],
-  commandIssueRequest: [{ commandType: 'refresh_printers', payload: {} }, { commandType: 'cancel_job', payload: { jobId: '0a0b0c0d-1111-4222-8333-444455556666' }, idempotencyKey: 'dash-2026-11-20-0007' }],
+  commandIssueRequest: [
+    { commandType: 'refresh_printers', payload: {} },
+    { commandType: 'cancel_job', payload: { jobId: '0a0b0c0d-1111-4222-8333-444455556666' }, idempotencyKey: 'dash-2026-11-20-0007' },
+    // ── Phase C.1 remote-management examples ──
+    { commandType: 'rename_device', payload: { name: 'Front-desk PC' } },
+    { commandType: 'set_default_printer', payload: { purpose: 'color', printerId: '9a8b7c6d-1111-4222-8333-444455556666' } },
+    {
+      commandType: 'apply_printer_settings',
+      payload: {
+        printerId: '9a8b7c6d-1111-4222-8333-444455556666',
+        settings: { defaultDuplex: 'single', defaultPaperSize: 'A4' },
+      },
+    },
+    // HIGH-RISK — requires the sender-UI confirmation flag.
+    { commandType: 'restart_application', payload: { confirm: true } },
+  ],
   commandIssuedResponse: [
     { success: true, data: { commandId: 'c1d2e3f4-1111-4222-8333-444455556666', status: 'requested', expiresAt: '2026-11-20T12:35:00.000Z' } },
+  ],
+  // ── Phase C.2: desired-config acknowledgement ──
+  configAckRequest: [
+    { printerId: '9a8b7c6d-1111-4222-8333-444455556666', ackRev: 3, applied: true },
+    { printerId: '9a8b7c6d-1111-4222-8333-444455556666', ackRev: 4, applied: false, error: 'Printer rejected duplex setting: unsupported by driver' },
+  ],
+  configAckResponse: [
+    {
+      success: true,
+      data: {
+        printerId: '9a8b7c6d-1111-4222-8333-444455556666',
+        ackRev: 3,
+        applied: true,
+        configAckRev: 3,
+        desiredConfigRev: 3,
+        idempotentReplay: false,
+      },
+    },
+    {
+      success: true,
+      data: {
+        printerId: '9a8b7c6d-1111-4222-8333-444455556666',
+        ackRev: 4,
+        applied: false,
+        configAckRev: 3,
+        desiredConfigRev: 4,
+        error: 'Printer rejected duplex setting: unsupported by driver',
+        idempotentReplay: false,
+      },
+    },
   ],
   failedJob: [
     {

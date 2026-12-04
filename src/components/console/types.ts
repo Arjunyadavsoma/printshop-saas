@@ -75,6 +75,10 @@ export interface PrinterDTO {
   pagesPrintedToday: number;
   lastSeenAt: string | null;
   printerUuid: string | null;
+  /** Phase C.2 — desired/reported config revisions (0 = none/never). */
+  desiredConfigRev: number;
+  configAckRev: number;
+  configAckAt: string | null;
 }
 
 export interface JobDTO {

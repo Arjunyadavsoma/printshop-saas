@@ -449,7 +449,13 @@ model DeviceCommand {
   shop            Shop      @relation(fields: [shopId], references: [id])
   agentId         String
   agent           PrintAgent @relation(fields: [agentId], references: [id])
-  commandType     String    // refresh_printers|pause|resume|cancel_job|retry_job|test_print|diagnostics
+  // Shipped core: refresh_printers|pause|resume|cancel_job|retry_job|test_print|diagnostics
+  // Phase C.1 additions: rename_device|rename_printer|set_default_printer|
+  // enable_printer|disable_printer|apply_printer_settings|restart_sync|
+  // refresh_cloud_connection|restart_application
+  // The authoritative catalogue (payload schemas + emission semantics) lives
+  // in src/lib/commands/catalogue.ts.
+  commandType     String
   payload         String    // JSON string — validated per command type
   status          String    @default("requested") // requested|delivered|accepted|executing|succeeded|failed|outcome_unknown|expired|cancelled
   initiatedBy     String    // user ID who sent the command
@@ -725,6 +731,22 @@ model Printer {
   jobs           PrintJob[]
   paths          PrinterPath[]
   printerUuid    String?   // IPP printer-uuid or mDNS UUID for merging
+  // ── Desired/reported config (Phase C.2, additive) ──
+  // The shopkeeper pushes printer settings via the apply_printer_settings
+  // command; desiredConfig is the JSON blob of those settings and
+  // desiredConfigRev its monotonic revision (bumped on every push).
+  // configAckRev/configAckAt record the last revision the DEVICE confirmed
+  // applying via POST /api/v1/agents/config/ack. desiredConfigRev >
+  // configAckRev ⇒ config is pending on the device. A failed application
+  // (applied:false) NEVER clears desiredConfig and never advances
+  // configAckRev — the error is recorded in the audit log instead, so a
+  // server-accepted command never implies applied configuration
+  // (03-DEVICE-ARCHITECTURE §7). Nullable: pre-migration rows and printers
+  // that never received pushed settings.
+  desiredConfig    String?
+  desiredConfigRev Int?
+  configAckRev     Int?
+  configAckAt      DateTime?
 
   @@unique([shopId, systemName])
   @@index([shopId, enabled])

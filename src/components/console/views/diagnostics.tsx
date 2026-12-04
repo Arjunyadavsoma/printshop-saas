@@ -28,6 +28,14 @@ const COMMAND_LABELS: Record<string, string> = {
   diagnostics: 'Diagnostics',
   pause: 'Pause',
   resume: 'Resume',
+  // ── Phase C.1 additions ──
+  rename_device: 'Rename device',
+  enable_printer: 'Enable printer',
+  disable_printer: 'Disable printer',
+  apply_printer_settings: 'Apply printer settings',
+  restart_sync: 'Restart sync',
+  refresh_cloud_connection: 'Refresh cloud connection',
+  restart_application: 'Restart app',
 };
 
 function commandLabel(commandType: string): string {
@@ -41,7 +49,10 @@ const AUDIT_TITLES: Record<string, string> = {
   'order.confirm_payment': 'Order payment confirmed',
   'printer.update': 'Printer updated',
   'device.command': 'Device command',
+  'device.command.restart_application_sent': 'App restart command sent',
   'device.update': 'Device updated',
+  'printer.config_acked': 'Printer config confirmed by device',
+  'printer.config_ack_failed': 'Printer config application failed',
   'auth.login': 'Signed in',
   'order.refund': 'Order refunded',
   'device.token.rotate': 'Device token rotated',

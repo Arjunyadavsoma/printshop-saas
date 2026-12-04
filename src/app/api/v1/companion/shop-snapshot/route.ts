@@ -48,6 +48,22 @@ import { getSubscriptionSummary } from '@/lib/subscriptions/summary';
  * same server resolver (src/lib/subscriptions/summary.ts). The block is
  * best-effort: a resolver failure yields null and the device keeps its
  * last-known state.
+ *
+ * ── Phase C.2: printers (desired config) block ──
+ * The FULL response additionally carries a `printers` array — the
+ * reconciliation surface of the desired/reported config loop
+ * (03-DEVICE-ARCHITECTURE §7): id, systemName, displayName, enabled,
+ * desiredConfig, desiredConfigRev, configAckRev per shop printer. A device
+ * that MISSED a printer-scoped command (offline past the command TTL)
+ * compares desiredConfigRev to the revision it last applied, pulls the
+ * settings from this array, applies them, and acknowledges via
+ * POST /api/v1/agents/config/ack. DELTA responses deliberately omit the
+ * array — printer.config_changed sync events (emitted with every config
+ * push, carrying the desired config + revision for settings changes) are
+ * the delta-mode carrier; a device that needs the full picture falls back
+ * to the full snapshot exactly like the order sync path. The command poll
+ * (companion/commands) attaches the same block to printer-scoped command
+ * payloads, so the common path needs neither the array nor an event.
  */
 export const GET = withDeviceAuth(async (req, _ctx, { shopId }) => {
   const shop = await repos.shops.findById(shopId);
@@ -145,6 +161,39 @@ export const GET = withDeviceAuth(async (req, _ctx, { shopId }) => {
   // and send ?cursor=R next time; legacy clients ignore it.
   const cursor = await currentShopRev(shop.id);
 
+  // ── Phase C.2: printers block (desired/reported config) ──
+  // Best-effort read of the shop's printers (device-visible fields only —
+  // no tokens, no internal flags). A failed read yields an empty array: the
+  // snapshot's job is the queue; the config loop falls back to the
+  // command-payload piggyback and the printer.config_changed events. A
+  // corrupt per-printer blob degrades to desiredConfig:null for THAT row —
+  // one bad row never blanks the whole array.
+  let printers: Array<Record<string, unknown>> = [];
+  try {
+    const rows = await repos.printers.listForShop(shop.id);
+    printers = rows.map((p) => {
+      let desiredConfig: unknown = null;
+      if (p.desiredConfig) {
+        try {
+          desiredConfig = JSON.parse(p.desiredConfig);
+        } catch {
+          desiredConfig = null; // corrupt blob — the device re-pulls via the next push
+        }
+      }
+      return {
+        id: p.id,
+        systemName: p.systemName,
+        displayName: p.displayName,
+        enabled: p.enabled,
+        desiredConfig,
+        desiredConfigRev: p.desiredConfigRev ?? 0,
+        configAckRev: p.configAckRev ?? 0,
+      };
+    });
+  } catch {
+    printers = []; // best-effort — the queue still syncs
+  }
+
   // ── Phase B.2: subscription block (server-resolved, best-effort) ──
   let subscription: Record<string, unknown> | null = null;
   let entitlementsRev = 0;
@@ -165,6 +214,7 @@ export const GET = withDeviceAuth(async (req, _ctx, { shopId }) => {
     analytics,
     subscription,
     entitlementsRev,
+    printers,
     cursor,
   });
 });

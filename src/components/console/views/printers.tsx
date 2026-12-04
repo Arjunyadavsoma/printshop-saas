@@ -14,7 +14,7 @@ import { authFetch } from '../auth';
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle, Check, MonitorSmartphone, PauseCircle, PlayCircle, Printer as PrinterIcon,
-  RotateCw, Smartphone, Star,
+  RotateCw, Smartphone, Star, SlidersHorizontal,
 } from 'lucide-react';
 import {
   Chip, ConfirmDialog, DetailDrawer, EmptyState, ErrorState, KeyValue, MetricCard,
@@ -226,12 +226,27 @@ function PrinterDetailDrawer({
   const [renameInit, setRenameInit] = useState<string | null>(null);
   const [confirmDisable, setConfirmDisable] = useState(false);
   const [pendingCommand, setPendingCommand] = useState<{ type: string; deviceName: string | null } | null>(null);
+  // ── Phase C.2: desired-config push state ──
+  // JSON draft for the apply_printer_settings push + a client-side parse
+  // error (the server re-validates; this only prevents obviously broken
+  // JSON from leaving the browser).
+  const [settingsDraft, setSettingsDraft] = useState('');
+  const [settingsInit, setSettingsInit] = useState<string | null>(null);
+  const [settingsError, setSettingsError] = useState<string | null>(null);
 
-  // Seed rename input when the printer changes.
+  // Seed rename input + settings draft when the printer changes.
   if (printer && renameInit !== printer.id) {
     setRenameInit(printer.id);
     setRenameValue(printer.displayName);
     setPendingCommand(null);
+  }
+  if (printer && settingsInit !== printer.id) {
+    setSettingsInit(printer.id);
+    // Seed the draft with `{}` — the actual desired config blob is device-
+    // facing; the console push is deliberately a fresh object (a settings
+    // push is a full replacement at a new revision, never a merge).
+    setSettingsDraft('{\n  \n}');
+    setSettingsError(null);
   }
 
   const patch = (body: Record<string, unknown>) =>
@@ -259,6 +274,25 @@ function PrinterDetailDrawer({
       });
       return res;
     });
+
+  // Phase C.2: parse the JSON draft client-side, then push via the printer
+  // PATCH (`settings` field) — the server bumps desiredConfigRev, enqueues
+  // the apply_printer_settings command and fans out printer.config_changed.
+  const applySettings = () => {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(settingsDraft);
+    } catch (err) {
+      setSettingsError(err instanceof Error ? err.message : 'Invalid JSON');
+      return;
+    }
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      setSettingsError('Settings must be a JSON object, e.g. { "defaultDuplex": "single" }');
+      return;
+    }
+    setSettingsError(null);
+    return patch({ settings: parsed });
+  };
 
   if (!printer) {
     return <DetailDrawer open={false} onOpenChange={onOpenChange} title="">{null}</DetailDrawer>;
@@ -378,6 +412,52 @@ function PrinterDetailDrawer({
               New jobs route to defaults automatically. Changing a default also sends a command to
               the owning device so the physical default follows.
             </p>
+          </section>
+
+          {/* ── Phase C.2: desired-config push + ack status ── */}
+          <section aria-label="Printer settings">
+            <h3 className="px-eyebrow mb-2">Printer settings</h3>
+            {/* Ack status — honest desired-vs-reported state. A push that the
+                device has not confirmed (or failed to apply) shows as
+                pending; the actual error is in the audit trail. */}
+            <p className="mb-2 flex items-center gap-1.5 text-[12px] text-[var(--px-ink-3)]">
+              <SlidersHorizontal className="size-3.5 flex-none text-[var(--px-ink-4)]" aria-hidden="true" />
+              {printer.desiredConfigRev === 0
+                ? 'No settings pushed yet.'
+                : printer.desiredConfigRev > printer.configAckRev
+                  ? `Revision ${printer.desiredConfigRev} pending on the device — it applies when the device acknowledges.`
+                  : `Revision ${printer.desiredConfigRev} confirmed by the device${printer.configAckAt ? ` (${dateTime(printer.configAckAt)})` : ''}.`}
+            </p>
+            <textarea
+              value={settingsDraft}
+              onChange={(e) => setSettingsDraft(e.target.value)}
+              aria-label="Printer settings JSON"
+              rows={4}
+              spellCheck={false}
+              className="w-full rounded-[var(--px-radius-sm)] border border-[var(--px-border-strong)] bg-[var(--px-surface)] p-2.5 font-mono text-[12px] leading-5 text-[var(--px-ink)] focus:border-[var(--px-primary)] focus:outline-none focus:ring-[3px] focus:ring-[rgb(48_86_211_/_0.18)]"
+            />
+            {settingsError && (
+              <p className="mt-1 text-[11px] leading-4" style={{ color: 'var(--px-danger-ink)' }} role="alert">
+                {settingsError}
+              </p>
+            )}
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={busy || !!settingsError}
+                onClick={() => void applySettings()}
+                className="h-[var(--px-control-h)] rounded-[var(--px-radius-sm)] px-3 text-[13px] font-bold text-white disabled:opacity-40"
+                style={{ background: 'var(--px-primary)' }}
+              >
+                Push settings
+              </button>
+              <span className="text-[11px] leading-4 text-[var(--px-ink-4)]">
+                A JSON object — replaces the printer's desired settings at a new revision.
+                {printer.agentId
+                  ? ' The device applies and confirms it.'
+                  : ' No device owns this printer — the settings are stored cloud-side only.'}
+              </span>
+            </div>
           </section>
 
           {/* Availability */}

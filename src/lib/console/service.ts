@@ -66,6 +66,13 @@ export type PrinterDTO = {
   pagesPrintedToday: number;
   lastSeenAt: string | null;
   printerUuid: string | null;
+  // ── Phase C.2: desired/reported config revision status ──
+  /** Monotonic revision of the last settings push (0 = never pushed). */
+  desiredConfigRev: number;
+  /** Revision the device last confirmed applying (0 = never acked). */
+  configAckRev: number;
+  /** When the device last confirmed a revision. */
+  configAckAt: string | null;
 };
 
 export type JobDTO = {
@@ -241,6 +248,11 @@ export function toPrinterDTO(p: Printer, agent?: PrintAgent | null): PrinterDTO 
     pagesPrintedToday: p.pagesPrintedToday,
     lastSeenAt: p.lastSeenAt?.toISOString() ?? null,
     printerUuid: p.printerUuid,
+    // Phase C.2: NULL columns (pre-migration rows / never pushed) map to 0 —
+    // the UI treats desiredConfigRev > configAckRev as "pending on device".
+    desiredConfigRev: p.desiredConfigRev ?? 0,
+    configAckRev: p.configAckRev ?? 0,
+    configAckAt: p.configAckAt?.toISOString() ?? null,
   };
 }
 

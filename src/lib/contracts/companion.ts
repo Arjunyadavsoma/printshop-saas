@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * COMPANION API CONTRACT — machine-readable single source of truth (v1.1).
+ * COMPANION API CONTRACT — machine-readable single source of truth (v1.3).
  *
  * The human contract lives in `docs/integration/COMPANION_V1_CONTRACT.md`;
  * THIS file is the authoritative shape registry. `scripts/contracts/gen-schema.ts`
@@ -13,9 +13,13 @@ import { z } from 'zod';
  *
  * Schemas describe FULL HTTP bodies (the `{success, data, error}` envelope
  * included) because that is what the wire carries and what the client parses.
+ *
+ * v1.3 (Phase C — remote management): commandIssueRequest's allowlist gains
+ * the 9 remote-management types; new configAckRequest/Response describe
+ * POST /api/v1/agents/config/ack (desired/reported printer config).
  */
 
-export const CONTRACT_VERSION = '1.2';
+export const CONTRACT_VERSION = '1.3';
 
 // ─── Shared primitives ───────────────────────────────────────────────────────
 
@@ -110,14 +114,73 @@ export const commandAckResponse = envelope(
 
 // ─── Commands (shopkeeper side) ──────────────────────────────────────────────
 
+/** The full command allowlist: the shipped 7-type core plus the Phase C
+ *  remote-management types. Per-type payload schemas and emission
+ *  semantics live in src/lib/commands/catalogue.ts (the server's source of
+ *  truth); shipped core types keep companion-validated free-form payloads,
+ *  Phase C types carry strict payload schemas enforced at emission
+ *  (restart_application REQUIRES { confirm: true } from the sender's
+ *  confirmation dialog). */
+export const commandIssueTypes = [
+  'refresh_printers',
+  'pause',
+  'resume',
+  'cancel_job',
+  'retry_job',
+  'test_print',
+  'diagnostics',
+  // ── Phase C.1 — remote management ──
+  'rename_device',
+  'rename_printer',
+  'set_default_printer',
+  'enable_printer',
+  'disable_printer',
+  'apply_printer_settings',
+  'restart_sync',
+  'refresh_cloud_connection',
+  'restart_application',
+] as const;
+
 export const commandIssueRequest = z.object({
-  commandType: z.enum(['refresh_printers', 'pause', 'resume', 'cancel_job', 'retry_job', 'test_print', 'diagnostics']),
+  commandType: z.enum(commandIssueTypes),
   payload: z.record(z.string(), z.unknown()).default({}),
   idempotencyKey: z.string().min(1).max(120).optional(),
 });
 
 export const commandIssuedResponse = envelope(
   z.object({ commandId: z.string(), status: z.literal('requested'), expiresAt: isoDateTime }),
+);
+
+// ─── Desired-config acknowledgement (Phase C.2) ──────────────────────────
+
+/** POST /api/v1/agents/config/ack — a device reports whether it applied a
+ *  printer's desiredConfig revision. applied:false REQUIRES `error`; the
+ *  server never clears the desired config and never advances the ack
+ *  revision on failure — a server-accepted command never implies applied
+ *  configuration. */
+export const configAckRequest = z
+  .object({
+    printerId: z.string().min(1),
+    ackRev: z.number().int().min(1),
+    applied: z.boolean(),
+    error: z.string().trim().min(1).max(1000).optional(),
+  })
+  .refine((v) => (v.applied ? v.error === undefined : v.error !== undefined), {
+    message: 'error is required when applied is false and must be omitted when applied is true',
+  });
+
+export const configAckResponse = envelope(
+  z.object({
+    printerId: z.string(),
+    ackRev: z.number().int(),
+    applied: z.boolean(),
+    configAckRev: z.number().int(),
+    desiredConfigRev: z.number().int(),
+    error: z.string().nullable().optional(),
+    idempotentReplay: z.boolean(),
+    skipped: z.boolean().optional(),
+    reason: z.string().optional(),
+  }),
 );
 
 // ─── Print jobs ──────────────────────────────────────────────────────────────
@@ -324,6 +387,8 @@ export const ROUTES: RouteSpec[] = [
   { method: 'GET', path: '/api/v1/companion/commands', auth: 'device-token', sourceFile: 'src/app/api/v1/companion/commands/route.ts', responseSchema: 'commandsPendingResponse' },
   { method: 'POST', path: '/api/v1/companion/commands', auth: 'device-token', sourceFile: 'src/app/api/v1/companion/commands/route.ts', requestSchema: 'commandAckRequest', responseSchema: 'commandAckResponse' },
   { method: 'POST', path: '/api/v1/shops/me/devices/:deviceId/commands', auth: 'jwt owner/staff', sourceFile: 'src/app/api/v1/shops/me/devices/[deviceId]/commands/route.ts', requestSchema: 'commandIssueRequest', responseSchema: 'commandIssuedResponse' },
+  // ── Phase C.2: desired/reported printer-config acknowledgement ──
+  { method: 'POST', path: '/api/v1/agents/config/ack', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/config/ack/route.ts', requestSchema: 'configAckRequest', responseSchema: 'configAckResponse' },
   { method: 'GET', path: '/api/v1/agents/jobs/pending', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/pending/route.ts', responseSchema: 'pendingJobsResponse' },
   { method: 'POST', path: '/api/v1/agents/jobs/:jobId/status', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/status/route.ts', requestSchema: 'jobStatusRequest', responseSchema: 'jobStatusResponse' },
   { method: 'POST', path: '/api/v1/agents/jobs/:jobId/received', auth: 'device-token', sourceFile: 'src/app/api/v1/agents/jobs/[id]/received/route.ts', requestSchema: 'jobReceivedRequest', responseSchema: 'jobReceivedResponse' },
@@ -402,6 +467,8 @@ export const SCHEMAS = {
   commandAckResponse,
   commandIssueRequest,
   commandIssuedResponse,
+  configAckRequest,
+  configAckResponse,
   failedJob,
   taskInfo,
   printJob,

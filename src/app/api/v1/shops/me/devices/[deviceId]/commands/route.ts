@@ -4,6 +4,11 @@ import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { NotFoundError, ValidationError } from '@platform/core/errors';
 import { shopChannel } from '@platform/core/interfaces';
+import {
+  DEVICE_COMMAND_TYPES,
+  validateCommandPayload,
+  applyCommandEmissionSideEffects,
+} from '@/lib/commands/catalogue';
 
 /**
  * POST /api/v1/shops/me/devices/:deviceId/commands — owner/staff.
@@ -15,23 +20,30 @@ import { shopChannel } from '@platform/core/interfaces';
  *
  * Body: { commandType, payload?, idempotencyKey? }
  *
- *   - commandType MUST be in the allowlist below.
- *   - payload is an arbitrary JSON object (validated per command type by the
- *     companion); persisted as a JSON string.
+ *   - commandType MUST be in the catalogue allowlist
+ *     (src/lib/commands/catalogue.ts — the shipped 7-type core plus the
+ *     Phase C remote-management types). Per-type payload schemas, emission
+ *     semantics, audit actions and terminal-state contracts are documented
+ *     on each catalogue entry.
+ *   - payload: for Phase C types it is validated server-side against the
+ *     type's strict zod schema (fail-closed); the shipped core types keep
+ *     their historical contract (an arbitrary JSON object bounded to 16 KB,
+ *     validated per command type by the companion).
  *   - idempotencyKey: if provided and a command with that key already exists,
  *     the existing command is returned unchanged (idempotent retry). If
  *     omitted, a fresh UUID is minted.
+ *
+ * Phase C: for stateful types (rename_printer, set_default_printer,
+ * enable/disable_printer, apply_printer_settings, rename_device) the CLOUD
+ * state change is applied at emission, in the SAME transaction that inserts
+ * the command row (desired-config style — 03-DEVICE-ARCHITECTURE §8), and a
+ * `printer.config_changed` sync event fans out. restart_application is the
+ * one HIGH-RISK type: it requires payload `{ confirm: true }` from the
+ * sender's confirmation dialog and is audited under the DISTINCT action
+ * `device.command.restart_application_sent`.
  */
 
-const ALLOWED_COMMAND_TYPES = [
-  'refresh_printers',
-  'pause',
-  'resume',
-  'cancel_job',
-  'retry_job',
-  'test_print',
-  'diagnostics',
-] as const;
+const ALLOWED_COMMAND_TYPES = DEVICE_COMMAND_TYPES;
 
 const SendCommandSchema = z.object({
   commandType: z.enum(ALLOWED_COMMAND_TYPES),
@@ -70,6 +82,22 @@ export const POST = withAuth(async (req, ctx, principal) => {
 
   const body = SendCommandSchema.parse(await req.json().catch(() => ({} as unknown)));
 
+  // Phase C.1: per-type payload validation. Catalogue types get their strict
+  // zod schema; legacy types return null (companion-validated passthrough —
+  // the 16 KB bound in SendCommandSchema is their server-side guard).
+  const parsedPayload = validateCommandPayload(body.commandType, body.payload);
+
+  // Phase C.1: HIGH-RISK gate — restart_application is meaningless without an
+  // explicit confirmation from the sender UI. The zod literal(true) schema in
+  // the catalogue already rejects omission/false; this re-check keeps the
+  // failure message actionable at the route boundary.
+  if (body.commandType === 'restart_application' && body.payload?.confirm !== true) {
+    throw new ValidationError(
+      'restart_application requires payload { confirm: true } — confirm the restart in the UI first.',
+      { commandType: body.commandType },
+    );
+  }
+
   // Resolve the device (tenant-scoped) — 404 if it doesn't belong to this shop.
   const agent = await getContainer().db.findOne<{ id: string; name: string; isEnabled: boolean }>(
     'printAgent',
@@ -90,7 +118,6 @@ export const POST = withAuth(async (req, ctx, principal) => {
   const idempotencyKey = body.idempotencyKey ?? crypto.randomUUID();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + 5 * 60 * 1000); // 5-minute TTL
-  const payloadJson = JSON.stringify(body.payload ?? {});
 
   // Phase 9 — server-side cancel_job safety. A job may be cancelled ONLY if
   // it has not reached a state where physical printing may have started.
@@ -122,7 +149,9 @@ export const POST = withAuth(async (req, ctx, principal) => {
   // Idempotency: if a command with this key already exists, return it as-is.
   // This makes a shopkeeper "Send test print" double-click safe. The
   // idempotencyKey column is UNIQUE so a concurrent insert would collide —
-  // the second call lands here on re-read instead.
+  // the second call lands here on re-read instead. NOTE: this check runs
+  // BEFORE the Phase C side effects below, so an idempotent replay never
+  // re-applies a state change (and never double-bumps desiredConfigRev).
   const existing = await db.findOne<DeviceCommandRow>('deviceCommand', { idempotencyKey });
   if (existing) {
     return ok({
@@ -137,25 +166,47 @@ export const POST = withAuth(async (req, ctx, principal) => {
     });
   }
 
-  const row = await db.insert<DeviceCommandRow>(
-    'deviceCommand',
-    {
-      id: crypto.randomUUID(),
+  // Phase C: emission-time semantics + command insert in ONE transaction —
+  // the cloud state change (e.g. desiredConfigRev bump, rename) and the
+  // DeviceCommand row commit together or not at all. A unique-key race on
+  // the insert (concurrent same-idempotency-key emission that slipped past
+  // the check above) rolls the side effects back with it, so the retry lands
+  // on the idempotent-replay path with a consistent state. The sync outbox
+  // joins the ambient transaction (appendSyncEvent), preserving the
+  // state+event atomicity invariant. Legacy types (no side effects) still
+  // route through the same transaction — the insert alone benefits nothing
+  // from being outside it, and one code path keeps the ordering guarantees
+  // identical for every type.
+  const row = await db.transaction(async () => {
+    const wirePayload = await applyCommandEmissionSideEffects({
+      db,
       shopId,
       agentId: agent.id,
       commandType: body.commandType,
-      payload: payloadJson,
-      status: 'requested',
-      initiatedBy: principal.userId,
-      result: null,
-      idempotencyKey,
-      expiresAt,
-      deliveredAt: null,
-      executedAt: null,
-      createdAt: now,
-      updatedAt: now,
-    },
-  );
+      payload: (parsedPayload ?? body.payload ?? {}) as Record<string, unknown>,
+      userId: principal.userId,
+      ip: req.headers.get('x-forwarded-for'),
+    });
+    return db.insert<DeviceCommandRow>(
+      'deviceCommand',
+      {
+        id: crypto.randomUUID(),
+        shopId,
+        agentId: agent.id,
+        commandType: body.commandType,
+        payload: JSON.stringify(wirePayload),
+        status: 'requested',
+        initiatedBy: principal.userId,
+        result: null,
+        idempotencyKey,
+        expiresAt,
+        deliveredAt: null,
+        executedAt: null,
+        createdAt: now,
+        updatedAt: now,
+      },
+    );
+  });
 
   // Realtime nudge — the companion may be connected via a long-poll; a push
   // lets it wake immediately instead of waiting for the next poll tick.
@@ -169,13 +220,18 @@ export const POST = withAuth(async (req, ctx, principal) => {
       /* best-effort */
     });
 
-  // Best-effort audit trail.
+  // Best-effort audit trail. restart_application carries a DISTINCT action
+  // string so high-risk application restarts are greppable in the audit log
+  // without parsing metadata (Phase C requirement).
   void db
     .insert('auditLog', {
       id: crypto.randomUUID(),
       shopId,
       userId: principal.userId,
-      action: 'device.command.sent',
+      action:
+        body.commandType === 'restart_application'
+          ? 'device.command.restart_application_sent'
+          : 'device.command.sent',
       entityType: 'DeviceCommand',
       entityId: row.id,
       metadata: JSON.stringify({

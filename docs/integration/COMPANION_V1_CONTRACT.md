@@ -1,6 +1,6 @@
 # PrintShop Companion API Contract v1
 
-**Version:** 1.2
+**Version:** 1.3
 **Status:** ACTIVE — single source of truth (SSOT)
 **Machine-readable artifact:** [`companion-v1.schema.json`](./companion-v1.schema.json) (generated from `src/lib/contracts/companion.ts` Zod schemas — do not edit by hand)
 **Last verified against code:** 2026-11-20 (commit `74188c4` + Phase 1) — every claim below was checked against the route handlers; drift found in v1.0 is fixed and marked in the changelog (§17).
@@ -301,6 +301,16 @@ Only commands with `status = 'requested'` and `expiresAt > now` are returned (`p
 | `retry_job` | `{"jobId":"uuid"}` | Retry a failed job |
 | `test_print` | `{}` | Print a test page |
 | `diagnostics` | `{}` | Collect and report diagnostics |
+| `rename_device` *(v1.3)* | `{"name":"Front-desk PC"}` | Rename the device from the web (server updates `PrintAgent.agentName` at emission) |
+| `rename_printer` *(v1.3)* | `{"printerId":"uuid","displayName":"HP Color"}` | Rename a printer (server updates `Printer.displayName` + emits `printer.config_changed`) |
+| `set_default_printer` *(v1.3)* | `{"purpose":"color"\|"bw","printerId":"uuid"}` | Route new jobs of that purpose to the printer (exactly-one-default enforced server-side) |
+| `enable_printer` / `disable_printer` *(v1.3)* | `{"printerId":"uuid"}` | Flip the shopkeeper-controlled `Printer.enabled` routing flag |
+| `apply_printer_settings` *(v1.3)* | `{"printerId":"uuid","settings":{…}}` | Push desired printer settings (≤16 KB JSON) — see §8b |
+| `restart_sync` *(v1.3)* | `{}` | Device restarts its sync engine (self-healing) |
+| `refresh_cloud_connection` *(v1.3)* | `{}` | Device re-establishes its cloud socket + heartbeat |
+| `restart_application` *(v1.3, HIGH-RISK)* | `{"confirm":true}` | PrintEXE restarts ITSELF (never the OS). **Requires** `confirm:true` from the sender's confirmation dialog; audited under the distinct action `device.command.restart_application_sent`. The device cannot report a terminal status after it exits — `expired` for this type means "delivered, never re-reported"; the definitive success signal is the post-restart heartbeat |
+
+**v1.3 payload validation:** the shipped core types above keep their companion-validated free-form payloads; the v1.3 types carry STRICT server-side payload schemas (unknown fields → 400). The device poll (§6) additionally attaches a `payload.printerConfig` block — `{systemName, desiredConfig, desiredConfigRev, configAckRev}` — to printer-scoped commands, so one pull carries everything needed to apply AND acknowledge the configuration.
 
 **Response (200):**
 ```json
@@ -317,6 +327,46 @@ Only commands with `status = 'requested'` and `expiresAt > now` are returned (`p
 **Idempotency:** If a command with the same `idempotencyKey` already exists, the existing command is returned unchanged.
 
 **Command expiry:** 5 minutes from creation.
+
+---
+
+## 8b. Printer Config Acknowledgement (v1.3 — desired/reported config)
+
+**Endpoint:** `POST /api/v1/agents/config/ack`
+
+**Authentication:** Bearer device token (state-mutating — the 10-minute previous-token overlap policy does NOT apply; the current token is required)
+
+**Request:**
+```json
+{
+  "printerId": "uuid",
+  "ackRev": 3,
+  "applied": true
+}
+```
+
+- `ackRev` — the `desiredConfigRev` the device is acknowledging.
+- `applied:false` **requires** `error` (1–1000 chars) and **must omit** it when `applied:true`.
+
+**Response (200):**
+```json
+{
+  "success": true,
+  "data": {
+    "printerId": "uuid",
+    "ackRev": 3,
+    "applied": true,
+    "configAckRev": 3,
+    "desiredConfigRev": 3,
+    "idempotentReplay": false
+  }
+}
+```
+
+**Semantics:**
+- `applied:true` advances `configAckRev`/`configAckAt`. Replaying the same ackRev is absorbed (`idempotentReplay:true`); an ackRev OLDER than the recorded `configAckRev` is skipped (`skipped:true`) — the acknowledged revision never regresses.
+- `applied:false` **never clears `desiredConfig`** and **never advances `configAckRev`** — the error is recorded in the audit log (`printer.config_ack_failed`) and echoed back. A server-accepted `apply_printer_settings` command NEVER implies applied configuration.
+- The full-snapshot `GET /companion/shop-snapshot` response carries a `printers` array (`id`, `systemName`, `displayName`, `enabled`, `desiredConfig`, `desiredConfigRev`, `configAckRev`) for reconciliation after a missed command; delta pulls rely on `printer.config_changed` sync events.
 
 ---
 
@@ -725,3 +775,10 @@ PrintEXE reads its backend settings from `appsettings.json`:
 - NEW §15b `GET /companion/shop-snapshot`, §15c paste-token path, §15d `POST /devices/register` sync opt-in
 - Appendix B: `DEVICE_TOKEN_PEPPER` + shared `JWT_ACCESS_SECRET` warning (B-013)
 - Machine-readable artifact `companion-v1.schema.json` introduced (§ header); contract tests added in both repos
+
+**1.2 → 1.3 (Phase C — remote management):**
+- §8: command allowlist extended with the 9 remote-management types (rename_device, rename_printer, set_default_printer, enable_printer, disable_printer, apply_printer_settings, restart_sync, refresh_cloud_connection, restart_application). The v1.3 types enforce strict server-side payload schemas; `restart_application` requires `{"confirm":true}` and is audited under `device.command.restart_application_sent`
+- §6: printer-scoped commands now carry a `payload.printerConfig` block (`systemName`, `desiredConfig`, `desiredConfigRev`, `configAckRev`) attached at poll time
+- §8b NEW: `POST /api/v1/agents/config/ack` — the desired/reported printer-config acknowledgement loop (idempotent per (printerId, ackRev); `applied:false` retains the error, never clears the desired config)
+- §15b: the full shop-snapshot response additionally carries a `printers` array (desired-config reconciliation surface)
+- Registry: `configAckRequest`/`configAckResponse` schemas + the config/ack route added to `companion-v1.schema.json`

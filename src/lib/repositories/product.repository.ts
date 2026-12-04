@@ -38,6 +38,15 @@ export type PrinterRow = {
    *  printer across multiple paths (a Windows queue name + a LAN IPP
    *  URI from a phone) into a single Printer row. */
   printerUuid?: string | null;
+  // ── Desired/reported config (Phase C.2, additive) ──
+  /** JSON settings pushed via apply_printer_settings (null = never pushed). */
+  desiredConfig?: string | null;
+  /** Monotonic revision of desiredConfig — bumped on every push. */
+  desiredConfigRev?: number | null;
+  /** Last revision the DEVICE confirmed applying (agents/config/ack). */
+  configAckRev?: number | null;
+  /** When the device confirmed configAckRev. */
+  configAckAt?: Date | null;
 };
 
 export type PriceRuleRow = {

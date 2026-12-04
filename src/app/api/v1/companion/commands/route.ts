@@ -3,6 +3,7 @@ import { withDeviceAuth } from '@/lib/api/with-auth';
 import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { NotFoundError } from '@platform/core/errors';
+import { PRINTER_SCOPED_COMMAND_TYPES } from '@/lib/commands/catalogue';
 
 /**
  * Device command queue — the PrintEXE companion polls for commands issued by
@@ -15,6 +16,26 @@ import { NotFoundError } from '@platform/core/errors';
  * Both are device-token-authed (`withDeviceAuth`). The agent identity is the
  * tenant scope — a companion can only ever see / mutate commands addressed to
  * its own PrintAgent row.
+ *
+ * ── Phase C.2: printer desired-config piggyback ──
+ * PRINTER-SCOPED commands (rename_printer, set_default_printer,
+ * enable/disable_printer, apply_printer_settings — see
+ * src/lib/commands/catalogue.ts) get a `printerConfig` block attached to
+ * their served payload at POLL time:
+ *
+ *   payload.printerConfig = {
+ *     systemName, desiredConfig, desiredConfigRev, configAckRev }
+ *
+ * Integration choice (documented per the Phase C spec): attaching at poll
+ * time rather than persisting the block at emission guarantees the device
+ * sees the CURRENT desired config even when several pushes landed between
+ * emission and poll — one pull then carries everything needed to apply AND
+ * acknowledge the configuration via POST /api/v1/agents/config/ack, closing
+ * the web→device→ack→web round-trip without an extra endpoint round-trip.
+ * The full-snapshot path (companion/shop-snapshot's `printers` array) is the
+ * reconciliation fallback for devices that missed the command (offline past
+ * the TTL). Old clients ignore the extra payload field (additive wire
+ * change, same pattern as every companion protocol addition).
  */
 
 /** A device command row, as persisted in the deviceCommand table. */
@@ -119,7 +140,7 @@ export const GET = withDeviceAuth(async (_req, _ctx, { agent }) => {
     pending.push({
       commandId: row.id,
       commandType: row.commandType,
-      payload: safeParse(row.payload),
+      payload: await withPrinterConfig(agent.shopId, row.commandType, safeParse(row.payload)),
       issuedAt: row.createdAt.toISOString(),
       expiresAt: row.expiresAt.toISOString(),
     });
@@ -219,5 +240,68 @@ function safeParse(raw: string | null): Record<string, unknown> {
     return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
   } catch {
     return {};
+  }
+}
+
+/** The printer columns the desired-config piggyback reads. */
+interface PrinterConfigRow {
+  id: string;
+  systemName: string;
+  desiredConfig: string | null;
+  desiredConfigRev: number | null;
+  configAckRev: number | null;
+}
+
+/**
+ * Phase C.2 — attach the printer's desired-config block to a printer-scoped
+ * command payload (see the module header for the integration rationale).
+ * Best-effort per command: an unresolvable/foreign printerId leaves the
+ * payload untouched (the command still executes; the device falls back to
+ * the snapshot printers array for config). Attach for known printer-scoped
+ * types, and for UNKNOWN types (a future catalogue entry this server build
+ * doesn't know) whose payload carries a printerId — forward-compatible: a
+ * newer command type that addresses a printer still gets its config block.
+ */
+const CORE_NON_PRINTER_TYPES = new Set([
+  'refresh_printers', 'pause', 'resume', 'cancel_job', 'retry_job', 'test_print',
+  'diagnostics', 'rename_device', 'restart_sync', 'refresh_cloud_connection',
+  'restart_application',
+]);
+
+async function withPrinterConfig(
+  shopId: string,
+  commandType: string,
+  payload: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  const printerId = typeof payload.printerId === 'string' ? payload.printerId : null;
+  if (!printerId) return payload; // not printer-scoped (or malformed) — as-is
+  if (!PRINTER_SCOPED_COMMAND_TYPES.has(commandType) && CORE_NON_PRINTER_TYPES.has(commandType)) {
+    return payload; // known non-printer type that happens to carry a printerId
+  }
+  try {
+    const printer = await getContainer().db.findOne<PrinterConfigRow>('printer', {
+      id: printerId,
+      shopId,
+    });
+    if (!printer) return payload;
+    let desiredConfig: unknown = null;
+    if (printer.desiredConfig) {
+      try {
+        desiredConfig = JSON.parse(printer.desiredConfig);
+      } catch {
+        desiredConfig = null; // corrupt blob — the ack loop will surface it
+      }
+    }
+    return {
+      ...payload,
+      printerConfig: {
+        systemName: printer.systemName,
+        desiredConfig,
+        desiredConfigRev: printer.desiredConfigRev ?? 0,
+        configAckRev: printer.configAckRev ?? 0,
+      },
+    };
+  } catch {
+    return payload; // best-effort — never block command delivery on this
   }
 }
