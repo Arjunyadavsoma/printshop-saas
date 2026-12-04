@@ -184,8 +184,9 @@ homepage at /, operator console moved to /console"). Files changed:
 
 ## 16. Push status
 
-See the commit line above — pushed to `origin/main` if the push step
-below reports success, otherwise reported as not pushed.
+**Pushed**: `93168a7` → `origin/main` (`025e3be..93168a7`). Production
+(`printelyx.cc.cd`) updates only when the repo's Vercel deployment of
+this commit runs — no manual deployment was performed.
 
 ## 17. Remaining limitations (honest)
 
