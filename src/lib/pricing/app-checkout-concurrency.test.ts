@@ -63,7 +63,7 @@ let pool: Pool;
 /** Wipe the payment-related tables (FK-aware, CASCADE). */
 async function cleanAll(): Promise<void> {
   await pool.query(
-    `TRUNCATE TABLE "PaymentEvent", "PaymentAttempt", "Order", "Shop" CASCADE`,
+    `TRUNCATE TABLE "SyncEvent", "PaymentEvent", "PaymentAttempt", "Order", "Shop" CASCADE`,
   );
 }
 

@@ -77,7 +77,7 @@ async function seedFixture(
  *  files (e.g. app-checkout-concurrency.test.ts) don't block the DELETE
  *  with an FK violation. */
 async function cleanAll(pool: Pool): Promise<void> {
-  await pool.query('TRUNCATE TABLE "PaymentEvent", "PaymentAttempt", "Order", "Shop" CASCADE');
+  await pool.query('TRUNCATE TABLE "SyncEvent", "PaymentEvent", "PaymentAttempt", "Order", "Shop" CASCADE');
 }
 
 describe('Phase 6.7 — Real PostgreSQL webhook FK verification', () => {

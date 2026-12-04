@@ -62,6 +62,7 @@ export const SYNC_EVENT_RETENTION_DAYS = 7;
  * bound only matters for genuinely interleaved multi-instance writes. */
 const REV_ALLOC_MAX_ATTEMPTS = 32;
 
+
 /**
  * Per-shop in-process mutex around rev allocation. Within one process,
  * concurrent mutations for the same shop (e.g. 10 simultaneous checkouts)
@@ -155,7 +156,23 @@ async function allocateRev(shopId: string): Promise<number> {
         throw new Error(`appendSyncEvent: shop ${shopId} not found`);
       }
       const expected = shop.syncRev ?? 0;
-      const next = expected + 1;
+      // 2026-12-04 hardening (found by the CI flake check): also consult the
+      // highest SURVIVING event rev. If the counter is behind it (a Shop row
+      // recreated with the same id while old SyncEvent rows persist — the
+      // outbox deliberately has NO FK to Shop, so nothing cascades — or a
+      // manual counter reset), a naive expected+1 insert would collide with
+      // the (shopId, rev) UNIQUE constraint and every mutation for the shop
+      // would 500 forever. Jumping the counter past the backlog in the SAME
+      // conditional update repairs it atomically — no separate repair
+      // statement, no extra lock, and the collision never happens. (Index
+      // (shopId, rev) makes the max-rev probe a single indexed lookup.)
+      const backlog = (await db.findMany(
+        'syncEvent',
+        { shopId },
+        { order: ['rev', 'desc'], limit: 1 },
+      )) as { rev: number }[];
+      const target = Math.max(expected, backlog[0]?.rev ?? 0);
+      const next = target + 1;
       // Two filter shapes, one invariant:
       //  - Field present (PRODUCTION — the column is NOT NULL DEFAULT 0):
       //    optimistic conditional update. Two concurrent writers serialize

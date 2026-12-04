@@ -21,7 +21,7 @@ const TIMEOUT = 30_000;
 async function cleanAndSeed(pool: Pool): Promise<void> {
   // Phase 6.9: switched to TRUNCATE CASCADE so leftover PrintFile/PrintJob
   // rows from other test files don't block the DELETE with an FK violation.
-  await pool.query('TRUNCATE TABLE "PaymentEvent", "PaymentAttempt", "Order", "Shop" CASCADE');
+  await pool.query('TRUNCATE TABLE "SyncEvent", "PaymentEvent", "PaymentAttempt", "Order", "Shop" CASCADE');
   await pool.query(`INSERT INTO "Shop" (id, name, slug, "ownerUserId", "upiId", "paymentProvider", "paymentCredentials", "pricingConfig", address, phone, "timezone", "isActive", "subscriptionTier", "createdAt", "updatedAt") VALUES ('shop-1', 'Test Shop', 'test-shop-1', 'user-1', 'test@upi', 'googlepay', '{}', '{}', 'addr', '555', 'Asia/Kolkata', true, 'free', NOW(), NOW())`);
   await pool.query(`INSERT INTO "Order" (id, "shopId", "customerToken", status, "totalAmountPaise", currency, "createdAt", "updatedAt") VALUES ('order-1', 'shop-1', 'TOK1', 'awaiting_payment', 50000, 'INR', NOW(), NOW())`);
 }
