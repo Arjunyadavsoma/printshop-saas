@@ -38,6 +38,14 @@ import {
  *   - GitHub Actions: every 10 minutes (primary scheduler)
  * Both invoke the same idempotent endpoint — duplicate execution is safe.
  *
+ * Phase G extension: after the one-shot loop, the same run also (a) AGES
+ * subscriptions (past_due → grace → expired, prepaid term end,
+ * cancelAtPeriodEnd fulfilment — local, no provider calls) and (b)
+ * reconciles occupying RAZORPAY subscriptions against the provider
+ * (fetchState → the same lifecycle transitions the webhooks deliver —
+ * drift halt). Both paths are additive: a failure is recorded and never
+ * masks the one-shot stats.
+ *
  * Vercel Cron automatically sends `Authorization: Bearer ${CRON_SECRET}`.
  */
 
@@ -277,10 +285,49 @@ export async function GET(req: Request) {
     }
   }
 
+  // ── Phase G: subscription reconciliation + aging (same idempotent,
+  //    bounded, per-item-guarded posture as the one-shot loop above) ──
+  let subscriptions: {
+    aged: unknown[];
+    reconciled: unknown[];
+    errors: number;
+  } | null = null;
+  try {
+    const { ageSubscriptions, reconcileProviderSubscriptions } = await import(
+      '@/lib/subscriptions/billing/lifecycle'
+    );
+    const now = new Date();
+    // Aging first (past_due → grace → expired, prepaid expiry,
+    // cancelAtPeriodEnd fulfilment — local, no provider calls), then
+    // provider-state drift reconciliation for occupying razorpay
+    // mandates. Both compose the SAME lifecycle transitions the webhooks
+    // run (processSubscriptionEvent) — idempotent by construction.
+    const aged = await ageSubscriptions(now);
+    const reconciled = await reconcileProviderSubscriptions(now, 25);
+    subscriptions = {
+      aged: aged.map((a) => ({ subscriptionId: a.subscriptionId, from: a.from, to: a.to, reason: a.reason })),
+      reconciled: reconciled.map((r) => ({
+        subscriptionId: r.subscriptionId,
+        provider: r.provider,
+        outcome: r.outcome,
+        reason: r.reason,
+      })),
+      errors: 0,
+    };
+  } catch (e) {
+    // Subscription reconciliation is ADDITIVE to this cron — a failure
+    // must never mask the one-shot stats above.
+    logger.error('reconciliation: subscription sweep failed', {
+      error: e instanceof Error ? e.message : String(e),
+    });
+    subscriptions = { aged: [], reconciled: [], errors: 1 };
+  }
+
   return Response.json({
     success: true,
     data: {
       ...stats,
+      subscriptions,
       timestamp: new Date().toISOString(),
     },
   });

@@ -44,6 +44,13 @@ export type {
   ShopContractRow,
   PriceQuoteSnapshotRow,
 } from '@/lib/subscriptions/promotions.repository';
+export { SubscriptionBillingRepository } from '@/lib/subscriptions/billing/subscription.repository';
+export type {
+  ShopSubscriptionRow,
+  SubscriptionPaymentRow,
+  SubscriptionWebhookEventRow,
+  SubscriptionInvoiceRow,
+} from '@/lib/subscriptions/billing/subscription.repository';
 
 import { ShopRepository } from './shop.repository';
 import { UserRepository } from './user.repository';
@@ -57,6 +64,7 @@ import { PlatformSettingRepository } from './platform-setting.repository';
 import { productRepos } from './product.repository';
 import { PlanCatalogueRepository } from '@/lib/subscriptions/catalogue.repository';
 import { PromotionsRepository } from '@/lib/subscriptions/promotions.repository';
+import { SubscriptionBillingRepository } from '@/lib/subscriptions/billing/subscription.repository';
 
 /** Lazy singleton repos — one per table. Routes import these. The adapter is
  *  resolved lazily from the container on each call, so setContainerForTesting
@@ -78,5 +86,9 @@ export const repos = {
   // shop contracts, price-quote snapshots (single lazy-adapter instance,
   // same pattern as plans).
   promotions: new PromotionsRepository(),
+  // Billing lifecycle (Phase G): ShopSubscription, SubscriptionPayment,
+  // SubscriptionWebhookEvent, SubscriptionInvoice + the invoice counter
+  // (single lazy-adapter instance, same pattern as plans/promotions).
+  subscriptions: new SubscriptionBillingRepository(),
   ...productRepos,
 };

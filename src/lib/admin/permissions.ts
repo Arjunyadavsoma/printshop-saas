@@ -159,6 +159,12 @@ export const ADMIN_PERMISSIONS = [
     risk: 'critical',
   },
   {
+    key: 'subscriptions.read',
+    label: 'View subscribers',
+    description: 'Read the subscriber surface: ShopSubscription rows with shop, plan, status, period, provider, amount and payment counts; confirm prepaid payments (that action additionally requires billing.write + step-up) (Phase G).',
+    risk: 'read',
+  },
+  {
     key: 'analytics.read',
     label: 'View analytics',
     description: 'Platform-wide analytics dashboards (orders, shops, subscription metrics).',

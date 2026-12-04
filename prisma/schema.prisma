@@ -1338,3 +1338,171 @@ model PriceQuoteSnapshot {
   @@index([expiresAt])
   @@index([couponId])
 }
+
+// ─── Billing integration (Phase G) ────────────────────────────────────────
+// The subscription lifecycle rails from docs/ecosystem/04-SUBSCRIPTION-
+// ARCHITECTURE.md (§ subscription lifecycle) + the Phase-G task brief:
+// ShopSubscription (state machine), SubscriptionPayment, SubscriptionWebhook
+// Event (the PaymentEvent-dedup wall), SubscriptionInvoice, the Razorpay
+// plan cache and the invoice-number counter. Same conventions as the
+// Phase-E/F blocks: plain strings with documented value sets (zod + the
+// lifecycle state machine enforce them — no Prisma enums), integer paise,
+// plain-string references (no @relation cross-links — the AuditLog is the
+// authoritative actor trail), JSON payloads as TEXT parsed defensively at
+// the repository boundary.
+//
+// ONE-SUBSCRIPTION-PER-SHOP: trialing/active/past_due/grace are the
+// "occupying" statuses. A partial UNIQUE("shopId") WHERE status IN (…)
+// is NOT expressible in the Prisma schema (unresolvable drift on every
+// migrate diff — same finding as the Phase-F one-active-contract rule), so
+// the invariant is enforced by repo-layer conditional logic in
+// src/lib/subscriptions/billing/subscription.repository.ts: checkout
+// transactionally ENDS the previous occupying row (status → 'canceled',
+// endedAt=now) before inserting the new one.
+
+model ShopSubscription {
+  id             String    @id @default(uuid())
+  shopId         String
+  // Catalogue plan key (slug) — mirrors Shop.subscriptionTier on the legacy
+  // columns so entitlements v2 + summaries resolve the live state.
+  planKey        String
+  // The published PlanVersion this subscriber bought — the GRANDFATHERING
+  // PIN. Pinned at checkout from the PriceQuoteSnapshot; publishing a new
+  // version never changes an existing subscriber's terms.
+  planVersionId  String
+  // monthly | quarterly | half_yearly | yearly (zod BILLING_PERIODS).
+  billingPeriod  String
+  // trialing | active | past_due | grace | paused | canceled | expired.
+  //
+  // 'paused' doubles as the PRE-ACTIVATION holding state (Phase G): a
+  // subscription created at checkout sits in 'paused' until the FIRST
+  // provider confirmation (webhook / simulator / admin prepaid confirm)
+  // flips it — webhooks are the ONLY activation path, checkout never
+  // returns an 'active' subscription. 'paused' is deliberately NOT an
+  // occupying status, so an abandoned checkout never blocks the shop.
+  //
+  // 'canceled' and 'expired' are TERMINAL — the lifecycle state machine is
+  // monotonic and never regresses from them.
+  status         String    @default("paused")
+  currentPeriodStart DateTime
+  currentPeriodEnd   DateTime
+  canceledAt     DateTime?
+  // Shopkeeper-requested cancel: stays active until currentPeriodEnd.
+  cancelAtPeriodEnd Boolean @default(false)
+  // razorpay | prepaid | manual | simulator.
+  provider       String
+  // External reference (Razorpay subscription id / simulator id); null for
+  // prepaid (no mandate — the ₹15k frictionless / no-UPI-AutoPay fallback).
+  providerSubscriptionId String?
+  providerCustomerId      String?
+  // FK-by-string to the Phase-F PriceQuoteSnapshot — the price of record.
+  // Checkout NEVER recomputes at charge time; webhook amounts are validated
+  // against this subscription's amountPaise (fail-closed on mismatch).
+  priceSnapshotId String
+  amountPaise     Int
+  currency        String    @default("INR")
+  startedAt       DateTime
+  endedAt         DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([shopId])
+  @@index([shopId, status])
+  @@index([providerSubscriptionId])
+  @@index([status, currentPeriodEnd])
+  @@index([priceSnapshotId])
+}
+
+model SubscriptionPayment {
+  id                  String    @id @default(uuid())
+  shopSubscriptionId  String
+  // razorpay | prepaid | manual | simulator.
+  provider            String
+  // Provider's payment/charge id — the replay guard key for provider
+  // events (not globally unique: a provider may legitimately send 0..N
+  // failed charges before the captured one).
+  providerPaymentId   String?
+  providerInvoiceId   String?
+  amountPaise         Int
+  currency            String    @default("INR")
+  // created | authorized | captured | failed | refunded.
+  status              String    @default("created")
+  method              String?
+  paidAt              DateTime?
+  // Checkout idempotency: snapshotId + shopId. UNIQUE — a double-click
+  // checkout cannot create two pending payments for one quote.
+  idempotencyKey      String    @unique
+  rawEventJson        String?
+  createdAt           DateTime  @default(now())
+
+  @@index([shopSubscriptionId, status])
+  @@index([provider, providerPaymentId])
+}
+
+model SubscriptionWebhookEvent {
+  id              String    @id @default(uuid())
+  // razorpay | prepaid | manual | simulator (the LAST two record admin /
+  // simulator-sourced transitions through the same dedup wall).
+  provider        String
+  // Provider's event id — for Razorpay (whose subscription webhook bodies
+  // carry no top-level event id) this is the DETERMINISTIC composition
+  // `${event}:${subscriptionId}:${paymentId|invoiceId}` — redelivery of the
+  // same provider event produces the same key and dedups.
+  eventId         String
+  eventType       String
+  signatureValid  Boolean   @default(false)
+  processedAt     DateTime?
+  processingError String?
+  payloadJson     String
+  receivedAt      DateTime  @default(now())
+
+  // THE DEDUP WALL (PaymentEvent discipline): a duplicate delivery loses
+  // the INSERT race and is skipped with a 200.
+  @@unique([provider, eventId])
+  @@index([provider, receivedAt])
+}
+
+model SubscriptionInvoice {
+  id                  String    @id @default(uuid())
+  shopSubscriptionId  String
+  subscriptionPaymentId String
+  // PRN-SUB-YYYYMM-XXXX, sequential per calendar month (see
+  // InvoiceNumberSequence — max+1 under the counter row, allocated inside
+  // the same transaction as the invoice insert).
+  invoiceNumber       String    @unique
+  amountPaise         Int
+  currency            String    @default("INR")
+  issuedAt            DateTime  @default(now())
+  // issued | void.
+  status              String    @default("issued")
+  // null = not yet rendered. PDF generation is Phase J polish — the row is
+  // the honest record until then.
+  pdfStorageKey       String?
+
+  @@index([shopSubscriptionId, issuedAt])
+  @@index([issuedAt])
+}
+
+/// One row per calendar month ('YYYYMM'), incremented atomically
+/// (Prisma `increment` / the in-memory adapter's operator parity) to
+/// allocate SubscriptionInvoice numbers. INSERT-then-increment: the first
+/// allocation of a month inserts lastNumber=1 (unique id = monthKey), every
+/// later allocation bumps under the row — so concurrent allocations on
+/// PostgreSQL are arbitrated by the primary key and never share a number.
+model InvoiceNumberSequence {
+  monthKey    String  @id
+  lastNumber  Int
+  updatedAt   DateTime @updatedAt
+}
+
+/// Razorpay Plan cache (Phase G.2). Razorpay Plans are IMMUTABLE — a
+/// (planVersion, billingPeriod, amount) change requires a NEW plan. To
+/// avoid unbounded plan sprawl we key by the exact commercial tuple
+/// `${planVersionId}|${billingPeriod}|${amountPaise}|${currency}` and
+/// create-on-miss ONCE; the UNIQUE id is the concurrency arbiter (two
+/// simultaneous checkouts for the same tuple → one plan, the loser re-reads).
+model RazorpayPlanMap {
+  compositeKey  String   @id
+  razorpayPlanId String
+  createdAt     DateTime @default(now())
+}

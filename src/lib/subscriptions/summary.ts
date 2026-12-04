@@ -71,6 +71,23 @@ export async function getSubscriptionSummary(shopId: string): Promise<Subscripti
     entitlementsRev = 0; // outbox not yet migrated — no events emitted yet
   }
 
+  // Phase G: the billing lifecycle owns the renewal timestamp. The shop's
+  // OCCUPYING ShopSubscription supplies it: currentPeriodEnd for
+  // auto-renewing providers (razorpay mandate), null once a cancel is
+  // scheduled or the term is prepaid (renewal = a NEW checkout, never an
+  // automatic charge). No occupying row (legacy/manual tiers, pre-G data)
+  // → null — the wire shape clients were promised in Phase B.
+  let renewsAt: string | null = null;
+  try {
+    const { repos } = await import('@/lib/repositories');
+    const sub = await repos.subscriptions.findOccupying(shopId);
+    if (sub && !sub.cancelAtPeriodEnd && sub.provider !== 'prepaid' && sub.provider !== 'manual') {
+      renewsAt = (sub.currentPeriodEnd as Date).toISOString();
+    }
+  } catch {
+    renewsAt = null; // billing tables absent (pre-migration DB) — keep null
+  }
+
   return {
     tier,
     planName: effective.planName, // populated when the catalogue resolved
@@ -78,7 +95,7 @@ export async function getSubscriptionSummary(shopId: string): Promise<Subscripti
     status: state,
     effectiveTier,
     expiresAt: shop.subscriptionExpiresAt ? shop.subscriptionExpiresAt.toISOString() : null,
-    renewsAt: null, // Phase G: billing lifecycle owns this
+    renewsAt,
     entitlements,
     entitlementsRev,
   };
