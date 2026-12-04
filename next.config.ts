@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Hide the Next.js dev-tools indicator badge — it floats bottom-left and
+  // overlapped the operator console's sidebar footer and mobile nav.
+  devIndicators: false,
   // F-07 fix: Do not ignore build errors — type safety is a release gate.
   typescript: {
     ignoreBuildErrors: false,

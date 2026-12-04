@@ -1,0 +1,259 @@
+/* ════════════════════════════════════════════════════════════════════
+   PRINTELYX OPERATOR CONSOLE — DESIGN TOKENS v1.0
+   Professional blue-and-white identity. Steel-blue primary, blue-violet
+   accent, neutral greys, restrained shadows, 6/8/10px radii.
+   Light theme only (polished first, per revamp spec §4.1).
+   All console components consume these tokens — never raw hex.
+   ════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Brand ── */
+  --px-primary: #3056d3;          /* steel blue — actions, active nav */
+  --px-primary-hover: #2848b8;
+  --px-primary-active: #21409f;
+  --px-primary-ink: #ffffff;
+  --px-primary-soft: #eef2fd;     /* tinted surface */
+  --px-primary-soft-border: #d5e0fa;
+  --px-violet: #6941c6;           /* blue-violet accent — sync, unknown */
+  --px-violet-soft: #f4f3ff;
+  --px-violet-soft-border: #e0d9ff;
+
+  /* ── Neutrals ── */
+  --px-bg: #f5f6f8;
+  --px-surface: #ffffff;
+  --px-surface-2: #fafbfc;
+  --px-border: #e4e7ec;
+  --px-border-strong: #d0d5dd;
+  --px-ink: #101828;
+  --px-ink-2: #475467;
+  --px-ink-3: #667085;
+  --px-ink-4: #98a2b3;
+
+  /* ── Status (ink + soft + border per level) ── */
+  --px-success-ink: #067647;  --px-success-soft: #ecfdf3;  --px-success-border: #abeFC6;
+  --px-warning-ink: #b54708;  --px-warning-soft: #fffaeb;  --px-warning-border: #fedf89;
+  --px-danger-ink: #b42318;   --px-danger-soft: #fef3f2;   --px-danger-border: #fecdca;
+  --px-info-ink: #175cd3;     --px-info-soft: #eff8ff;     --px-info-border: #b2ddff;
+  --px-neutral-ink: #364152;  --px-neutral-soft: #f2f4f7;  --px-neutral-border: #e4e7ec;
+
+  /* ── Shape & depth ── */
+  --px-radius: 8px;
+  --px-radius-sm: 6px;
+  --px-radius-lg: 12px;
+  --px-shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
+  --px-shadow-pop: 0 12px 32px -6px rgb(16 24 40 / 0.16);
+  --px-control-h: 34px;
+
+  /* ── Motion ── */
+  --px-dur: 150ms;
+  --px-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* ── Focus ── */
+  --px-focus-ring: 0 0 0 3px rgb(48 86 211 / 0.22);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   BASE
+   ════════════════════════════════════════════════════════════════════ */
+
+.px-root {
+  background: var(--px-bg);
+  color: var(--px-ink);
+  font-feature-settings: "kern";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Numeric data — always tabular so columns of money/counts align. */
+.px-num {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.px-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--px-ink-3);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   FOCUS — visible, consistent, never removed
+   ════════════════════════════════════════════════════════════════════ */
+
+.px-root :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: none;
+  box-shadow: var(--px-focus-ring);
+  border-radius: var(--px-radius-sm);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   SURFACES
+   ════════════════════════════════════════════════════════════════════ */
+
+.px-card {
+  background: var(--px-surface);
+  border: 1px solid var(--px-border);
+  border-radius: var(--px-radius);
+  box-shadow: var(--px-shadow-card);
+}
+
+.px-card-inset {
+  background: var(--px-surface-2);
+  border: 1px solid var(--px-border);
+  border-radius: var(--px-radius-sm);
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   TABLES — the operator workhorse. Dense, aligned, sticky header.
+   ════════════════════════════════════════════════════════════════════ */
+
+.px-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.px-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--px-surface);
+  border-bottom: 1px solid var(--px-border);
+  padding: 0 12px;
+  height: 36px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--px-ink-3);
+  white-space: nowrap;
+}
+
+.px-table tbody td {
+  border-bottom: 1px solid var(--px-border);
+  padding: 0 12px;
+  height: 46px;
+  vertical-align: middle;
+  color: var(--px-ink-2);
+}
+
+.px-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.px-table tbody tr {
+  transition: background var(--px-dur) var(--px-ease);
+}
+
+@media (hover: hover) {
+  .px-table tbody tr:hover {
+    background: var(--px-surface-2);
+  }
+}
+
+.px-table tbody tr[role="button"]:hover {
+  cursor: pointer;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   SCROLLBARS — slim, neutral, both list panes and tables
+   ════════════════════════════════════════════════════════════════════ */
+
+.px-root ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.px-root ::-webkit-scrollbar-thumb {
+  background: var(--px-border-strong);
+  border-radius: 8px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.px-root ::-webkit-scrollbar-thumb:hover {
+  background: var(--px-ink-4);
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+.px-root ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   MOTION SAFETY
+   ════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  .px-root *,
+  .px-root *::before,
+  .px-root *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   ANIMATIONS — subtle, functional only
+   ════════════════════════════════════════════════════════════════════ */
+
+@keyframes px-fade-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.px-fade-in {
+  animation: px-fade-in 180ms var(--px-ease) both;
+}
+
+@keyframes px-pulse-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.px-live-dot {
+  animation: px-pulse-dot 2s ease-in-out infinite;
+}
+
+/* Skeleton shimmer for loading rows */
+@keyframes px-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.px-skeleton {
+  border-radius: var(--px-radius-sm);
+  background: linear-gradient(
+    90deg,
+    var(--px-neutral-soft) 25%,
+    #eef0f3 37%,
+    var(--px-neutral-soft) 63%
+  );
+  background-size: 200% 100%;
+  animation: px-shimmer 1.4s ease infinite;
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   PRINT SEMANTICS — tiny color/bw chips used in queue + order rows
+   ════════════════════════════════════════════════════════════════════ */
+
+.px-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  flex: none;
+}
+
+/* Mobile: reserve space under the content column so the fixed bottom
+   navigation never covers the status-bar footer. */
+@media (max-width: 1023px) {
+  .px-main-col {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom));
+  }
+}

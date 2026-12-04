@@ -1,0 +1,47 @@
+import { db } from '@/lib/db';
+import { handle, ok } from '@/lib/console/http';
+import { getConsoleShop, toNotificationDTO } from '@/lib/console/service';
+
+export const dynamic = 'force-dynamic';
+
+/** GET /api/console/notifications?filter=all|unread */
+export async function GET(req: Request) {
+  return handle(async () => {
+    const shop = await getConsoleShop();
+    const url = new URL(req.url);
+    const filter = url.searchParams.get('filter') ?? 'all';
+    const [notifications, unread] = await Promise.all([
+      db.notification.findMany({
+        where: { shopId: shop.id, ...(filter === 'unread' ? { readAt: null } : {}) },
+        orderBy: { createdAt: 'desc' },
+        take: 60,
+      }),
+      db.notification.count({ where: { shopId: shop.id, readAt: null } }),
+    ]);
+    return ok({ notifications: notifications.map(toNotificationDTO), unread });
+  });
+}
+
+/** POST /api/console/notifications — mark one or all as read. */
+export async function POST(req: Request) {
+  return handle(async () => {
+    const shop = await getConsoleShop();
+    const body = (await req.json().catch(() => ({}))) as { id?: string; all?: boolean };
+    const now = new Date();
+    if (body.all) {
+      await db.notification.updateMany({
+        where: { shopId: shop.id, readAt: null },
+        data: { readAt: now },
+      });
+      return ok({ message: 'All notifications marked read.' });
+    }
+    if (body.id) {
+      await db.notification.updateMany({
+        where: { id: body.id, shopId: shop.id },
+        data: { readAt: now },
+      });
+      return ok({ message: 'Marked read.' });
+    }
+    return ok({ message: 'Nothing to do.' });
+  });
+}
