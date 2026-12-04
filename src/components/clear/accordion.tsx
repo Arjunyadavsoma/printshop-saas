@@ -96,11 +96,11 @@ export function Accordion({
           </span>
         )}
         <div className="flex-1 min-w-0 flex flex-col">
-          <span className="text-base font-medium text-[var(--label)] leading-snug truncate">
+          <span className="text-base font-medium text-[var(--label)] leading-snug">
             {title}
           </span>
           {subtitle && (
-            <span className="text-[13px] text-[var(--label-2)] leading-snug truncate">
+            <span className="text-[13px] text-[var(--label-2)] leading-snug">
               {subtitle}
             </span>
           )}

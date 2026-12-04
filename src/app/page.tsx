@@ -1,81 +1,123 @@
-'use client';
+import type { Metadata } from 'next';
+import { MarketingHeader } from '@/components/homepage/marketing-header';
+import { HeroSection } from '@/components/homepage/hero-section';
+import { HowItWorksSection } from '@/components/homepage/how-it-works';
+import { BenefitsSection } from '@/components/homepage/benefits';
+import { ProductShowcase } from '@/components/homepage/showcase';
+import { ShopkeeperSection } from '@/components/homepage/shopkeeper';
+import { TrustStrip } from '@/components/homepage/trust-strip';
+import { FAQSection } from '@/components/homepage/faq';
+import { FinalCTA } from '@/components/homepage/final-cta';
+import { SiteFooter } from '@/components/clear/site-footer';
 
 /**
- * PRINTELYX Operator Console — the shopkeeper's single-page workspace.
+ * Printelyx public marketing homepage.
  *
- * This is the redesigned shopkeeper experience: a Linear/Stripe-grade
- * operator console running entirely at `/` with client-side view routing
- * (the sandbox exposes a single route). All data flows through
- * /api/console/* endpoints backed by the real Prisma database.
+ * Server-rendered (only the mobile menu and the FAQ accordions carry
+ * client JS). Section order per the homepage specification:
+ *   header → hero → how it works → benefits (#why-printelyx) →
+ *   product showcase → shopkeeper (#for-shops) → trust → FAQ →
+ *   final CTA → footer (the shared SiteFooter used by every public page).
  *
- * Phase 2: every console endpoint requires a server-verified session
- * (withConsoleAuth). The AuthProvider gates the whole console behind a
- * real sign-in (POST /api/v1/auth/login — the platform credential store);
- * unauthenticated visitors see only the login screen.
+ * Every CTA targets a real, verified route:
+ *   /find-a-shop  /shop/register  /shop/login  /auth/login
+ *   /how-it-works /pricing       /help        /console
+ *
+ * The shopkeeper Operator Console that previously lived at `/` now lives
+ * at /console (unchanged) and is linked from the shopkeeper section.
  */
 
-import '../components/console/console.css';
-import { AuthProvider, useAuth } from '@/components/console/auth';
-import { LoginView } from '@/components/console/login';
-import { ConsoleProvider, useConsole } from '@/components/console/data';
-import { Shell } from '@/components/console/shell';
-import { OverviewView } from '@/components/console/views/overview';
-import { OrdersView } from '@/components/console/views/orders';
-import { QueueView } from '@/components/console/views/queue';
-import { PrintersView } from '@/components/console/views/printers';
-import { DevicesView } from '@/components/console/views/devices';
-import { CustomersView } from '@/components/console/views/customers';
-import { PricingView } from '@/components/console/views/pricing';
-import { ReportsView } from '@/components/console/views/reports';
-import { NotificationsView } from '@/components/console/views/notifications';
-import { DiagnosticsView } from '@/components/console/views/diagnostics';
-import { SettingsView } from '@/components/console/views/settings';
-import { AccountView } from '@/components/console/views/account';
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://printelyx.cc.cd';
 
-function CurrentView() {
-  const { view } = useConsole();
-  switch (view) {
-    case 'overview': return <OverviewView />;
-    case 'orders': return <OrdersView />;
-    case 'queue': return <QueueView />;
-    case 'printers': return <PrintersView />;
-    case 'devices': return <DevicesView />;
-    case 'customers': return <CustomersView />;
-    case 'pricing': return <PricingView />;
-    case 'reports': return <ReportsView />;
-    case 'notifications': return <NotificationsView />;
-    case 'diagnostics': return <DiagnosticsView />;
-    case 'settings': return <SettingsView />;
-    case 'account': return <AccountView />;
-    default: return <OverviewView />;
-  }
-}
+export const metadata: Metadata = {
+  title: 'Printelyx — Find Local Print Shops and Order Printing Online',
+  description:
+    'Discover nearby print shops, upload documents, choose printing options and track your print orders with Printelyx.',
+  alternates: { canonical: '/' },
+  openGraph: {
+    title: 'Printelyx — Find Local Print Shops and Order Printing Online',
+    description:
+      'Discover nearby print shops, upload documents, choose printing options and track your print orders with Printelyx.',
+    url: '/',
+    type: 'website',
+    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Printelyx — local printing marketplace' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Printelyx — Find Local Print Shops and Order Printing Online',
+    description:
+      'Discover nearby print shops, upload documents, choose printing options and track your print orders with Printelyx.',
+    images: ['/og.png'],
+  },
+};
 
-function GatedConsole() {
-  const { status } = useAuth();
-  if (status === 'loading') {
-    return (
-      <main className="login-wrap" aria-label="Loading the PRINTELYX operator console">
-        <div className="login-card login-loading" role="status">Loading console…</div>
+/** Truthful structured data: Organization + WebSite with the real search
+ *  entry point (find-a-shop reads ?q=). No invented aggregate ratings. */
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Organization',
+      '@id': `${SITE_URL}/#organization`,
+      name: 'Printelyx',
+      url: SITE_URL,
+      logo: `${SITE_URL}/og.png`,
+      description:
+        'Local printing marketplace connecting customers with nearby print shops.',
+    },
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      url: SITE_URL,
+      name: 'Printelyx',
+      publisher: { '@id': `${SITE_URL}/#organization` },
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: {
+          '@type': 'EntryPoint',
+          urlTemplate: `${SITE_URL}/find-a-shop?q={search_term_string}`,
+        },
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  ],
+};
+
+export default function HomePage() {
+  return (
+    <div className="flex min-h-screen flex-col bg-white">
+      <script
+        type="application/ld+json"
+        // Static, developer-authored JSON — no user input is interpolated.
+        // suppressHydrationWarning: browsers normalise script text nodes
+        // before React hydrates, which would otherwise raise a false
+        // positive mismatch on this node.
+        suppressHydrationWarning
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+      />
+
+      {/* Skip link — first focusable element on the page */}
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-md bg-[var(--accent)] px-4 py-2.5 text-[15px] font-semibold text-[var(--on-accent)] focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
+
+      <MarketingHeader />
+
+      <main id="main" className="flex-1 scroll-mt-16">
+        <HeroSection />
+        <HowItWorksSection />
+        <BenefitsSection />
+        <ProductShowcase />
+        <ShopkeeperSection />
+        <TrustStrip />
+        <FAQSection />
+        <FinalCTA />
       </main>
-    );
-  }
-  if (status === 'unauthenticated') {
-    return <LoginView />;
-  }
-  return (
-    <ConsoleProvider>
-      <Shell>
-        <CurrentView />
-      </Shell>
-    </ConsoleProvider>
-  );
-}
 
-export default function ConsolePage() {
-  return (
-    <AuthProvider>
-      <GatedConsole />
-    </AuthProvider>
+      <SiteFooter />
+    </div>
   );
 }
