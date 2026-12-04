@@ -247,6 +247,16 @@ export class ShopRepository extends BaseRepository<ShopRow> {
     return rows.map(toDomain);
   }
 
+  /**
+   * Count shops currently on a subscription tier (Phase E.4 cohort preview):
+   * how many shops map to a catalogue plan key via the legacy column. Read
+   * from the COLUMN (not the catalogue) because the column is what
+   * resolution maps through until Phase G pins per-shop plan versions.
+   */
+  async countBySubscriptionTier(tier: string): Promise<number> {
+    return this.countWhere({ subscriptionTier: tier });
+  }
+
   /** Get-or-throw helper for routes. */
   async getByOwner(ownerUserId: string): Promise<Shop> {
     const shop = await this.findByOwner(ownerUserId);

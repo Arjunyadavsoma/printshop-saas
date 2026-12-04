@@ -159,7 +159,7 @@ export default function AdminSettingsPage() {
             <EmptyState
               icon={<SettingsIcon className="size-6" aria-hidden="true" />}
               title="No platform settings yet"
-              description="Nothing has been configured. Create a setting below — e.g. SUBSCRIPTIONS_ENABLED = false until the Phase E catalogue ships."
+              description="Nothing has been configured. Create a setting below — e.g. SUBSCRIPTIONS_ENABLED (the Phase E catalogue switch; the subscription seed normally creates it as 'true')."
             />
           ) : (
             <div className="overflow-x-auto">

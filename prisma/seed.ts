@@ -20,6 +20,7 @@
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
+import { seedSubscriptionCatalogue } from './subscription-seed';
 
 const db = new PrismaClient();
 
@@ -318,6 +319,12 @@ async function main() {
   await seedShop({ slug: 'sai-xerox', name: 'Shri Sai Xerox', address: '12-4-5, Court Road, Kothi', upiId: 'saisxerox@ybl', payee: 'Shri Sai Xerox', paymentMode: 'UPI_THEN_PRINT', open: true, accepting: true });
   await seedShop({ slug: 'ganesh-digital', name: 'Ganesh Digital Studio', address: 'Shop 7, Ring Road market', upiId: 'ganeshdigital@okaxis', payee: 'Ganesh Digital', paymentMode: 'BOTH', open: true, accepting: true });
 
+  // Phase E.2 — the subscription catalogue (4 plans mirroring the legacy
+  // tier map, free@0 monthly, PlanVersion 1 each, SUBSCRIPTIONS_ENABLED=true).
+  // Runs AFTER the shops so the installed-base mapping (Shop.subscriptionTier
+  // → Plan.key) has rows to map onto. Idempotent + additive-only.
+  const catalogue = await seedSubscriptionCatalogue(db);
+
   const counts = {
     shops: await db.shop.count({ where: { slug: { in: ['sai-xerox', 'ganesh-digital'] } } }),
     users: await db.user.count({ where: { email: { endsWith: '.test' } } }),
@@ -329,6 +336,13 @@ async function main() {
     payments: await db.payment.count(),
     priceRules: await db.priceRule.count(),
     addons: await db.addon.count(),
+    catalogue: {
+      plans: await db.plan.count(),
+      planVersions: await db.planVersion.count(),
+      planPrices: await db.planPrice.count(),
+      created: catalogue.created,
+      skipped: catalogue.skipped,
+    },
   };
   console.log(JSON.stringify(counts, null, 1));
 }

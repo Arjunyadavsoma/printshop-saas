@@ -87,6 +87,12 @@ export interface AdminPermissionDef {
 /** The canonical permission registry (Phase D set; Phases E–G extend). */
 export const ADMIN_PERMISSIONS = [
   {
+    key: 'plans.read',
+    label: 'View plan catalogue',
+    description: 'Read the subscription plan catalogue: plans, published versions and the price book (Phase E).',
+    risk: 'read',
+  },
+  {
     key: 'plans.write',
     label: 'Manage plans',
     description: 'Create/edit/duplicate subscription plans. Publishing a plan is a high-risk action and additionally requires step-up re-auth.',

@@ -1,6 +1,11 @@
 import { repos } from '@/lib/repositories';
 import { ForbiddenError } from '@platform/core/errors';
 import { getContainer } from '@/lib/container';
+import { resolveEffectiveEntitlementsForShop } from '@/lib/subscriptions/entitlements-v2';
+import {
+  resolveState as resolveStateImpl,
+  planFeaturesFor as planFeaturesForImpl,
+} from '@/lib/subscriptions/legacy-tiers';
 
 /**
  * Entitlements middleware — checks if a shop's subscription is active
@@ -17,71 +22,55 @@ import { getContainer } from '@/lib/container';
  *   suspended  — manually suspended by admin, all non-free features blocked
  *   canceled   — subscription canceled, downgraded to free
  *
- * Plans:
+ * Plans (legacy map — the fallback; the Phase-E catalogue is the primary
+ * source once seeded, mirroring this map exactly):
  *   free       — basic print ordering (always available, no subscription needed)
  *   starter    — + analytics + daily reports
  *   pro        — + multiple devices + delivery tracking
  *   enterprise — + advanced pricing + priority support
+ *
+ * ── Phase E integration ─────────────────────────────────────────────────
+ * isEntitled/requireEntitlement/getSubscriptionStatus now consult the
+ * catalogue resolver FIRST (src/lib/subscriptions/entitlements-v2.ts):
+ * tier → published plan version → entitlementsJson. The hard-coded map
+ * above remains the fallback for pre-migration databases, a disabled
+ * catalogue (SUBSCRIPTIONS_ENABLED=false) and tiers without a published
+ * plan — so the 4 existing call sites (analytics, reports/daily,
+ * shop-snapshot analytics block, agents/register + companion pairing
+ * multi_device gates) behave IDENTICALLY for current tiers. The fail-closed
+ * contract is unchanged: a shop that cannot be read denies non-free
+ * features, a catalogue that cannot answer falls back, and neither path
+ * ever invents a grant.
  */
 
-export type Feature = 'analytics' | 'reports' | 'multi_device' | 'delivery_tracking' | 'advanced_pricing';
+// Phase-B surface, re-exported for import-path stability (the tier model
+// moved to legacy-tiers.ts in Phase E to avoid a module cycle with the v2
+// resolver — see that file's header).
+export type {
+  Feature,
+  SubscriptionState,
+} from '@/lib/subscriptions/legacy-tiers';
+export { resolveState, planFeaturesFor } from '@/lib/subscriptions/legacy-tiers';
 
-export type SubscriptionState = 'active' | 'grace' | 'expired' | 'suspended' | 'canceled';
-
-const PLAN_FEATURES: Record<string, Feature[]> = {
-  free: [],
-  starter: ['analytics', 'reports'],
-  pro: ['analytics', 'reports', 'multi_device', 'delivery_tracking'],
-  enterprise: ['analytics', 'reports', 'multi_device', 'delivery_tracking', 'advanced_pricing'],
-};
-
-const GRACE_PERIOD_DAYS = 7;
-
-/**
- * Determine the subscription state from the shop's tier + expiry.
- * Exported (Phase B.2) for the subscription-summary block served to
- * devices — one state resolver, zero drift between the entitlement gate
- * and what devices are told.
- */
-export function resolveState(tier: string, expiresAt: Date | null): SubscriptionState {
-  // Free tier is always active
-  if (tier === 'free') return 'active';
-
-  // No expiry = active (manually set or lifetime)
-  if (!expiresAt) return 'active';
-
-  const now = new Date();
-  if (expiresAt > now) return 'active';
-
-  // Expired — check grace period
-  const graceEnd = new Date(expiresAt.getTime() + GRACE_PERIOD_DAYS * 24 * 60 * 60 * 1000);
-  if (now <= graceEnd) return 'grace';
-
-  return 'expired';
-}
-
-/** Feature list per tier — exported (Phase B.2) for the device summary. */
-export function planFeaturesFor(tier: string): Feature[] {
-  return PLAN_FEATURES[tier] ?? [];
-}
+import type { Feature, SubscriptionState } from '@/lib/subscriptions/legacy-tiers';
+import { effectiveTierFor } from '@/lib/subscriptions/legacy-tiers';
 
 /**
  * Check if a shop is entitled to a feature.
  * FAIL-CLOSED: returns false on error for non-free features.
+ * Catalogue-first (Phase E); legacy map fallback — see the module header.
  */
 export async function isEntitled(shopId: string, feature: Feature): Promise<boolean> {
   try {
     const shop = await repos.shops.findById(shopId);
     if (!shop) return false; // fail-closed: unknown shop
 
-    const tier = shop.subscriptionTier ?? 'free';
-    const state = resolveState(tier, shop.subscriptionExpiresAt);
-
-    // Expired → downgraded to free
-    const effectiveTier = state === 'expired' || state === 'canceled' || state === 'suspended' ? 'free' : tier;
-    const features = PLAN_FEATURES[effectiveTier] ?? [];
-
-    return features.includes(feature);
+    // Phase E: catalogue-first resolution. The resolver itself never throws
+    // for catalogue problems (legacy fallback inside), so the only throwing
+    // step is the shop fetch above — identical failure surface to the
+    // pre-Phase-E gate.
+    const effective = await resolveEffectiveEntitlementsForShop(shop);
+    return effective.features.includes(feature);
   } catch {
     // FAIL-CLOSED: if we can't verify, deny non-free features
     return false;
@@ -121,6 +110,9 @@ export async function requireEntitlement(shopId: string, feature: Feature): Prom
 
 /**
  * Get the shop's current subscription status.
+ * The `features` list is resolved through the same catalogue-first pipeline
+ * as isEntitled (Phase E) — one resolver, zero drift between the gate and
+ * what status consumers see.
  */
 export async function getSubscriptionStatus(shopId: string): Promise<{
   tier: string;
@@ -138,20 +130,23 @@ export async function getSubscriptionStatus(shopId: string): Promise<{
       return {
         tier: 'free', effectiveTier: 'free', state: 'active',
         isActive: true, expiresAt: null, inGracePeriod: false,
-        daysUntilExpiry: null, features: PLAN_FEATURES.free,
+        daysUntilExpiry: null, features: [],
       };
     }
 
     const tier = shop.subscriptionTier ?? 'free';
     const expiresAt = shop.subscriptionExpiresAt;
-    const state = resolveState(tier, expiresAt);
-    const effectiveTier = state === 'expired' || state === 'canceled' || state === 'suspended' ? 'free' : tier;
+    const state = resolveStateImpl(tier, expiresAt);
+    const effectiveTier = effectiveTierFor(tier, state);
 
     const now = new Date();
     let daysUntilExpiry: number | null = null;
     if (expiresAt) {
       daysUntilExpiry = Math.ceil((expiresAt.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
     }
+
+    // Catalogue-first features (legacy map when the catalogue can't answer).
+    const effective = await resolveEffectiveEntitlementsForShop(shop);
 
     return {
       tier,
@@ -161,7 +156,7 @@ export async function getSubscriptionStatus(shopId: string): Promise<{
       expiresAt,
       inGracePeriod: state === 'grace',
       daysUntilExpiry,
-      features: PLAN_FEATURES[effectiveTier] ?? [],
+      features: effective.features as Feature[],
     };
   } catch {
     // FAIL-CLOSED: on error, return free tier (no paid features)

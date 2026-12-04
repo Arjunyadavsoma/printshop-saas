@@ -30,6 +30,13 @@ export type {
   NotificationRow,
 } from './product.repository';
 
+// Subscription catalogue (Phase E) — the class lives with the subscription
+// domain (src/lib/subscriptions/*) per the roadmap; the SINGLETON is
+// registered here so every route resolves the same lazy-adapter instance
+// (tests re-route it via setContainerForTesting like every other repo).
+export { PlanCatalogueRepository } from '@/lib/subscriptions/catalogue.repository';
+export type { PlanRow, PlanVersionRow, PlanPriceRow, PriceInput } from '@/lib/subscriptions/catalogue.repository';
+
 import { ShopRepository } from './shop.repository';
 import { UserRepository } from './user.repository';
 import { CustomerAccountRepository } from './customer-account.repository';
@@ -40,6 +47,7 @@ import { PrintJobRepository } from './print-job.repository';
 import { PrintAgentRepository } from './print-agent.repository';
 import { PlatformSettingRepository } from './platform-setting.repository';
 import { productRepos } from './product.repository';
+import { PlanCatalogueRepository } from '@/lib/subscriptions/catalogue.repository';
 
 /** Lazy singleton repos — one per table. Routes import these. The adapter is
  *  resolved lazily from the container on each call, so setContainerForTesting
@@ -55,5 +63,7 @@ export const repos = {
   printAgents: new PrintAgentRepository('printAgent'),
   // Platform settings stub (Phase D.5) — key-value feature flags.
   platformSettings: new PlatformSettingRepository(),
+  // Subscription catalogue (Phase E): Plan / PlanVersion / PlanPrice.
+  plans: new PlanCatalogueRepository(),
   ...productRepos,
 };

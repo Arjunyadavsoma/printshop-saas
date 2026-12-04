@@ -381,6 +381,88 @@ export interface AdminReauthResponse {
   expiresIn: number;
 }
 
+// ── Subscription catalogue (Phase E.4) ───────────────────────────────────
+
+/** Parsed entitlements map (features = granted boolean keys, quotas with
+ * null = unlimited). Mirrors parseEntitlements' output shape. */
+export interface AdminPlanEntitlements {
+  features: string[];
+  quotas: {
+    maxDevices: number | null;
+    maxPrinters: number | null;
+    maxStaffUsers: number | null;
+  };
+}
+
+/** One price-book row. Paise are integers end-to-end — the UI formats for
+ * display but never converts server values. */
+export interface AdminPlanPrice {
+  id: string;
+  planVersionId: string;
+  currency: string;
+  billingPeriod: string;
+  amountPaise: number;
+  saleAmountPaise: number | null;
+  regionCode: string | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+/** A plan version. `publishedAt: null` marks a draft staging row (only the
+ * version history renders those, labeled "draft"). */
+export interface AdminPlanVersion {
+  id: string;
+  version: number;
+  name: string;
+  description: string | null;
+  entitlements: AdminPlanEntitlements;
+  publishedAt: string | null;
+  publishedByUserId: string | null;
+  createdAt: string;
+  prices: AdminPlanPrice[];
+}
+
+export interface AdminPlanItem {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  status: 'draft' | 'published' | 'archived';
+  sortOrder: number;
+  entitlements: AdminPlanEntitlements;
+  createdAt: string;
+  updatedAt: string;
+  /** Shops currently mapping to this key (cohort preview). */
+  cohortShopCount: number;
+  /** Latest published version — what entitlement resolution serves. */
+  latestVersion: AdminPlanVersion | null;
+  /** Working price set for the NEXT publish. */
+  workingPrices: AdminPlanPrice[];
+  /** Version history, newest first. */
+  versions: AdminPlanVersion[];
+}
+
+export interface AdminPlansResponse {
+  plans: AdminPlanItem[];
+  total: number;
+}
+
+export interface AdminPlanMutationResponse {
+  plan: {
+    id: string;
+    key: string;
+    name: string;
+    description: string | null;
+    status: 'draft' | 'published' | 'archived';
+    sortOrder: number;
+    entitlements: AdminPlanEntitlements;
+    createdAt: string;
+    updatedAt: string;
+  };
+}
+
 export interface ReadyCheck {
   name: string;
   provider: string;

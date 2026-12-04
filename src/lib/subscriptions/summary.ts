@@ -6,13 +6,14 @@
  * Android — the numbers are ALWAYS server-computed and identical on every
  * platform.
  *
- * TODAY (pre-Phase-E): the source of truth is the two legacy columns
- * (Shop.subscriptionTier + Shop.subscriptionExpiresAt) resolved through
- * the entitlements lib. The wire shape below is the FINAL Phase-E shape
- * (planId/planName/status/renewsAt/entitlements/entitlementsRev): the
- * fields the catalogue doesn't populate yet are null, so clients written
- * against the final contract degrade gracefully now and light up when
- * Phase E ships.
+ * SOURCE OF TRUTH (Phase E): the legacy columns (Shop.subscriptionTier +
+ * Shop.subscriptionExpiresAt) remain the shop's commercial state, but they
+ * now resolve through the catalogue pipeline
+ * (src/lib/subscriptions/entitlements-v2.ts): tier → published plan version
+ * → entitlementsJson. planId/planName populate from the catalogue when it
+ * can answer; when it cannot (pre-migration DB, SUBSCRIPTIONS_ENABLED=false,
+ * tier without a published plan) they stay null and the features fall back
+ * to the legacy map — the wire shape clients were promised in Phase B.
  *
  * NEVER extend this with client-computed prices — price resolution
  * (Phase F) stays server-side behind resolvePrice.
@@ -20,7 +21,8 @@
 
 import { repos } from '@/lib/repositories';
 import { getContainer } from '@/lib/container';
-import { resolveState, planFeaturesFor } from '@/lib/api/entitlements';
+import { resolveState, planFeaturesFor, effectiveTierFor } from '@/lib/subscriptions/legacy-tiers';
+import { resolveEffectiveEntitlementsForShop } from '@/lib/subscriptions/entitlements-v2';
 import { currentEntitlementsRev } from '@/lib/sync/outbox';
 
 export interface SubscriptionSummary {
@@ -53,9 +55,14 @@ export async function getSubscriptionSummary(shopId: string): Promise<Subscripti
 
   const tier = shop.subscriptionTier ?? 'free';
   const state = resolveState(tier, shop.subscriptionExpiresAt);
-  const effectiveTier =
-    state === 'expired' || state === 'canceled' || state === 'suspended' ? 'free' : tier;
-  const entitlements = planFeaturesFor(effectiveTier);
+  const effectiveTier = effectiveTierFor(tier, state);
+
+  // Phase E: one catalogue-first resolution feeds features AND the
+  // planId/planName fields — no second lookup, no drift between the
+  // entitlements list and the plan identity in the same block.
+  const effective = await resolveEffectiveEntitlementsForShop(shop);
+  const entitlements =
+    effective.source === 'catalogue' ? effective.features : planFeaturesFor(effectiveTier);
 
   let entitlementsRev = 0;
   try {
@@ -66,8 +73,8 @@ export async function getSubscriptionSummary(shopId: string): Promise<Subscripti
 
   return {
     tier,
-    planName: null, // Phase E: resolved from the published catalogue
-    planId: null, // Phase E
+    planName: effective.planName, // populated when the catalogue resolved
+    planId: effective.planId, // populated when the catalogue resolved
     status: state,
     effectiveTier,
     expiresAt: shop.subscriptionExpiresAt ? shop.subscriptionExpiresAt.toISOString() : null,

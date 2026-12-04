@@ -101,7 +101,6 @@ model Shop {
   printJobs             PrintJob[]
   pairingTickets        PairingTicket[]
   deviceCommands        DeviceCommand[]
-  subscription          Subscription?
   users                 User[]
   paymentAttempts       PaymentAttempt[]
   gmailConnection       ShopGmailConnection?
@@ -497,19 +496,14 @@ model DeviceCommand {
   @@index([agentId, status])
 }
 
-model Subscription {
-  id                     String   @id @default(uuid())
-  shopId                 String   @unique
-  tier                   String   @default("free")
-  status                 String   @default("active")
-  currentPeriodStart     DateTime
-  currentPeriodEnd       DateTime
-  provider               String   @default("internal")
-  providerSubscriptionId String?
-  createdAt              DateTime @default(now())
-  updatedAt              DateTime @updatedAt
-  shop                   Shop     @relation(fields: [shopId], references: [id])
-}
+// NOTE: the orphaned legacy `Subscription` model was DROPPED in Phase E
+// (migration 20261204000000) after a zero-call-site verification — no route,
+// service, seed or script ever read/wrote it (the Stage-1 audit's finding;
+// re-verified across src/, prisma/ and scripts/ before the drop). Its
+// replacement (ShopSubscription, wired to live billing) arrives in Phase G.
+// Until then the shop's commercial state stays on the two legacy Shop columns
+// (subscriptionTier/subscriptionExpiresAt) RESOLVED through the Phase-E
+// catalogue (src/lib/subscriptions/entitlements-v2.ts).
 
 model AuditLog {
   id         String   @id @default(uuid())
@@ -1025,4 +1019,113 @@ model UploadChunk {
 
   @@unique([uploadId, idx])
   @@index([uploadId])
+}
+
+// ─── Subscription catalogue (Phase E) ─────────────────────────────────────
+// The plan catalogue from docs/ecosystem/07-DATABASE-API-DESIGN.md §2,
+// scoped to the Phase-E deliverable (roadmap: "Deliverable 8 §2 models
+// (catalogue portion)"). Billing models (ShopSubscription,
+// SubscriptionPayment, invoices, webhooks) are Phase G — deliberately NOT
+// here yet. Conventions: plain strings with documented value sets enforced
+// by zod + the repository layer (no Prisma enums, per the schema-wide
+// convention), integer paise for money (NEVER floats), JSON payloads as
+// TEXT columns parsed defensively at the repository boundary (same as
+// User.adminPermissions / Shop.pricingConfig — the generic adapter passes
+// strings through unchanged on every provider).
+//
+// Model roles:
+//   Plan        — the sellable plan's IDENTITY + live working copy. The
+//                 entitlementsJson on this row is the DRAFT state an admin
+//                 edits; publishing snapshots it into a PlanVersion.
+//   PlanVersion — the immutable published commercial terms. A row with
+//                 publishedAt=null is a DRAFT STAGING row (created lazily
+//                 to hold the working price set); once publishedAt is set
+//                 the row is IMMUTABLE — the repository layer exposes no
+//                 update path for it (see catalogue.repository.ts).
+//   PlanPrice   — the versioned price book. Rows hang off a PlanVersion:
+//                 either the draft staging version (the working price set
+//                 the next publish will snapshot) or a published version
+//                 (immutable, historical). regionCode=null means the
+//                 default/all-regions price; region scoping is refined in
+//                 Phase F alongside promotions — this stays the clean
+//                 price book.
+model Plan {
+  id              String        @id @default(uuid())
+  // Stable slug the installed base maps onto: Shop.subscriptionTier values
+  // ('free'|'starter'|'pro'|'enterprise') resolve to Plan.key. Changing a
+  // key re-routes every shop on the old key, so it is only editable while
+  // the plan is a draft (enforced in the admin route).
+  key             String        @unique
+  name            String
+  description     String?
+  // draft | published | archived. 'published' = at least one published
+  // PlanVersion exists and the working copy is locked (PATCH is draft-only);
+  // 'archived' = retired from sale (published versions remain readable).
+  status          String        @default("draft")
+  // The DRAFT working copy of the feature/quota map:
+  //   { "features": ["analytics", ...], "quotas": { "maxDevices": 10, ... } }
+  // Keys are validated against the FeatureDefinition code registry
+  // (src/lib/subscriptions/features.ts) at every mutation boundary.
+  entitlementsJson String       @default("{}")
+  sortOrder       Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  versions        PlanVersion[]
+
+  @@index([status, sortOrder])
+}
+
+model PlanVersion {
+  id          String     @id @default(uuid())
+  planId      String
+  version     Int
+  // Snapshot of the plan's name/description at publish time (the commercial
+  // terms a subscriber bought — diverging from the live Plan row is the
+  // point of versioning).
+  name        String
+  description String?
+  // Immutable copy of the entitlements map (same shape as
+  // Plan.entitlementsJson) frozen at publish time.
+  entitlementsJson String  @default("{}")
+  // null = draft staging row (mutable, holds the working price set);
+  // non-null = PUBLISHED → immutable forever (repository-enforced).
+  publishedAt DateTime?
+  // Admin userId that published this version. Plain string, no FK relation:
+  // the AuditLog is the authoritative actor trail, and keeping the catalogue
+  // free of User back-relations avoids coupling auth schema churn to the
+  // commercial record (same choice as Deliverable 8's `publishedBy String?`).
+  publishedByUserId String?
+  createdAt   DateTime   @default(now())
+  plan        Plan       @relation(fields: [planId], references: [id])
+  prices      PlanPrice[]
+
+  @@unique([planId, version])
+  @@index([planId, version])
+}
+
+model PlanPrice {
+  id              String      @id @default(uuid())
+  planVersionId   String
+  // INR only in v1 (Deliverable 5 §3); the column exists so multi-currency
+  // is a data change, not a migration.
+  currency        String      @default("INR")
+  // monthly | quarterly | half_yearly | yearly (zod-enforced; no enum by
+  // convention). Prepaid terms arrive with Phase F/G pricing.
+  billingPeriod   String
+  // List price, INTEGER PAISE (₹299 → 29900). 0 allowed (the free plan).
+  amountPaise     Int
+  // Optional sale/strike-through price. Invariant: sale ≤ list (validated
+  // at the route; a sale above list would be a price HIKE in disguise).
+  saleAmountPaise Int?
+  // null = the default price for every region; a code (e.g. 'IN-KA') scopes
+  // the row geographically (matched against the VERIFIED shop address in
+  // Phase F — never client-supplied location).
+  regionCode      String?
+  effectiveFrom   DateTime?
+  effectiveTo     DateTime?
+  active          Boolean     @default(true)
+  createdAt       DateTime    @default(now())
+  planVersion     PlanVersion @relation(fields: [planVersionId], references: [id])
+
+  @@index([planVersionId, billingPeriod])
 }

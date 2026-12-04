@@ -122,12 +122,6 @@ CREATE TABLE IF NOT EXISTS "PrintAgent" (
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL,
     CONSTRAINT "PrintAgent_pkey" PRIMARY KEY ("id")
 );
-CREATE TABLE IF NOT EXISTS "Subscription" (
-    "id" TEXT NOT NULL, "shopId" TEXT NOT NULL, "tier" TEXT NOT NULL, "status" TEXT NOT NULL,
-    "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "expiresAt" TIMESTAMP(3),
-    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updatedAt" TIMESTAMP(3) NOT NULL,
-    CONSTRAINT "Subscription_pkey" PRIMARY KEY ("id")
-);
 CREATE TABLE IF NOT EXISTS "AuditLog" (
     "id" TEXT NOT NULL, "shopId" TEXT, "userId" TEXT, "action" TEXT NOT NULL,
     "entityType" TEXT NOT NULL, "entityId" TEXT NOT NULL, "metadata" TEXT NOT NULL,
@@ -163,7 +157,10 @@ ALTER TABLE "PrintFile" ADD CONSTRAINT IF NOT EXISTS "PrintFile_orderId_fkey" FO
 ALTER TABLE "PrintJob" ADD CONSTRAINT IF NOT EXISTS "PrintJob_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "PrintJob" ADD CONSTRAINT IF NOT EXISTS "PrintJob_fileId_fkey" FOREIGN KEY ("fileId") REFERENCES "PrintFile"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "PrintAgent" ADD CONSTRAINT IF NOT EXISTS "PrintAgent_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
-ALTER TABLE "Subscription" ADD CONSTRAINT IF NOT EXISTS "Subscription_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+-- NOTE: the orphaned legacy "Subscription" table was dropped in Phase E
+-- (migration 20261204000000) after a zero-call-site verification; its
+-- Phase-G successor (ShopSubscription, wired to live billing) arrives with
+-- that phase. This bootstrap DDL no longer creates it.
 ALTER TABLE "AuditLog" ADD CONSTRAINT IF NOT EXISTS "AuditLog_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "AuditLog" ADD CONSTRAINT IF NOT EXISTS "AuditLog_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE SET NULL ON UPDATE CASCADE;
 ALTER TABLE "PaymentAttempt" ADD CONSTRAINT IF NOT EXISTS "PaymentAttempt_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "Shop"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
