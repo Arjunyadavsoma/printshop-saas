@@ -5,6 +5,7 @@ import { AppError } from '@platform/core/errors';
 import { shopChannel } from '@platform/core/interfaces';
 import { getDispatchableTasks } from '@/lib/dispatch/dispatcher-gate';
 import { resolveDownloadUrl } from '@/lib/api/download-url';
+import { MAX_IN_FLIGHT_PER_DEVICE } from '@/lib/queue/delivery-ladder';
 
 interface PendingJob {
   jobId: string;
@@ -97,10 +98,22 @@ const logger = () => getContainer().logger;
 export const GET = withDeviceAuth(async (_req, _ctx, { agent, shopId }) => {
   const container = getContainer();
   // Dispatcher gate: only AUTO tasks that are not held, not already claimed,
-  // and whose target printer has a WINDOWS_QUEUE path from a live PC agent.
-  // Tasks parked by the shopkeeper or claimed by a mobile agent are silently
-  // excluded — old PrintEXE builds see no change in the response shape.
-  const queued = await getDispatchableTasks(shopId, 10);
+  // not in delivery backoff (ADR-11.1), and whose target printer has a
+  // WINDOWS_QUEUE path from a live PC agent. Tasks parked by the shopkeeper
+  // or claimed by a mobile agent are silently excluded — old PrintEXE builds
+  // see no change in the response shape.
+  let queued = await getDispatchableTasks(shopId, 10);
+
+  // ── ADR-11.2 — per-device in-flight cap (MaxAckPending analog): never
+  // offer a device more work than its remaining claim capacity. The device
+  // acks (completes/fails) or releases claims to free capacity; jobs left
+  // un-offered stay queued for the next poll (or another device).
+  {
+    const { countInFlightClaims } = await import('@/lib/queue/claim-service');
+    const inFlight = await countInFlightClaims(agent.id);
+    const remaining = Math.max(0, MAX_IN_FLIGHT_PER_DEVICE - inFlight);
+    if (queued.length > remaining) queued = queued.slice(0, remaining);
+  }
   const base = process.env.APP_BASE_URL ?? 'http://localhost:3000';
   const jobs: PendingJob[] = [];
   const failedJobs: FailedJob[] = [];

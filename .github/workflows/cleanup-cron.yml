@@ -35,7 +35,7 @@ jobs:
       - name: Call cleanup endpoint
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          ENDPOINT: https://printshop-saas-three.vercel.app/api/v1/cron/cleanup
+          ENDPOINT: https://printelyx.cc.cd/api/v1/cron/cleanup
         run: |
           if [ -z "$CRON_SECRET" ]; then
             echo "⚠️  CRON_SECRET is not set in repository secrets."
@@ -74,7 +74,7 @@ jobs:
       - name: Call reconciliation endpoint
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          ENDPOINT: https://printshop-saas-three.vercel.app/api/v1/cron/reconcile-payments
+          ENDPOINT: https://printelyx.cc.cd/api/v1/cron/reconcile-payments
         run: |
           if [ -z "$CRON_SECRET" ]; then
             echo "⚠️  CRON_SECRET is not set in repository secrets."

@@ -64,6 +64,12 @@ export const GET = withAuth(async (_req, _ctx, principal) => {
     isOnline: r.isOnline,
     isEnabled: r.isEnabled,
     lastSeenAt: r.lastSeenAt ? r.lastSeenAt.toISOString() : null,
+    // ADR-8: distinct from lastSeenAt — is the device within the
+    // reconnect-grace window (heartbeat or any authenticated call within
+    // ~1.5x the recommended 30s heartbeat interval)? Prevents offline/
+    // online flapping on transient drops (Headscale reconnect-grace).
+    connectedToControl:
+      r.lastSeenAt !== null && Date.now() - r.lastSeenAt.getTime() < 45_000,
     printerName: r.printerName,
     version: r.version,
     os: r.os,

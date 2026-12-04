@@ -134,6 +134,16 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Ensuring PrintAgent.machineId column + dedupe index (idempotent SQL)..."
   PRINTAGENT_SQL_OK=0
   for ATTEMPT in 1 2 3; do
+    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-device-config-state.sql 2>&1 | tail -20; then
+      echo "[deploy] DeviceConfigState + Printer desired-state columns ensured."
+    else
+      echo "[deploy] WARNING: device-config-state ensure failed (non-fatal)."
+    fi
+    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-devicecommand-deliveries.sql 2>&1 | tail -20; then
+      echo "[deploy] DeviceCommand.deliveries column ensured."
+    else
+      echo "[deploy] WARNING: DeviceCommand.deliveries ensure failed (non-fatal; migration may cover it)."
+    fi
     if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-printagent-machineid.sql 2>&1 | tail -20; then
       echo "  ✓ PrintAgent.machineId column + index present (attempt ${ATTEMPT})"
       PRINTAGENT_SQL_OK=1

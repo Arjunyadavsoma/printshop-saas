@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { withRateLimit } from '@/lib/api/with-auth';
+import { withAuth, withRateLimit } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
 import { getContainer } from '@/lib/container';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
@@ -13,19 +13,18 @@ import { AppError } from '@platform/core/errors';
  * `status=needs_review` — the website surface for uncertain physical
  * outcomes parked by devices (spec §6 invariant 10). Resolution itself is
  * POST /api/v1/shops/me/jobs/{jobId}/resolve.
+ *
+ * Unified-device-control (Phase 13 auth-surface consistency, baseline
+ * defect #5): migrated from an inline JWT check to the standard `withAuth`
+ * middleware — same principal resolution, user-existence check, and
+ * stale-shop-scope defense as every other /shops/me route. Behavior for
+ * valid owner/staff callers is unchanged.
  */
-export const GET = withRateLimit('jobs-list', 60, 60, async (req): Promise<NextResponse> => {
+export const GET = withRateLimit('jobs-list', 60, 60, withAuth(async (req, _ctx, principal): Promise<NextResponse> => {
   try {
-    const header = req.headers.get('authorization') ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (!token) return fail(toAppError(new AppError('Missing bearer token', 'UNAUTHORIZED', 401)));
-    const container = getContainer();
-    const claims = await container.auth.verifyAccessToken(token);
-    if (!claims || (claims.role !== 'owner' && claims.role !== 'staff')) {
-      return fail(toAppError(new AppError('Shopkeeper authentication required', 'UNAUTHORIZED', 401)));
-    }
-    const shopId = claims.shopId;
+    const shopId = principal.shopId;
     if (!shopId) return fail(toAppError(new AppError('No shop scope on token', 'UNAUTHORIZED', 401)));
+    const container = getContainer();
 
     const url = new URL(req.url);
     const status = url.searchParams.get('status');
@@ -89,4 +88,4 @@ export const GET = withRateLimit('jobs-list', 60, 60, async (req): Promise<NextR
   } catch (cause) {
     return fail(toAppError(cause));
   }
-});
+}, ['owner', 'operator', 'staff']));

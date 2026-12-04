@@ -63,6 +63,11 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
   // endpoint returns orders (no aggregate counts), so count here.
   const [pendingOrders, setPendingOrders] = useState(0);
   const [pendingPayments, setPendingPayments] = useState(0);
+  // Unread shop notifications — the durable stream the order flow writes
+  // (new_order, payment_submitted, payment_confirmed, order_ready). Sourced
+  // from the notifications route's aggregate instead of a client-side
+  // derivation (unified-platform M2).
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   // Login + register + password-reset pages render bare.
   const isLoginPage =
@@ -115,6 +120,25 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
     })();
   }, [api, api.ready, api.token, api.role, isLoginPage, pathname]);
 
+  // Best-effort: unread notification count for the sidebar badge. Same
+  // refresh cadence as the order-derived badges (on route change).
+  useEffect(() => {
+    if (!api.ready || !api.token || api.role !== 'owner' || isLoginPage) return;
+    void (async () => {
+      try {
+        const r = await api.request<{ data?: { unreadCount?: number } }>(
+          'GET',
+          '/api/v1/shops/me/notifications?unread=1&limit=1',
+        );
+        if (r.status === 200 && r.data?.data && typeof r.data.data.unreadCount === 'number') {
+          setUnreadNotifications(r.data.data.unreadCount);
+        }
+      } catch {
+        // Badge is decoration — silent on failure.
+      }
+    })();
+  }, [api, api.ready, api.token, api.role, isLoginPage, pathname]);
+
   // Login + register pages render bare — no sidebar, no auth check.
   if (isLoginPage) {
     return (
@@ -143,6 +167,7 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
       activePath={pathname ?? '/shop/dashboard'}
       orderCount={pendingOrders}
       paymentCount={pendingPayments}
+      notificationCount={unreadNotifications}
     >
       {children}
     </ShopShell>

@@ -130,6 +130,14 @@ export async function resolvePcDispatchablePrinters(shopId: string): Promise<Set
   return result;
 }
 
+/** ADR-11.1 — a queued task inside its delivery-backoff window is not
+ *  dispatchable (the release ladder paces re-offer; null/past = claimable). */
+function inDeliveryBackoff(t: PendingTaskRow): boolean {
+  const next = t?.nextClaimAt as Date | string | null | undefined;
+  if (!next) return false;
+  return new Date(next).getTime() > Date.now();
+}
+
 /**
  * Apply the dispatcher gate to a list of candidate tasks.
  *
@@ -173,6 +181,7 @@ export function applyDispatcherGate(
       if (t.executorMode !== 'AUTO') return false;
       if (t.isHeld) return false;
       if (t.claimedByAgentId) return false;
+      if (inDeliveryBackoff(t)) return false; // ADR-11.1 — ladder pacing
       return true;
     });
   }
@@ -181,6 +190,7 @@ export function applyDispatcherGate(
     if (t.executorMode !== 'AUTO') return false;
     if (t.isHeld) return false;
     if (t.claimedByAgentId) return false;
+    if (inDeliveryBackoff(t)) return false; // ADR-11.1 — ladder pacing
     if (t.printerId) {
       return pcDispatchablePrinters.has(t.printerId);
     }

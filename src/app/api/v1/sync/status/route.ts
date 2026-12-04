@@ -5,6 +5,11 @@ import { getOrCreateSyncState } from '@/lib/repositories/sync.repository';
 /**
  * GET /api/v1/sync/status — device-token-authed.
  *
+ * FROZEN (unified-device-control ADR-15.5): companion of the frozen
+ * ISO-cursor /sync/pull|push path. The canonical sync observability surface
+ * is the rev-cursor shop-snapshot (cursor + deltaSafe flags). Functional
+ * for the installed base; do not extend.
+ *
  * Returns the device's current sync state. The desktop polls this on
  * startup (to display "last synced: X minutes ago" in the UI) and after
  * reconnect (to decide whether a full re-sync is needed — see

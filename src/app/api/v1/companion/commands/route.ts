@@ -3,6 +3,7 @@ import { withDeviceAuth } from '@/lib/api/with-auth';
 import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { NotFoundError } from '@platform/core/errors';
+import { agentSupportsCommandType } from '@/lib/commands/command-types';
 
 /**
  * Device command queue — the PrintEXE companion polls for commands issued by
@@ -31,6 +32,7 @@ interface DeviceCommandRow {
   expiresAt: Date;
   deliveredAt: Date | null;
   executedAt: Date | null;
+  deliveries: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -109,6 +111,13 @@ export const GET = withDeviceAuth(async (_req, _ctx, { agent }) => {
   const now = Date.now();
   const pending: PendingCommandDto[] = [];
   for (const row of rows) {
+    // Capability filter (ADR-7/ADR-15, defense-in-depth): never hand a
+    // command to an agent whose app version cannot execute it. The issue
+    // route already rejects these up-front; this guards against a stale
+    // row from before a device downgrade and any future issuance bug.
+    if (!agentSupportsCommandType(agent.capabilities, row.commandType)) {
+      continue;
+    }
     if (row.expiresAt.getTime() < now) {
       // Best-effort expire — don't let stale commands linger in 'requested'.
       void db
@@ -125,6 +134,12 @@ export const GET = withDeviceAuth(async (_req, _ctx, { agent }) => {
     });
   }
 
+  // Current delivery counts for the increment below (best-effort read).
+  const deliveriesById: Record<string, number> = {};
+  for (const row of rows) {
+    if (typeof row.deliveries === 'number') deliveriesById[row.id] = row.deliveries;
+  }
+
   // Mark the batch as delivered (best-effort) so the dashboard sees that the
   // companion received them. We only flip rows still in 'requested' to avoid
   // clobbering a concurrent status report from the companion itself.
@@ -133,7 +148,9 @@ export const GET = withDeviceAuth(async (_req, _ctx, { agent }) => {
       .update(
         'deviceCommand',
         { id: p.commandId, status: 'requested' },
-        { status: 'delivered', deliveredAt: new Date() },
+        // deliveries: how many times this command was handed to an agent —
+        // the observability counter for delivery-loop detection (ADR-7.3).
+        { status: 'delivered', deliveredAt: new Date(), deliveries: (deliveriesById[p.commandId] ?? 0) + 1 },
       )
       .catch(() => {});
   }
