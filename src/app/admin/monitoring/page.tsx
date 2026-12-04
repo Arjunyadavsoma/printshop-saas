@@ -394,7 +394,8 @@ export default function AdminMonitoringPage() {
         </CardContent>
       </Card>
 
-      {/* Audit log */}
+      {/* Audit log — operational snapshot; the full filterable trail lives
+          at /admin/audit (Phase D.4) */}
       <Card className="bg-surface">
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between gap-3">
@@ -405,7 +406,14 @@ export default function AdminMonitoringPage() {
                 webhook bodies, credentials, UTRs) are NOT stored here.
               </CardDescription>
             </div>
-            <History className="size-4 text-muted-foreground" aria-hidden="true" />
+            <div className="flex items-center gap-2">
+              <Link href="/admin/audit">
+                <Button variant="ghost" size="sm" className="text-brand">
+                  View all
+                </Button>
+              </Link>
+              <History className="size-4 text-muted-foreground" aria-hidden="true" />
+            </div>
           </div>
         </CardHeader>
         <CardContent className="p-0">

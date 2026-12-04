@@ -94,7 +94,40 @@ export class AuditLogRepository extends BaseRepository<AuditLogRow> {
   /** List recent audit entries across ALL shops (admin only). */
   async listRecent(limit = 50): Promise<AuditLog[]> {
     const rows = await this.findMany({}, { limit, order: ['createdAt', 'desc'] });
-    return rows.map((r) => ({
+    return rows.map((r) => this.toEntry(r));
+  }
+
+  /**
+   * Paged audit listing for the admin Audit Logs view (Phase D.4), with an
+   * ACTION-PREFIX filter (e.g. `admin.` matches admin.permission.denied and
+   * admin.reauth.*; `auth.` matches logins) plus the total matching count
+   * for honest pagination.
+   *
+   * The filter shape ({ action: { startsWith } }) is Prisma syntax that the
+   * in-memory adapter mirrors for provider parity. Prefix semantics are
+   * intentionally case-SENSITIVE: audit actions are all-lowercase by
+   * convention, and a case-insensitive match here would only invite
+   * confusion (e.g. 'Order.' ≠ 'order.').
+   */
+  async listPage(opts: {
+    actionPrefix?: string;
+    limit: number;
+    offset: number;
+  }): Promise<{ entries: AuditLog[]; total: number }> {
+    const filter =
+      opts.actionPrefix && opts.actionPrefix.trim()
+        ? { action: { startsWith: opts.actionPrefix.trim() } }
+        : {};
+    const [rows, total] = await Promise.all([
+      this.findMany(filter, { limit: opts.limit, offset: opts.offset, order: ['createdAt', 'desc'] }),
+      this.countWhere(filter),
+    ]);
+    return { entries: rows.map((r) => this.toEntry(r)), total };
+  }
+
+  /** Map a raw row to the domain shape (metadata JSON parsed defensively). */
+  private toEntry(r: AuditLogRow): AuditLog {
+    return {
       id: r.id,
       shopId: r.shopId,
       userId: r.userId,
@@ -104,6 +137,6 @@ export class AuditLogRepository extends BaseRepository<AuditLogRow> {
       metadata: this.parseJson(r.metadata),
       ip: r.ip,
       createdAt: r.createdAt,
-    }));
+    };
   }
 }

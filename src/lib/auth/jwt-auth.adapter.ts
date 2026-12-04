@@ -2,7 +2,7 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 import type {
   AuthAdapter,
 } from '@platform/core/interfaces';
-import type { AccessTokenClaims, RefreshTokenClaims, User, UserRole } from '@platform/core/domain';
+import type { AccessTokenClaims, RefreshTokenClaims, AdminStepUpClaims, User, UserRole } from '@platform/core/domain';
 import type { CacheAdapter } from '@platform/core/interfaces';
 import type { RefreshTokenStore, RefreshConsumeOutcome } from '@/lib/auth/refresh-token-store';
 
@@ -342,6 +342,56 @@ export class JwtAuthAdapter implements AuthAdapter {
     const claims = await this.verify(token, this.config.accessSecret);
     if (!claims || claims.type !== 'access') return null;
     return claims as unknown as AccessTokenClaims;
+  }
+
+  // ---------- admin step-up re-auth (Phase D.2) ----------
+
+  /**
+   * Step-up TTL: 15 minutes. Short on purpose — the proof must be minted
+   * immediately before the high-risk operation (plan publish, destructive
+   * admin op), not carried around as a second session. The token is fully
+   * stateless (nothing stored): revocation is simply "wait 15 minutes",
+   * which is acceptable because the damage window it authorizes is also
+   * audited server-side.
+   */
+  private static readonly ADMIN_STEPUP_TTL_SECONDS = 15 * 60;
+
+  /**
+   * Issue a short-lived step-up proof token for an admin who just re-entered
+   * their password (POST /api/v1/admin/reauth).
+   *
+   * Design notes (Phase D.2):
+   *   - Signed with the SAME access secret + the same iss/aud discipline as
+   *     access tokens, so it inherits the constant-time signature compare,
+   *     base64url encoding, and the "reject tokens from other systems"
+   *     guarantees of `verify()` — no parallel crypto implementation.
+   *   - The `type: 'admin_stepup'` claim is what keeps the token classes
+   *     disjoint: `verifyAccessToken` requires type==='access', and
+   *     `verifyAdminStepUpToken` requires type==='admin_stepup', so neither
+   *     token can be replayed as the other even though they share a secret.
+   *   - No `shopId` claim: platform admins are shop-less by definition, and
+   *     a step-up proof must never widen a shop-scoped token's reach.
+   */
+  async issueAdminStepUpToken(user: Pick<User, 'id' | 'role'>): Promise<{ token: string; claims: AdminStepUpClaims }> {
+    const { token, claims } = await this.sign(
+      { sub: user.id, role: user.role, type: 'admin_stepup' },
+      this.config.accessSecret,
+      JwtAuthAdapter.ADMIN_STEPUP_TTL_SECONDS,
+    );
+    return { token, claims: claims as unknown as AdminStepUpClaims };
+  }
+
+  /**
+   * Verify a step-up token: signature, type, and expiry are all enforced
+   * here (the shared `verify()` already rejects expired tokens and tokens
+   * with a foreign iss/aud). Returns null on ANY failure — callers turn
+   * null into a 403 STEP_UP_REQUIRED so the client can prompt for the
+   * password again.
+   */
+  async verifyAdminStepUpToken(token: string): Promise<AdminStepUpClaims | null> {
+    const claims = await this.verify(token, this.config.accessSecret);
+    if (!claims || claims.type !== 'admin_stepup') return null;
+    return claims as unknown as AdminStepUpClaims;
   }
 
   /**

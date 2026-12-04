@@ -120,6 +120,18 @@ model User {
   lastLoginAt  DateTime?
   shopId       String?
   clerkId      String?    @unique // Clerk user id (user_…) when linked to Clerk sign-in; null for password-only accounts
+  // ── Platform-admin permission model (Phase D.1, additive) ──
+  // `isAdmin` gates the admin console surface beyond the legacy role string:
+  // a role='admin' row created by the env-credential bootstrap carries it, and
+  // future non-super admins (Open Decision #6) will set it without granting
+  // role='admin' JWT semantics until the auth chain is split.
+  // `adminPermissions` is a JSON array of registry keys
+  // (src/lib/admin/permissions.ts) — null = no permissions.
+  // `isSuperAdmin` bypasses ALL permission checks; set ONLY on the
+  // env-credential bootstrap owner (ADMIN_EMAIL/ADMIN_PASSWORD login path).
+  isAdmin          Boolean  @default(false)
+  adminPermissions String?
+  isSuperAdmin     Boolean  @default(false)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
   auditLogs    AuditLog[]
@@ -127,6 +139,20 @@ model User {
   passwordResetTokens PasswordResetToken[]
 
   @@index([shopId])
+}
+
+// ─── Platform settings (Phase D.5 stub) ────────────────────────────────
+// Simple key-value store for platform-level configuration the admin
+// console reads/writes (feature flags like SUBSCRIPTIONS_ENABLED, rollout
+// switches, operational knobs). Phase E consumes it for catalogue gating;
+// this table is intentionally schemaless on the value (TEXT) — callers
+// parse per key and the admin UI displays values verbatim. Never store
+// secrets here (no credentials, no provider keys) — it is world-readable
+// to permissioned admins and often rendered raw in the console.
+model PlatformSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }
 
 // ─── Customer accounts (consumer Google sign-in) ────────────────────────

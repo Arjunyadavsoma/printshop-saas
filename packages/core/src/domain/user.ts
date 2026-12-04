@@ -13,6 +13,18 @@ export interface User {
    * Null for password-only accounts. Set by the Clerk session exchange /
    * webhook — never by the registration form. */
   clerkId: string | null;
+  // ── Platform-admin permission model (Phase D.1, additive) ──
+  // Optional because every pre-migration row (and every non-admin row)
+  // lacks them; the permission layer treats absent as `false`/none.
+  // `adminPermissions` is the RAW JSON string from the DB column
+  // (e.g. '["audit.read","fleet.read"]', null = no permissions) — parsing
+  // lives in src/lib/admin/permissions.ts so an unparseable blob can never
+  // grant anything (fail-closed).
+  isAdmin?: boolean;
+  adminPermissions?: string | null;
+  /** Bypasses ALL admin permission checks. Only the env-credential
+   * bootstrap owner (ADMIN_EMAIL login path) carries this. */
+  isSuperAdmin?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -35,6 +47,24 @@ export interface AccessTokenClaims {
   shopId: string | null;
   role: UserRole;
   type: 'access';
+  iat: number;
+  exp: number;
+}
+
+/** Payload embedded in a short-lived admin step-up token (Phase D.2).
+ *
+ * Step-up is NOT a session: it is a stateless, 15-minute proof that the
+ * admin re-entered their password, required by high-risk operations
+ * (Phase E plan publish, destructive admin ops). The token is signed with
+ * the SAME access secret but a DISTINCT `type` claim, so an access token
+ * can never be replayed as a step-up proof and vice versa — the type
+ * check happens in the verifier, before anything else. `sub` binds the
+ * proof to exactly one admin: requireStepUp rejects a step-up token
+ * minted for a different userId. */
+export interface AdminStepUpClaims {
+  sub: string;
+  role: UserRole;
+  type: 'admin_stepup';
   iat: number;
   exp: number;
 }

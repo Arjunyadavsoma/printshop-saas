@@ -27,6 +27,9 @@ interface PrintAgentRow {
   agentName?: string | null;
   // ── Device linking (Phase 2; additive, nullable) ──
   machineId?: string | null;
+  // ── Presence diagnostics (Phase B.1; additive, nullable) ──
+  connectionState?: string | null;
+  updateState?: string | null;
 }
 
 function toDomain(row: PrintAgentRow): PrintAgent {
@@ -56,6 +59,10 @@ function toDomain(row: PrintAgentRow): PrintAgent {
     capabilities: row.capabilities ?? '[]',
     agentName: row.agentName ?? null,
     machineId: row.machineId ?? null,
+    // Phase B.1 presence diagnostics — nullable passthrough (unknown
+    // client vocabulary values are displayed verbatim downstream).
+    connectionState: row.connectionState ?? null,
+    updateState: row.updateState ?? null,
   };
 }
 

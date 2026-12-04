@@ -48,6 +48,13 @@ export interface PrintAgent {
    *  a second row for the same PC. Nullable: legacy rows and clients that
    *  don't send it simply skip dedupe. */
   machineId?: string | null;
+  // ── Presence diagnostics (Phase B.1, additive) ──
+  // Best-effort client-reported cloud/sync health so a reader can tell
+  // "device reachable, sync stuck" from "device offline". Vocabulary lives
+  // in src/lib/sync/presence.ts; unknown values pass through verbatim
+  // (forward compatibility). Nullable: old clients never report them.
+  connectionState?: string | null;
+  updateState?: string | null;
 }
 
 export const PrintAgentSchema = z.object({

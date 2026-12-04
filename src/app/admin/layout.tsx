@@ -10,6 +10,10 @@ import {
   Store,
   ShieldCheck,
   LogOut,
+  Users,
+  MonitorSmartphone,
+  History,
+  Settings,
 } from 'lucide-react';
 import { AppShell, type AppShellProps } from '@/components/layout/app-shell';
 import type { NavGroup } from '@/components/layout/app-sidebar';
@@ -17,6 +21,12 @@ import { useApiClient } from '@/components/portal/use-api-client';
 
 /**
  * Admin navigation groups.
+ *
+ * Phase D: extended with the foundation sections from the admin UX spec
+ * (docs/ecosystem/05-ADMIN-UX-SPEC.md §1) — Users & Roles, the Devices &
+ * Printers fleet view, a full Audit Logs page, and Platform Settings.
+ * Subscription-management entries (Plans, Coupons, …) arrive in Phases E–F
+ * as a third group.
  *
  * Declared at module scope so the array identity is stable across renders
  * (eslint react-hooks/static-components).
@@ -26,10 +36,19 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     label: 'Platform',
     items: [
       { href: '/admin', label: 'Overview', icon: LayoutDashboard },
+      { href: '/admin/shops', label: 'Shops', icon: Store },
+      { href: '/admin/users', label: 'Users & Roles', icon: Users },
+      { href: '/admin/fleet', label: 'Devices & Printers', icon: MonitorSmartphone },
+      { href: '/admin/orders', label: 'Orders', icon: ClipboardList },
+    ],
+  },
+  {
+    label: 'Operations',
+    items: [
       { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
       { href: '/admin/monitoring', label: 'Monitoring', icon: Activity },
-      { href: '/admin/orders', label: 'Orders', icon: ClipboardList },
-      { href: '/admin/shops', label: 'Shops', icon: Store },
+      { href: '/admin/audit', label: 'Audit Logs', icon: History },
+      { href: '/admin/settings', label: 'Settings', icon: Settings },
     ],
   },
 ];

@@ -260,6 +260,127 @@ export interface AdminAuditResponse {
   entries: AdminAuditEntry[];
 }
 
+/** Phase D.4 audit listing: page-based + action-prefix filter, same entry
+ * shape as the legacy AdminAuditResponse. */
+export interface AdminAuditListResponse {
+  entries: AdminAuditEntry[];
+  pagination: AdminPagePagination;
+}
+
+/** Page-based pagination envelope used by the Phase D admin list routes
+ * (users / audit). Distinct from the legacy { limit, offset, total } shape
+ * the older order/shop lists use — do not merge them; new routes only. */
+export interface AdminPagePagination {
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+}
+
+// ── Users & Roles (Phase D.3) ────────────────────────────────────────────
+
+/** One row of the admin Users & Roles list. `permissions` is the EFFECTIVE
+ * set from the server (registry-filtered) — 'all' for super-admins. */
+export interface AdminUserListItem {
+  id: string;
+  email: string;
+  role: string;
+  shopId: string | null;
+  shopName: string | null;
+  isAdmin: boolean;
+  isSuperAdmin: boolean;
+  permissions: string[] | 'all';
+  createdAt: string;
+}
+
+export interface AdminUserListResponse {
+  users: AdminUserListItem[];
+  pagination: AdminPagePagination;
+}
+
+// ── Device & printer fleet (Phase D.3) ───────────────────────────────────
+
+/** Presence is server-derived from lastSeenAt (Phase B.1 canon): fresh
+ * (heartbeat ≤ 90s), stale (≤ 5 min, visible but not dispatch-eligible),
+ * dead (no heartbeat within the window or ever). */
+export type FleetPresenceTier = 'fresh' | 'stale' | 'dead';
+
+export interface AdminFleetAgent {
+  id: string;
+  name: string;
+  rawName: string;
+  shopId: string;
+  shopName: string | null;
+  kind: string;
+  platform: string | null;
+  version: string | null;
+  isEnabled: boolean;
+  presenceTier: FleetPresenceTier;
+  connectionState: string | null;
+  updateState: string | null;
+  lastSeenAt: string | null;
+}
+
+/** Config-rev state from Phase C.2: 'pending' = the device has not yet
+ * acknowledged the latest pushed settings; 'synced' = ack covers the desire;
+ * 'never_pushed' = no desired config was ever recorded. */
+export type FleetConfigState = 'synced' | 'pending' | 'never_pushed';
+
+export interface AdminFleetPrinter {
+  id: string;
+  name: string;
+  systemName: string;
+  shopId: string;
+  shopName: string | null;
+  enabled: boolean;
+  status: string;
+  configState: FleetConfigState;
+  desiredConfigRev: number | null;
+  configAckRev: number | null;
+  lastSeenAt: string | null;
+}
+
+export interface AdminFleetResponse {
+  agents: AdminFleetAgent[];
+  printers: AdminFleetPrinter[];
+  summary: {
+    agentsTotal: number;
+    agentsFresh: number;
+    agentsStale: number;
+    agentsDead: number;
+    printersTotal: number;
+    printersEnabled: number;
+  };
+}
+
+// ── Platform settings (Phase D.5 stub) ───────────────────────────────────
+
+export interface AdminSettingItem {
+  key: string;
+  value: string;
+  updatedAt: string;
+}
+
+export interface AdminSettingsResponse {
+  settings: AdminSettingItem[];
+  total: number;
+}
+
+export interface AdminSettingMutationResponse {
+  setting: AdminSettingItem;
+}
+
+// ── Step-up re-auth (Phase D.2) ──────────────────────────────────────────
+
+/** Response of POST /api/v1/admin/reauth. `stepUpToken` is passed back on
+ * high-risk operations via the x-stepup-token header (15-min TTL). */
+export interface AdminReauthResponse {
+  stepUpToken: string;
+  tokenType: 'admin_stepup';
+  expiresAt: number;
+  expiresIn: number;
+}
+
 export interface ReadyCheck {
   name: string;
   provider: string;

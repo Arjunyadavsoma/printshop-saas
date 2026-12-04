@@ -1,5 +1,5 @@
 import type { User } from '../domain';
-import type { AccessTokenClaims, RefreshTokenClaims } from '../domain';
+import type { AccessTokenClaims, RefreshTokenClaims, AdminStepUpClaims } from '../domain';
 
 /**
  * Auth abstraction so we can swap Lucia ↔ Supabase Auth ↔ a custom JWT impl
@@ -33,4 +33,14 @@ export interface AuthAdapter {
   rotateRefreshToken(token: string): Promise<{ access: string; refresh: string } | null>;
   /** Revoke a refresh token by jti (logout / breach). */
   revokeRefreshToken(jti: string): Promise<void>;
+  // ── Admin step-up re-auth (Phase D.2, optional) ──
+  // Optional so the pre-existing test fakes / alternative AuthAdapter
+  // implementations keep compiling without knowing about step-up. Consumers
+  // MUST treat "not implemented" as fail-closed (403 STEP_UP_UNAVAILABLE)
+  // — the whole point of step-up is that a deployment without the capability
+  // can never silently wave high-risk operations through.
+  /** Issue a short-lived (15 min) admin step-up proof token. */
+  issueAdminStepUpToken?(user: Pick<User, 'id' | 'role'>): Promise<{ token: string; claims: AdminStepUpClaims }>;
+  /** Verify an admin step-up token (signature + type + exp), or `null`. */
+  verifyAdminStepUpToken?(token: string): Promise<AdminStepUpClaims | null>;
 }

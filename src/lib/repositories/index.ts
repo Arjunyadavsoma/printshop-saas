@@ -7,6 +7,8 @@ export { FileRepository } from './file.repository';
 export { AuditLogRepository } from './audit-log.repository';
 export { PrintJobRepository } from './print-job.repository';
 export { PrintAgentRepository } from './print-agent.repository';
+export { PlatformSettingRepository } from './platform-setting.repository';
+export type { PlatformSettingRow } from './platform-setting.repository';
 
 // Product build (docs/DATA-MODEL.md): printers, pricing, direct payments,
 // timeline events, notifications.
@@ -36,6 +38,7 @@ import { FileRepository } from './file.repository';
 import { AuditLogRepository } from './audit-log.repository';
 import { PrintJobRepository } from './print-job.repository';
 import { PrintAgentRepository } from './print-agent.repository';
+import { PlatformSettingRepository } from './platform-setting.repository';
 import { productRepos } from './product.repository';
 
 /** Lazy singleton repos — one per table. Routes import these. The adapter is
@@ -50,5 +53,7 @@ export const repos = {
   audit: new AuditLogRepository('auditLog'),
   printJobs: new PrintJobRepository('printJob'),
   printAgents: new PrintAgentRepository('printAgent'),
+  // Platform settings stub (Phase D.5) — key-value feature flags.
+  platformSettings: new PlatformSettingRepository(),
   ...productRepos,
 };

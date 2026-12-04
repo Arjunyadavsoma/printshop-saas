@@ -1,4 +1,4 @@
-import { withAuth } from '@/lib/api/with-auth';
+import { withAdminPermission } from '@/lib/admin/permissions';
 import { repos } from '@/lib/repositories';
 import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
@@ -6,6 +6,12 @@ import { ORDER_STATUSES, type OrderStatus } from '@platform/core/domain';
 
 /**
  * GET /api/v1/admin/analytics — platform-wide metrics (admin only).
+ *
+ * Phase D.1: now permission-gated (`analytics.read`) in addition to the
+ * admin role check — the read side of the 05-ADMIN-UX-SPEC §5 matrix. The
+ * env-credential super-admin (the only admin today) bypasses permission
+ * checks, so behavior is unchanged for the bootstrap owner; future
+ * non-super admins need the explicit grant.
  *
  * Metrics are derived from persisted records using consistent definitions:
  * - grossPaidValuePaise = sum of totalAmountPaise for orders NOT in cancelled/awaiting_payment
@@ -15,7 +21,7 @@ import { ORDER_STATUSES, type OrderStatus } from '@platform/core/domain';
  *
  * All amounts are integer paise. Never float.
  */
-export const GET = withAuth(async (req) => {
+export const GET = withAdminPermission('analytics.read', async (req) => {
   const url = req.nextUrl;
   // Optional date filter (ISO date string, e.g. 2026-10-22)
   const dateFilter = url.searchParams.get('date');
@@ -109,7 +115,7 @@ export const GET = withAuth(async (req) => {
     },
     operations,
   });
-}, ['admin']);
+});
 
 /**
  * Phase 14 operational counters, computed defensively. Every sub-section is
