@@ -7,14 +7,45 @@
  * status machine (with files + specs + tasks + events + payments for the
  * later-stage orders so the board and detail pages are populated).
  *
- * Idempotent: re-running deletes the seed shops' data first.
- * Run: bun prisma/seed.ts
+ * Idempotent: re-running deletes the seed shops' data first (scoped to the
+ * two demo shop slugs — never unscoped deletes).
+ *
+ * SAFETY (2026-12-04): same guards as console-seed.ts — refuses to run
+ * when NODE_ENV=production or when DATABASE_URL points at a remote
+ * (non-local) database, unless DEMO_SEED_ALLOW_REMOTE=1 for a deliberate
+ * disposable run. Seeds delete data; they must never touch real databases.
+ *
+ * Run (local dev only): bun prisma/seed.ts
  */
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { pbkdf2Sync, randomBytes } from 'node:crypto';
 
 const db = new PrismaClient();
+
+/** Refuse to run anywhere that could hold real data. */
+function assertSafeEnvironment(): void {
+  if (process.env.NODE_ENV === 'production') {
+    console.error(
+      '[seed] REFUSING TO RUN: NODE_ENV=production. ' +
+        'This demo seed deletes data and must never touch a production database.',
+    );
+    process.exit(1);
+  }
+  const url = process.env.DATABASE_URL ?? '';
+  const isLocal =
+    url.startsWith('file:') ||
+    /@(localhost|127\.0\.0\.1|\[::1\])(:|\/?|$)/.test(url) ||
+    url === '';
+  if (!isLocal && process.env.DEMO_SEED_ALLOW_REMOTE !== '1') {
+    console.error(
+      '[seed] REFUSING TO RUN: DATABASE_URL points at a remote database. ' +
+        'The demo seed deletes rows and is only safe against a local/dev database. ' +
+        'If this is a deliberate disposable/staging run, set DEMO_SEED_ALLOW_REMOTE=1.',
+    );
+    process.exit(1);
+  }
+}
 
 const ITER = 600_000;
 function hashPassword(plain: string): string {
@@ -263,6 +294,7 @@ async function seedShop(opts: {
 }
 
 async function main() {
+  assertSafeEnvironment();
   console.log('seeding…');
   // idempotent: remove previous seed shops (children first — FKs are RESTRICT)
   for (const slug of ['sai-xerox', 'ganesh-digital']) {

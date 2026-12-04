@@ -7,10 +7,25 @@
  * lifecycle events, print jobs across the full status set, notifications,
  * device commands and an audit trail.
  *
- * Idempotent: wipes the demo shop's rows first (FK-safe order).
- * All timestamps are relative to "now" so Today-metrics show data.
+ * Idempotent: wipes ONLY the demo shop's rows and demo-owned customer
+ * accounts first (FK-safe order). All timestamps are relative to "now" so
+ * Today-metrics show data.
  *
- * Run: bun prisma/console-seed.ts
+ * SAFETY (2026-12-04 remediation): this script previously ran
+ * `customerAccount.deleteMany({})` — an UNSCOPED deletion of EVERY
+ * customer account in the database — with no production guard. It now:
+ *   1. HARD-REFUSES to run when NODE_ENV=production (exit 1).
+ *   2. HARD-REFUSES non-local database URLs (anything that is not
+ *      localhost/127.0.0.1/file: — e.g. a Supabase production URL) unless
+ *      DEMO_SEED_ALLOW_REMOTE=1 is set for a deliberate disposable run.
+ *   3. Deletes customer accounts ONLY by the reserved demo email domain
+ *      @demo.printelyx.local (real users can never be caught — the domain
+ *      is not routable and only this seed creates it).
+ *   4. Demo users carry the non-login-able passwordHash
+ *      'seed-disabled-no-login' (not a valid pbkdf2$… hash → the login
+ *      path always rejects them).
+ *
+ * Run (local dev only): bun prisma/console-seed.ts
  */
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -19,6 +34,33 @@ const db = new PrismaClient();
 
 const SHOP_SLUG = 'printelyx-studio';
 
+/** Reserved, non-routable domain — only this seed creates accounts here. */
+const DEMO_EMAIL_DOMAIN = '@demo.printelyx.local';
+
+/** Refuse to run anywhere that could hold real data. */
+function assertSafeEnvironment(): void {
+  if (process.env.NODE_ENV === 'production') {
+    console.error(
+      '[console-seed] REFUSING TO RUN: NODE_ENV=production. ' +
+        'This demo seed deletes data and must never touch a production database.',
+    );
+    process.exit(1);
+  }
+  const url = process.env.DATABASE_URL ?? '';
+  const isLocal =
+    url.startsWith('file:') ||
+    /@(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url) ||
+    url === '';
+  if (!isLocal && process.env.DEMO_SEED_ALLOW_REMOTE !== '1') {
+    console.error(
+      '[console-seed] REFUSING TO RUN: DATABASE_URL points at a remote database. ' +
+        'The demo seed deletes rows and is only safe against a local/dev database. ' +
+        'If this is a deliberate disposable/staging run, set DEMO_SEED_ALLOW_REMOTE=1.',
+    );
+    process.exit(1);
+  }
+}
+
 const now = Date.now();
 const minAgo = (m: number) => new Date(now - m * 60_000);
 const hrAgo = (h: number) => new Date(now - h * 3_600_000);
@@ -26,6 +68,7 @@ const dayAgo = (d: number) => new Date(now - d * 86_400_000);
 const minAhead = (m: number) => new Date(now + m * 60_000);
 
 async function main() {
+  assertSafeEnvironment();
   console.log('Seeding PRINTELYX console dataset…');
 
   // ── Wipe previous seed (FK-safe order) ─────────────────────────────
@@ -47,7 +90,14 @@ async function main() {
     await db.auditLog.deleteMany({ where: { shopId: oldShop.id } });
     await db.user.deleteMany({ where: { shopId: oldShop.id } });
     await db.customer.deleteMany({ where: { shopId: oldShop.id } });
-    await db.customerAccount.deleteMany({});
+    // Demo-owned customer accounts ONLY (reserved domain). Real customer
+    // accounts are never touched — the old unscoped deleteMany({}) is gone.
+    const demoAccounts = await db.customerAccount.deleteMany({
+      where: { email: { endsWith: DEMO_EMAIL_DOMAIN } },
+    });
+    if (demoAccounts.count > 0) {
+      console.log(`Removed ${demoAccounts.count} demo customer accounts (${DEMO_EMAIL_DOMAIN}).`);
+    }
     await db.shop.delete({ where: { id: oldShop.id } });
   }
 
@@ -302,13 +352,14 @@ async function main() {
   });
 
   // ── Customers ──────────────────────────────────────────────────────
-  const cust = (name: string, email: string, phone: string) => db.customerAccount.create({ data: { name, email, phone } });
-  const cAarav = await cust('Aarav Sharma', 'aarav.sharma@example.com', '+91 90080 11111');
-  const cPriya = await cust('Priya Patel', 'priya.patel@example.com', '+91 90080 22222');
-  const cVikram = await cust('Vikram Singh', 'vikram.singh@example.com', '+91 90080 33333');
-  const cNeha = await cust('Neha Gupta', 'neha.gupta@example.com', '+91 90080 44444');
-  const cRohan = await cust('Rohan Mehta', 'rohan.mehta@example.com', '+91 90080 55555');
-  const cSneha = await cust('Sneha Iyer', 'sneha.iyer@example.com', '+91 90080 66666');
+  const cust = (name: string, localPart: string, phone: string) =>
+    db.customerAccount.create({ data: { name, email: `${localPart}${DEMO_EMAIL_DOMAIN}`, phone } });
+  const cAarav = await cust('Aarav Sharma', 'aarav.sharma', '+91 90080 11111');
+  const cPriya = await cust('Priya Patel', 'priya.patel', '+91 90080 22222');
+  const cVikram = await cust('Vikram Singh', 'vikram.singh', '+91 90080 33333');
+  const cNeha = await cust('Neha Gupta', 'neha.gupta', '+91 90080 44444');
+  const cRohan = await cust('Rohan Mehta', 'rohan.mehta', '+91 90080 55555');
+  const cSneha = await cust('Sneha Iyer', 'sneha.iyer', '+91 90080 66666');
 
   // Shop-scoped customer directory rows (what /shop/customers shows)
   const custRows: Array<{ name: string; phone: string; account: string }> = [
@@ -320,7 +371,7 @@ async function main() {
     { name: 'Sneha Iyer', phone: '+91 90080 66666', account: cSneha.id },
   ];
   for (const c of custRows) {
-    await db.customer.create({ data: { shopId: shop.id, name: c.name, phone: c.phone, email: `${c.name.split(' ')[0].toLowerCase()}@example.com` } });
+    await db.customer.create({ data: { shopId: shop.id, name: c.name, phone: c.phone, email: `${c.name.split(' ')[0].toLowerCase()}@demo.printelyx.local` } });
   }
 
   // ── Orders + files + events + jobs ─────────────────────────────────
