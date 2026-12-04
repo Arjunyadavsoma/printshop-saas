@@ -39,7 +39,15 @@ export type SyncEventKind =
   | 'order.deleted'
   | 'job.updated'
   | 'job.deleted'
-  | 'shop.updated';
+  | 'shop.updated'
+  // ── Phase B.2 additions ──
+  /** Subscription/entitlement state changed (tier, expiry, effective
+   *  entitlements). Payload carries the new summary snapshot — devices
+   *  re-render their subscription block without an extra round-trip. */
+  | 'subscription.updated'
+  /** A printer's configuration changed (rename, default flip, settings
+   *  applied, enabled/disabled). Payload: { printerId, change }. */
+  | 'printer.config_changed';
 
 /** A single outbox event as served to devices. */
 export interface SyncEventRow {
@@ -204,6 +212,21 @@ async function allocateRev(shopId: string): Promise<number> {
 export async function currentShopRev(shopId: string): Promise<number> {
   const shop = await getContainer().db.findOne<{ syncRev: number }>('shop', { id: shopId });
   return shop?.syncRev ?? 0;
+}
+
+/**
+ * The rev of the most recent `subscription.updated` event for the shop
+ * (Phase B.2) — the `entitlementsRev` devices compare to decide whether
+ * their cached subscription block is stale. 0 when no subscription event
+ * has ever been emitted (fresh shops, pre-migration databases).
+ */
+export async function currentEntitlementsRev(shopId: string): Promise<number> {
+  const rows = (await getContainer().db.findMany(
+    'syncEvent',
+    { shopId, kind: 'subscription.updated' },
+    { order: ['rev', 'desc'], limit: 1 },
+  )) as { rev: number }[];
+  return rows[0]?.rev ?? 0;
 }
 
 /** Result of a delta pull. */

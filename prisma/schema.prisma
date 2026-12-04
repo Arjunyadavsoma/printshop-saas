@@ -399,6 +399,13 @@ model PrintAgent {
   capabilities    String    @default("[]") // JSON array: ["queue.v2","ipp.lan"]
   agentName       String?                   // human-readable: "Ana's phone"
   printerPaths    PrinterPath[]
+  // ── Presence diagnostics (Phase B.1, additive) ──
+  // Best-effort client-reported state so the dashboard can distinguish
+  // "device reachable, sync stuck" from "device offline". Vocabulary lives
+  // in src/lib/sync/presence.ts; unknown values are displayed verbatim
+  // (forward compatibility). Nullable: old clients never report them.
+  connectionState String?                   // connected | degraded | disconnected | reconnecting
+  updateState     String?                   // idle | syncing | error | paused
   // ── Device linking (Phase 2, additive) ──
   // Stable client-generated GUID for the physical machine. NON-SECRET: a
   // dedupe/re-link/audit hint only — the token hash remains the credential.

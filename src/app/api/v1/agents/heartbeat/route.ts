@@ -35,6 +35,15 @@ const HeartbeatSchema = z.object({
    *  (best-effort observability — surfaces in dashboard diagnostics).
    *  Never job ids or document content. */
   localQueueCount: z.number().int().min(0).max(10000).optional(),
+  // ── Phase B.1: presence diagnostics (additive, best-effort) ──
+  /** Cloud-connection state as the client sees it (vocabulary in
+   *  src/lib/sync/presence.ts). Distinguishes "reachable but degraded"
+   *   from offline. Old clients omit it. */
+  connectionState: z.enum(['connected', 'degraded', 'disconnected', 'reconnecting']).optional(),
+  /** Local update-pipeline state (idle | syncing | error | paused). A
+   *  device whose sync loop is wedged can now SAY so while its heartbeats
+   *  keep flowing. */
+  updateState: z.enum(['idle', 'syncing', 'error', 'paused']).optional(),
 });
 
 /**
@@ -81,6 +90,11 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
     platform: body.platform ?? agent.platform ?? null,
     capabilities: capabilitiesStr ?? agent.capabilities ?? '[]',
     agentName: body.agentName ?? agent.agentName ?? null,
+    // Phase B.1: persist the client-reported diagnostics (null when the
+    // client doesn't report them — leaves the last known value intact
+    // rather than clobbering it with null).
+    ...(body.connectionState !== undefined ? { connectionState: body.connectionState } : {}),
+    ...(body.updateState !== undefined ? { updateState: body.updateState } : {}),
   });
 
   // Realtime presence ping — the dashboard's device list updates live.

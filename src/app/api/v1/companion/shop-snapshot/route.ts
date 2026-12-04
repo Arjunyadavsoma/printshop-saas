@@ -4,6 +4,7 @@ import { ok } from '@/lib/api/envelope';
 import { ORDER_STATUSES, type OrderStatus } from '@platform/core/domain';
 import { formatINRFromPaise } from '@platform/utils';
 import { getEventsSince, currentShopRev, type SyncEventRow } from '@/lib/sync/outbox';
+import { getSubscriptionSummary } from '@/lib/subscriptions/summary';
 
 /**
  * GET /api/v1/companion/shop-snapshot — device-token-authed.
@@ -37,6 +38,16 @@ import { getEventsSince, currentShopRev, type SyncEventRow } from '@/lib/sync/ou
  * FULL snapshot and `full: true` — the client replaces its local state.
  * Clients that send no cursor always get a full snapshot (legacy shape,
  * plus the cursor field they may ignore).
+ *
+ * ── Phase B.2: subscription block ──
+ * Both delta and full responses now carry `subscription` (the
+ * server-resolved summary — tier, status, effective tier, entitlements)
+ * and `entitlementsRev` (the rev of the last subscription.updated event).
+ * PrintEXE renders its subscription status strip from this block; the
+ * numbers are identical to the web dashboard because both come from the
+ * same server resolver (src/lib/subscriptions/summary.ts). The block is
+ * best-effort: a resolver failure yields null and the device keeps its
+ * last-known state.
  */
 export const GET = withDeviceAuth(async (req, _ctx, { shopId }) => {
   const shop = await repos.shops.findById(shopId);
@@ -51,12 +62,28 @@ export const GET = withDeviceAuth(async (req, _ctx, { shopId }) => {
     if (Number.isFinite(cursor) && cursor >= 0) {
       const delta = await getEventsSince(shop.id, cursor);
       if (delta.deltaSafe) {
+        // Phase B.2: subscription block rides every delta response too —
+        // a device catching up gets the CURRENT truth even if it missed the
+        // subscription.updated event window.
+        let subscription: Record<string, unknown> | null = null;
+        let entitlementsRev = 0;
+        try {
+          const summary = await getSubscriptionSummary(shop.id);
+          if (summary) {
+            entitlementsRev = summary.entitlementsRev;
+            subscription = { ...summary };
+          }
+        } catch {
+          subscription = null;
+        }
         return ok({
           shop: { id: shop.id, name: shop.name, slug: shop.slug, timezone: shop.timezone },
           delta: true,
           cursor: delta.nextCursor,
           hasMore: delta.hasMore,
           changes: delta.events.map(serializeEvent),
+          subscription,
+          entitlementsRev,
         });
       }
       // Delta unsafe (pruned window / future cursor) — fall through to the
@@ -118,11 +145,26 @@ export const GET = withDeviceAuth(async (req, _ctx, { shopId }) => {
   // and send ?cursor=R next time; legacy clients ignore it.
   const cursor = await currentShopRev(shop.id);
 
+  // ── Phase B.2: subscription block (server-resolved, best-effort) ──
+  let subscription: Record<string, unknown> | null = null;
+  let entitlementsRev = 0;
+  try {
+    const summary = await getSubscriptionSummary(shop.id);
+    if (summary) {
+      entitlementsRev = summary.entitlementsRev;
+      subscription = { ...summary };
+    }
+  } catch {
+    subscription = null; // resolver failure — device keeps last-known state
+  }
+
   return ok({
     shop: { id: shop.id, name: shop.name, slug: shop.slug, timezone: shop.timezone },
     full: true, // explicit for cursor-aware clients: replace local state wholesale
     orders,
     analytics,
+    subscription,
+    entitlementsRev,
     cursor,
   });
 });

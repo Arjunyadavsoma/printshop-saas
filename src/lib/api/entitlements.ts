@@ -39,8 +39,11 @@ const GRACE_PERIOD_DAYS = 7;
 
 /**
  * Determine the subscription state from the shop's tier + expiry.
+ * Exported (Phase B.2) for the subscription-summary block served to
+ * devices — one state resolver, zero drift between the entitlement gate
+ * and what devices are told.
  */
-function resolveState(tier: string, expiresAt: Date | null): SubscriptionState {
+export function resolveState(tier: string, expiresAt: Date | null): SubscriptionState {
   // Free tier is always active
   if (tier === 'free') return 'active';
 
@@ -55,6 +58,11 @@ function resolveState(tier: string, expiresAt: Date | null): SubscriptionState {
   if (now <= graceEnd) return 'grace';
 
   return 'expired';
+}
+
+/** Feature list per tier — exported (Phase B.2) for the device summary. */
+export function planFeaturesFor(tier: string): Feature[] {
+  return PLAN_FEATURES[tier] ?? [];
 }
 
 /**

@@ -1,15 +1,16 @@
 import { withDeviceAuth } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
 import { ok } from '@/lib/api/envelope';
+import { presenceTierWire } from '@/lib/sync/presence';
 
 /** Presence tiers derived from lastSeenAt against the SERVER clock
- *  (docs/engineering presence model — never the device's clock). */
+ *  (docs/engineering presence model — never the device's clock).
+ *  Phase B.1: thresholds now come from the canonical presence module
+ *  (src/lib/sync/presence.ts) so agents/me, the dispatch gate and the
+ *  console can never disagree. The wire label keeps the legacy 'offline'
+ *  spelling (the dispatcher's internal name is 'dead'). */
 function presenceTier(lastSeenAt: Date | null): 'fresh' | 'stale' | 'offline' {
-  if (!lastSeenAt) return 'offline';
-  const ageMs = Date.now() - lastSeenAt.getTime();
-  if (ageMs < 45_000) return 'fresh';
-  if (ageMs < 5 * 60_000) return 'stale';
-  return 'offline';
+  return presenceTierWire(lastSeenAt);
 }
 
 /**

@@ -26,31 +26,18 @@ import { shopChannel } from '@platform/core/interfaces';
  */
 
 // ── Presence tiers (device-sync Phase 5, research A4/A5) ──
-// The old 30s hard cutoff flipped devices offline on one lost packet (2×
-// margin against the 15s heartbeat). The new tiers widen the eligibility
-// window to 3× (Syncthing's margin) and make staleness graded:
-//   fresh: last heartbeat within FRESH_THRESHOLD_SECONDS → eligible for dispatch
-//   stale: within STALE_THRESHOLD_SECONDS → visible on the dashboard but NOT
-//          eligible (the dispatcher gate excludes it); the device may be
-//          reconnecting — give it room before declaring it dead.
-//   dead:  beyond STALE_THRESHOLD_SECONDS → treated as offline (not listed).
-export const FRESH_THRESHOLD_SECONDS = 90;  // 3× the 30s heartbeat cadence
-export const STALE_THRESHOLD_SECONDS = 300; // 5 min — stale but visible
-
-export type PresenceTier = 'fresh' | 'stale' | 'dead';
-
-/**
- * Classify a device's presence from its last heartbeat timestamp.
- * Used by the dispatcher gate, the dashboard, and the heartbeat response.
- * A null lastSeenAt (never heartbeated) is 'dead'.
- */
-export function presenceTier(lastSeenAt: Date | null, now: number = Date.now()): PresenceTier {
-  if (!lastSeenAt) return 'dead';
-  const ageSeconds = (now - lastSeenAt.getTime()) / 1000;
-  if (ageSeconds <= FRESH_THRESHOLD_SECONDS) return 'fresh';
-  if (ageSeconds <= STALE_THRESHOLD_SECONDS) return 'stale';
-  return 'dead';
-}
+// Phase B.1: the thresholds and classifier moved to the canonical module
+// src/lib/sync/presence.ts (they were drifting between agents/me, this
+// gate, and the cleanup sweep). Re-exported here so existing importers
+// (dispatcher gate, dashboard) keep working unchanged; imported for the
+// gate below.
+import { presenceTier } from '@/lib/sync/presence';
+export {
+  FRESH_THRESHOLD_SECONDS,
+  STALE_THRESHOLD_SECONDS,
+  presenceTier,
+  type PresenceTier,
+} from '@/lib/sync/presence';
 
 export interface DeliveryDispatchResult {
   attemptId: string;

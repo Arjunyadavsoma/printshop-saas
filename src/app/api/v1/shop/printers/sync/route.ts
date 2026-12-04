@@ -98,13 +98,51 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
   const synced: Array<{ printerId: string; systemName: string; paths: Array<{ id: string; kind: string; uri: string }> }> = [];
 
   for (const p of body.printers) {
-    // Resolve or create the Printer row.
-    // 1. Try by printerUuid (same physical printer via different routes).
-    // 2. Try by (shopId, systemName) — the legacy key.
-    // 3. Otherwise create a new row.
-    let printer = await db.findOne<PrinterRow>('printer', { shopId, systemName: p.systemName });
-    if (!printer && p.printerUuid) {
-      printer = await db.findOne<PrinterRow>('printer', { shopId, printerUuid: p.printerUuid });
+    // Resolve or create the Printer row. Phase B.4 — identity precedence:
+    //   1. printerUuid (the STABLE physical identity — IPP printer-uuid or
+    //      mDNS UUID). A RENAMED printer still resolves to its existing row
+    //      and the rename is recorded as a config change, not a duplicate.
+    //   2. (shopId, systemName) — the legacy key (pre-uuid rows).
+    //   3. Same agent + same path URI (kind-agnostic) — a rename without a
+    //      uuid still matches the physical printer through the path it
+    //      reported last time.
+    //   4. Otherwise create a new row.
+    // (Before B.4 the systemName lookup ran FIRST, so a uuid-carrying
+    // printer that was renamed on the Windows box duplicated itself — the
+    // dashboard showed two printers where there is one.)
+    let printer = p.printerUuid
+      ? await db.findOne<PrinterRow>('printer', { shopId, printerUuid: p.printerUuid })
+      : null;
+    let matchedBy = printer ? 'uuid' : '';
+    if (!printer) {
+      printer = await db.findOne<PrinterRow>('printer', { shopId, systemName: p.systemName });
+      if (printer) matchedBy = 'systemName';
+    }
+    let renamed = false;
+    if (!printer) {
+      // Phase B.4 heuristic 3: a uuid-less report whose PATH uri matches an
+      // existing path of THIS agent is the same physical printer under a new
+      // system name (Windows rename) or re-installed queue.
+      for (const pathSpec of p.paths) {
+        const byPath = await db.findOne<PrinterPathRow & { printer?: PrinterRow }>('printerPath', {
+          agentId: agent.id,
+          uri: pathSpec.uri,
+        });
+        if (byPath) {
+          const parent = await db.findOne<PrinterRow>('printer', { id: byPath.printerId });
+          if (parent && parent.shopId === shopId) {
+            printer = parent;
+            matchedBy = 'path';
+            break;
+          }
+        }
+      }
+    }
+    if (printer && printer.systemName !== p.systemName) {
+      // A stable identity matched but the reported system name differs →
+      // RENAME, never a new row. Recorded so a printer.config_changed event
+      // can fan out (below).
+      renamed = true;
     }
     if (!printer) {
       printer = await db.insert<PrinterRow>('printer', {
@@ -131,9 +169,15 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
       } as never);
     } else {
       // Update display name + capabilities + lastSeenAt. Do NOT clobber
-      // `enabled` — that's a shopkeeper-controlled flag.
+      // `enabled` — that's a shopkeeper-controlled flag. Phase B.4: when the
+      // identity matched by uuid/path but the system name differs, the
+      // reported name is a RENAME — persist it (systemName is the machine
+      // key, not the human display; the display name follows unless the
+      // shopkeeper customized it beyond the old system name).
+      const followRename = renamed && (printer.displayName === printer.systemName || !printer.displayName);
       await db.update('printer', { id: printer.id }, {
-        displayName: p.displayName ?? printer.displayName,
+        ...(renamed ? { systemName: p.systemName } : {}),
+        displayName: followRename ? (p.displayName ?? p.systemName) : (p.displayName ?? printer.displayName),
         supportsColor: p.supportsColor,
         supportsDuplex: p.supportsDuplex,
         paperSizes: p.paperSizes,
@@ -184,6 +228,30 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
     const anyOnline = p.paths.some((path) => path.status === 'online');
     const newStatus = anyOnline ? 'ONLINE' : 'OFFLINE';
     await db.update('printer', { id: printer.id }, { status: newStatus });
+
+    // Phase B.2/B.4: a rename is a CONFIG CHANGE — fan out a
+    // printer.config_changed sync event so connected dashboards and devices
+    // re-render the printer list (a duplicate-looking row is exactly the
+    // confusion this prevents). Best-effort: the outbox may not exist on a
+    // not-yet-migrated database.
+    if (renamed) {
+      try {
+        const { appendSyncEvent } = await import('@/lib/sync/outbox');
+        await appendSyncEvent({
+          shopId,
+          kind: 'printer.config_changed',
+          entityId: printer.id,
+          payload: {
+            change: 'renamed',
+            from: printer.systemName,
+            to: p.systemName,
+            matchedBy,
+          },
+        });
+      } catch {
+        // best-effort — dashboards refresh on next full snapshot
+      }
+    }
 
     // Realtime: publish a printer.status event.
     await publishQueueEvent(shopId, QUEUE_EVENTS.printerStatus, {

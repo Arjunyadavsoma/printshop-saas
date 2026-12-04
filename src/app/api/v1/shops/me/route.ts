@@ -229,6 +229,19 @@ export const PATCH = withAuth(async (req, _ctx, principal) => {
       metadata: { fields: Object.keys(body) },
       ip: req.headers.get('x-forwarded-for') ?? null,
     });
+
+    // Phase B.2: if this patch touched subscription state (today the PATCH
+    // schema has no such fields — but admin-driven flows and the Phase-D/E
+    // console will), fan out a subscription.updated sync event so every
+    // connected device re-renders its subscription block immediately.
+    if ('subscriptionTier' in patch || 'subscriptionExpiresAt' in patch) {
+      try {
+        const { publishSubscriptionUpdated } = await import('@/lib/subscriptions/summary');
+        await publishSubscriptionUpdated(shop.id);
+      } catch {
+        // best-effort — devices pick the change up on the next full snapshot
+      }
+    }
     return ok({
       id: updated.id,
       name: updated.name,
