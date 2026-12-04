@@ -90,15 +90,18 @@ async function main() {
     await db.auditLog.deleteMany({ where: { shopId: oldShop.id } });
     await db.user.deleteMany({ where: { shopId: oldShop.id } });
     await db.customer.deleteMany({ where: { shopId: oldShop.id } });
-    // Demo-owned customer accounts ONLY (reserved domain). Real customer
-    // accounts are never touched — the old unscoped deleteMany({}) is gone.
-    const demoAccounts = await db.customerAccount.deleteMany({
-      where: { email: { endsWith: DEMO_EMAIL_DOMAIN } },
-    });
-    if (demoAccounts.count > 0) {
-      console.log(`Removed ${demoAccounts.count} demo customer accounts (${DEMO_EMAIL_DOMAIN}).`);
-    }
     await db.shop.delete({ where: { id: oldShop.id } });
+  }
+
+  // Demo-owned customer accounts ONLY (reserved domain) — unconditional:
+  // accounts on @demo.printelyx.local are seed-owned BY DEFINITION, so their
+  // cleanup must not depend on the demo shop's existence. Real customer
+  // accounts are never touched — the old unscoped deleteMany({}) is gone.
+  const demoAccounts = await db.customerAccount.deleteMany({
+    where: { email: { endsWith: DEMO_EMAIL_DOMAIN } },
+  });
+  if (demoAccounts.count > 0) {
+    console.log(`Removed ${demoAccounts.count} demo customer accounts (${DEMO_EMAIL_DOMAIN}).`);
   }
 
   // ── Shop ───────────────────────────────────────────────────────────
