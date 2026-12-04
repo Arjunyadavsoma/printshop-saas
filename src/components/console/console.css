@@ -384,7 +384,10 @@
 .login-note {
   margin-top: 16px;
   font-size: 12px;
-  color: var(--px-ink-4);
+  /* --px-ink-3 (#667085) on white = 4.77:1 — passes WCAG AA; ink-4
+     (#98a2b3, 2.8:1) failed the axe color-contrast gate (site-audit run
+     47359402698). */
+  color: var(--px-ink-3);
   line-height: 1.5;
   text-align: center;
 }

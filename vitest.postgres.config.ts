@@ -25,6 +25,13 @@ export default defineConfig({
     ],
   },
   test: {
+    // Phase 4 (2026-12-04): run the five suites SEQUENTIALLY — checkout-real-
+    // postgres and webhook-postgres-fk share printshop_test, and the two
+    // app-* suites share printshop_app_test; parallel file workers truncating
+    // and inserting the same tables produce phantom failures (run 47359402427:
+    // 'expected 20 to be 20, received 17'). Sequential + dedicated databases
+    // = deterministic.
+    fileParallelism: false,
     include: [
       'src/lib/pricing/checkout-real-postgres.test.ts',
       'src/lib/pricing/app-webhook-integration.test.ts',

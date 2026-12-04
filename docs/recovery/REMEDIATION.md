@@ -1,0 +1,40 @@
+# PRINTELYX Recovery — REMEDIATION (live issue register)
+
+> Mission: two-repository engineering recovery, bug fix, security hardening.
+> Companion: `BASELINE.md` (Phase 0 audit), `SECURITY-AUDIT.md`,
+> `DATABASE-MIGRATION.md`, `POSTGRES-INTEGRATION.md`, `DEPLOYMENT-REPORT.md`.
+> PrintEXE: `docs/recovery/REMEDIATION.md`.
+>
+> Status vocabulary: FIXED_AND_VERIFIED · FIXED_NOT_FULLY_VERIFIED · BLOCKED ·
+> ACCEPTED_RISK · NOT_REPRODUCED.
+
+## SaaS (printshop-saas)
+
+| ID | Sev | File/symbol | Root cause | Fix | Regression test | Status | Evidence |
+|---|---|---|---|---|---|---|---|
+| R-001 | P0 | `prisma/schema.prisma` datasource provider | Commit f963026 shipped `provider="sqlite"` (a sandbox-local convenience) — Vercel deployed a SQLite-generated client against the production `postgresql://` URL; every DB-backed route failed instantly (`the URL must start with the protocol file:`). Active production outage. | `89629b1` restored `postgresql`; `scripts/dev-sqlite.mjs` derives a gitignored local-only SQLite clone so the canonical provider never changes again | `DATABASE_URL=postgresql://… prisma validate` (schema valid); vercel-build gate (R-006 tests) | FIXED_AND_VERIFIED | Production `/api/v1/ready` 503→200, `database.healthy=true` after deploy; `/api/console/bootstrap` error gone |
+| R-002 | P0 | `src/app/api/console/*` (18 routes) + `src/lib/console/service.ts` | All console routes resolved a FIXED demo-shop slug with NO caller authentication ("preview mode"); anyone could read shop data and drive mutations | `0ea63f8`: `withConsoleAuth` guard (server-verified JWT, user load, stale-shop-scope rejection, required shop scope, staff<operator<owner tiers, per-user rate limits); every route rewired to principal-derived scope; cross-shop IDs 404 without existence leaks; audits record the authenticated actor; frontend sign-in gate + authFetch | `guard.test.ts` (13) + `route-inventory.test.ts` (static walk of every route file — new routes cannot silently skip the guard) — 34 passing | FIXED_AND_VERIFIED | Production `/api/console/bootstrap` without auth now returns 401; CI green |
+| R-003 | P1 | `prisma/console-seed.ts:50` | `customerAccount.deleteMany({})` — UNSCOPED deletion of every customer account in the DB; no production guard | `6fb671b`+`b5a2be3`: scoped cleanup to the reserved `@demo.printelyx.local` domain (unconditional); `assertSafeEnvironment()` hard-refuses NODE_ENV=production and non-local DATABASE_URLs (both seeds); demo emails moved to the reserved domain | `seed-safety.test.ts` (7): production/remote refusal exit 1; REAL accounts/shops/payments survive; idempotent reruns; demo users non-login-able — passing locally and in CI | FIXED_AND_VERIFIED | CI run 47357984348 caught (then b5a2be3 fixed) the shop-conditional cleanup gap; suite green after |
+| R-004 | P0 | `.github/workflows/ci.yml` | Integration DB provisioned via `db push`, which NEVER creates migration-only objects — most critically the partial unique index `PaymentAttempt_active_order_unique ON (orderId) WHERE status='created'` (Prisma DSL cannot express partial indexes). The real-Postgres tier asserting that schema was hidden behind `continue-on-error: true` — the payment-concurrency invariant failure (10 active attempts where 1 expected) shipped invisibly | `4b6765f`: CI now runs `prisma migrate deploy` on the FRESH service database; `continue-on-error` REMOVED (the tier gates merges); NEW flake check runs the concurrent-checkout race 3× | `app-checkout-concurrency.test.ts` (20 concurrent checkouts → exactly 1 active attempt) now runs against the migration-produced schema in CI, 3× | FIXED_AND_VERIFIED | CI run for b5a2be3: Migration Integrity workflow green; the migrate-deploy step + real-Postgres tier + 3× flake check in the CI workflow (see DEPLOYMENT-REPORT for the final run link) |
+| R-006 | P1 | `scripts/vercel-build.sh` | Migration failures were blanket-continued; no datasource sanity gate — the R-001 incident would have shipped again | `4b6765f`: datasource sanity gate (schema provider must be `postgresql`; production-class builds require a `postgresql://` DATABASE_URL) HARD-FAILS; migration failures CLASSIFIED (validation → hard fail; Supabase pooled-timeout → documented continue) | Gate exercised locally: sqlite provider→exit 1; missing URL→exit 1; mysql URL→exit 1; valid→exit 0 | FIXED_AND_VERIFIED | Local gate matrix in commit message; production deploys of 0ea63f8/6fb671b/4b6765f/b5a2be3 all built and deployed |
+| R-007 | P1 | `prisma/migrations/*` chain | "P1-14: chain cannot replay on a fresh database" — STALE comment; the chain was repaired 2025-11-30 (to_regclass guards on the misdated 20251124000001_*) but CI kept using db push, so replay was never re-proven | `4b6765f` made CI proof standing (migrate deploy on fresh DB); static ordering audit (31 migrations, 34 tables) found no unguarded forward references | `migration-integrity.test.ts` (idempotent second deploy; edited-migration tolerance; existing-installation baseline adoption) | FIXED_AND_VERIFIED | Migration Integrity workflow green on b5a2be3; migrate-deploy step green in CI validate job |
+| R-008 | P2 | dev routes (`/api/v1/dev/*`, payments simulate) | Existence in production bundle — verified NOT exploitable: every route is gated by `requireDev()` which fails CLOSED (404 unless NODE_ENV==='development', fixed from the earlier `!== 'production'` fail-open) | No change needed (verified) | `require-dev.test.ts` (existing) | NOT_REPRODUCED | `src/lib/api/require-dev.ts` review + existing tests |
+| R-009 | P1 | Console frontend vs. authenticated API | Console UI had no sign-in flow — would be fully broken against the locked API | `0ea63f8`: real sign-in gate (platform `/api/v1/auth/login`), token persistence, single-flight refresh on 401, session-expiry flips to login screen; all 13 mutation/fetch sites via `authFetch` | Manual: production login flow; typecheck+lint clean | FIXED_AND_VERIFIED | Typecheck/lint/CI green; production 401-without-auth verified |
+
+## PrintEXE — see PrintEXE `docs/recovery/REMEDIATION.md`
+
+| ID | Sev | Summary | Status |
+|---|---|---|---|
+| X-001 | P0 | Transient `HttpShopBackend` session state → 2026-12-04 "Not signed in" linking crash | FIXED (9005cca) — Windows CI verification run in progress; DI regression tests added |
+| X-002 | P1 | `HttpPrintShopBackend` per-instance device token (band-aided) | FIXED (9005cca) — shared AuthSessionState; lazy restore publishes to all consumers |
+| X-003 | P2 | Local-build version fallback can disagree with tag builds | ACCEPTED_RISK — CI sets BUILD_VERSION from the tag; documented in Directory.Build.props |
+| X-004 | — | Cloud work gating (unlinked/rejected/revoked must not execute cloud ops) | VERIFIED — already correct: cloud connection starts only when DeviceLinkState==Linked; circuit breakers stop heartbeat+poll+socket on rejection; no silent re-registration; outcome-unknown commands never re-executed |
+| X-005 | — | Command protocol security (SaaS side) | VERIFIED — device-token auth, agent-scoped queries (cross-device 404), expiry flips, terminal-state idempotent absorption + 409 on conflict, outcome_unknown never auto-retried, rate limits |
+
+## Blocked / external-dependency items
+
+| Item | Blocker | Exact next action |
+|---|---|---|
+| Phase 8 physical printing evidence | No Windows machine + physical printer in this environment | On a shop Windows PC: pair device → heartbeat → discover printers → dispatch a PAID test order → record spooler job id + completion + SaaS status update; capture screenshots/logs into PrintEXE `docs/recovery/PRINT-VALIDATION.md` |
+| Production database migration/destructive ops approval | Explicit owner approval required (mission rule 17) | Owner confirms backup + window; then run `migrate deploy` with a DIRECT (non-pooled) DATABASE_URL per `DATABASE-MIGRATION.md` |
+| Windows release publication (signed MSI + GitHub release) | Approval gate + signing cert availability | After CI green on 226dd7e: tag `v1.0.3`, CI builds MSI + release artifacts; owner publishes after review |

@@ -88,17 +88,37 @@ jobs:
         # VISIBLY here instead of hiding it.
         run: bunx prisma migrate deploy
 
+      - name: Provision the real-Postgres tier's DEDICATED databases + migrations
+        # The five tier suites were designed for SEPARATE databases (they
+        # TRUNCATE tables and assert a pristine migration-produced schema):
+        #   checkout-real-postgres + webhook-postgres-fk → printshop_test
+        #   app-webhook-integration + app-checkout-concurrency → printshop_app_test
+        #   migration-integrity → printshop_clean
+        # Sharing the default-tier's printshop_ci made their TRUNCATEs hit FK
+        # violations from seed data and their concurrency counts miss (the
+        # 2026-12-04 run 47359402427 failures). Provision each dedicated DB and
+        # apply the REAL migration chain to every one — this is also where the
+        # partial unique index (PaymentAttempt_active_order_unique) is created
+        # for the concurrency invariant.
+        run: |
+          for db in printshop_test printshop_app_test printshop_clean; do
+            psql "postgresql://postgres:postgres@127.0.0.1:5433/postgres" -c "CREATE DATABASE $db" || true
+            echo "── migrate deploy → $db ──"
+            DATABASE_URL="postgresql://postgres:postgres@127.0.0.1:5433/$db" bunx prisma migrate deploy
+          done
+
       - name: Unit tests (default tier)
         run: bunx vitest run
 
       - name: Real-Postgres integration tier (REQUIRED — no continue-on-error)
-        # Phase 4 fix: removed continue-on-error:true. These five suites
-        # (checkout-real-postgres, app-webhook-integration,
-        # app-checkout-concurrency, migration-integrity, webhook-postgres-fk)
-        # assert the migration-produced schema and payment concurrency
-        # invariants. They now run against the migrate-deploy-produced
-        # schema above and gate the merge. A failure here is a REAL
-        # regression — hiding it is what let the concurrency defect ship.
+        # Phase 4 fix: removed continue-on-error:true. The five suites run
+        # against their DEDICATED migrate-deploy-produced databases (empty
+        # DATABASE_URL/TEST_DATABASE_URL here → each suite's own fallback DB).
+        # A failure here is a REAL regression — hiding it is what let the
+        # concurrency defect ship.
+        env:
+          DATABASE_URL: ''
+          TEST_DATABASE_URL: ''
         run: bunx vitest run --config vitest.postgres.config.ts
 
       - name: Payment-concurrency flake check (repeat the race 3x)
@@ -106,6 +126,9 @@ jobs:
         # race that passes once in three runs is still a race. One retry
         # inside the route plus the partial unique index should make every
         # run deterministic; any flake fails CI.
+        env:
+          DATABASE_URL: ''
+          TEST_DATABASE_URL: ''
         run: |
           for i in 1 2 3; do
             echo "── concurrency pass $i/3 ──"
