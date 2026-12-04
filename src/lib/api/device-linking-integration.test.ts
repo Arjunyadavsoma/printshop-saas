@@ -197,7 +197,8 @@ describe('Phase 6 — concurrent registration race (one machine, simultaneous li
     // (empty) device list — the interleaving the pre-check cannot defend
     // against. The reconciliation call inside the SAME request must then see
     // the REAL state (2 enabled rows), disable B's row, audit
-    // device.limit_disabled, and answer 403. Deterministic: within request B
+    // device.limit_disabled, and answer 402 (Phase H: the numeric quota
+    // denial). Deterministic: within request B
     // the pre-check is listByShop call #1, the reconciliation is call #2.
     const repoAny = repos.printAgents as unknown as {
       listByShop: (sid: string) => Promise<{ isEnabled?: boolean | null }[]>;
@@ -214,9 +215,13 @@ describe('Phase 6 — concurrent registration race (one machine, simultaneous li
         authedReq(ownerToken, 'POST', '/api/v1/agents/register', { name: 'PC B', machineId: 'machine-b-race' }),
         { params: Promise.resolve({}) },
       );
-      expect(r2.status).toBe(403);
+      // Phase H: the reconciliation denial is the numeric quota error —
+      // 402 QUOTA_EXCEEDED (was 403 ENTITLEMENT_REQUIRED under the boolean
+      // gate) with the upsell payload.
+      expect(r2.status).toBe(402);
       const err = await r2.json();
-      expect(err.error.code).toBe('ENTITLEMENT_REQUIRED');
+      expect(err.error.code).toBe('QUOTA_EXCEEDED');
+      expect(err.error.details).toMatchObject({ quota: 'maxDevices', limit: 1 });
     } finally {
       repoAny.listByShop = original;
     }

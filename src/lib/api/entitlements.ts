@@ -1,5 +1,5 @@
 import { repos } from '@/lib/repositories';
-import { ForbiddenError } from '@platform/core/errors';
+import { EntitlementRequiredError } from '@platform/core/errors';
 import { getContainer } from '@/lib/container';
 import { resolveEffectiveEntitlementsForShop } from '@/lib/subscriptions/entitlements-v2';
 import {
@@ -78,34 +78,71 @@ export async function isEntitled(shopId: string, feature: Feature): Promise<bool
 }
 
 /**
- * Require a feature — throws ForbiddenError if not entitled.
+ * Require a feature — throws EntitlementRequiredError if not entitled.
  * FAIL-CLOSED: throws on error.
+ *
+ * Phase H: the denial is machine-distinguishable from a generic 403 —
+ * error.code ENTITLEMENT_REQUIRED (the same code the register/pair device
+ * gates already emit) with 403 semantics preserved, plus a structured
+ * upsell payload in error.details: { feature, planKey, effectiveTier,
+ * upgradeHint, renewalRoute }. Clients (the dashboard analytics card,
+ * PrintEXE) key on the code and render the upgrade route instead of a
+ * bare error — the roadmap's "every denial carries the upsell payload
+ * (fixes analytics-403 UX)".
  */
 export async function requireEntitlement(shopId: string, feature: Feature): Promise<void> {
-  const entitled = await isEntitled(shopId, feature);
-  if (!entitled) {
-    // Audit log the denial
-    try {
-      const container = getContainer();
-      await container.db.insert('auditLog', {
-        id: crypto.randomUUID(),
-        shopId,
-        userId: null,
-        action: 'entitlement.denied',
-        entityType: 'subscription',
-        entityId: shopId,
-        metadata: JSON.stringify({ feature, timestamp: new Date().toISOString() }),
-        ip: null,
-        createdAt: new Date(),
-      });
-    } catch {
-      // audit log failure is non-fatal
-    }
+  let entitled = false;
+  // Best-effort resolution context for the denial payload — the DENIAL
+  // answer itself never depends on these succeeding.
+  let planKey = 'free';
+  let effectiveTier = 'free';
 
-    throw new ForbiddenError(
-      `This feature (${feature}) requires an upgraded subscription plan.`,
-    );
+  try {
+    const shop = await repos.shops.findById(shopId);
+    if (shop) {
+      const tier = shop.subscriptionTier ?? 'free';
+      const state = resolveStateImpl(tier, shop.subscriptionExpiresAt);
+      effectiveTier = effectiveTierFor(tier, state);
+      const effective = await resolveEffectiveEntitlementsForShop(shop);
+      planKey = effective.planKey;
+      entitled = effective.features.includes(feature);
+    } // no shop → entitled stays false (fail-closed, same as isEntitled)
+  } catch {
+    entitled = false; // FAIL-CLOSED: if we can't verify, deny non-free features
   }
+
+  if (entitled) return;
+
+  // Audit log the denial
+  try {
+    const container = getContainer();
+    await container.db.insert('auditLog', {
+      id: crypto.randomUUID(),
+      shopId,
+      userId: null,
+      action: 'entitlement.denied',
+      entityType: 'subscription',
+      entityId: shopId,
+      metadata: JSON.stringify({ feature, planKey, effectiveTier, timestamp: new Date().toISOString() }),
+      ip: null,
+      createdAt: new Date(),
+    });
+  } catch {
+    // audit log failure is non-fatal
+  }
+
+  const lapsed = effectiveTier !== planKey;
+  throw new EntitlementRequiredError(
+    `ENTITLEMENT_REQUIRED: ${feature} — ${lapsed ? 'your subscription has lapsed; renew' : 'your current plan does not include this feature; upgrade'} to unlock it.`,
+    {
+      feature,
+      planKey,
+      effectiveTier,
+      upgradeHint:
+        `${lapsed ? 'Renew your subscription' : 'Upgrade your plan'} to unlock ${feature}.`,
+      renewalRoute: '/shop/billing',
+    },
+  );
 }
 
 /**

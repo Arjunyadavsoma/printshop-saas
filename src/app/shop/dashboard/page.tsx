@@ -157,6 +157,10 @@ export default function ShopDashboardPage() {
   const [agents, setAgents] = useState<AgentRow[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsBlocked, setAnalyticsBlocked] = useState(false);
+  // Phase H: the entitlement denial's upsell payload (from the 403's
+  // error.details) so the locked-analytics card shows the server's own
+  // upgrade hint + renewal route instead of a bare dead-end.
+  const [analyticsUpsell, setAnalyticsUpsell] = useState<{ upgradeHint?: string; renewalRoute?: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Phase 10 fix (issue: swallowed API failures) — toggle-save failures are
@@ -238,7 +242,14 @@ export default function ShopDashboardPage() {
           api.request<{ data?: ShopInfo }>('GET', '/api/v1/shops/me'),
           api.request<{ data?: OrderRow[] }>('GET', '/api/v1/shops/me/orders?limit=200'),
           api.request<{ data?: AgentRow[] }>('GET', '/api/v1/shops/me/agents'),
-          api.request<{ data?: Analytics }>('GET', '/api/v1/shops/me/analytics'),
+          api.request<{
+            data?: Analytics;
+            error?: {
+              code?: string;
+              message?: string;
+              details?: { upgradeHint?: string; renewalRoute?: string };
+            };
+          }>('GET', '/api/v1/shops/me/analytics'),
         ]);
         if (shopR.status === 200 && shopR.data?.data) {
           setShop(shopR.data.data);
@@ -254,8 +265,18 @@ export default function ShopDashboardPage() {
           setError(`Could not load orders (server returned ${ordersR.status}).`);
         }
         if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
-        if (analyticsR.status === 200 && analyticsR.data?.data) { setAnalytics(analyticsR.data.data); setAnalyticsBlocked(false); }
-        else if (analyticsR.status === 403) setAnalyticsBlocked(true);
+        if (analyticsR.status === 200 && analyticsR.data?.data) { setAnalytics(analyticsR.data.data); setAnalyticsBlocked(false); setAnalyticsUpsell(null); }
+        else if (analyticsR.status === 403) {
+          // Phase H: distinguish an ENTITLEMENT denial (plan does not
+          // include analytics — render the upsell card with the server's
+          // payload) from any other 403 (still degrades to em-dashes).
+          setAnalyticsBlocked(true);
+          setAnalyticsUpsell(
+            analyticsR.data?.error?.code === 'ENTITLEMENT_REQUIRED'
+              ? (analyticsR.data.error.details ?? null)
+              : null,
+          );
+        }
       } catch (err) {
         // Silent refreshes keep the last-good data on screen; a failed
         // background refresh surfaces the offline badge rather than wiping
@@ -518,9 +539,29 @@ const todaysOrders = useMemo(
           proper <p> children. */}
       <div className="-mt-1 text-xs leading-relaxed text-[var(--label-2)]">
         {analyticsBlocked ? (
-          <p className="mt-1 text-[12px] text-[var(--shop-ink-2)]">
-            Analytics requires a Starter plan or above. Upgrade in Settings → Billing.
-          </p>
+          /* Phase H (fixes the analytics-403 UX): the entitlement denial is
+           * an ACTIONABLE upsell card, not a dead-end — the server's 403
+           * carries error.code ENTITLEMENT_REQUIRED + an upsell payload
+           * (upgradeHint, renewalRoute); the card links straight to
+           * /shop/billing. Em-dash metrics remain honest (no fabricated
+           * data), but the shopkeeper now knows exactly what unlocks them. */
+          <div className="mb-2 flex flex-col gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3">
+              <span aria-hidden="true" className="mt-0.5 text-base">🔒</span>
+              <div>
+                <p className="text-sm font-semibold text-[var(--label)]">
+                  Analytics is a Starter feature — upgrade to unlock
+                </p>
+                <p className="mt-0.5 text-xs text-[var(--label-2)]">
+                  {analyticsUpsell?.upgradeHint ??
+                    'Your current plan does not include the analytics dashboard. Renew or upgrade to see page counts, revenue and peak hours.'}
+                </p>
+              </div>
+            </div>
+            <Link href={analyticsUpsell?.renewalRoute ?? '/shop/billing'} className="shrink-0">
+              <TintedButton>View plans &amp; upgrade</TintedButton>
+            </Link>
+          </div>
         ) : null}
         <p>
           Page counts come from the analytics endpoint, which has no per-day

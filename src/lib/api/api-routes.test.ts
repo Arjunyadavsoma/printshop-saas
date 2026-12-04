@@ -18,7 +18,7 @@ import { setContainerForTesting } from '@/lib/container';
 import type { Container } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { createDefaultPricingConfig } from '@platform/core/domain';
-import { ForbiddenError } from '@platform/core/errors';
+import { EntitlementRequiredError } from '@platform/core/errors';
 
 /**
  * FIND-033 regression — API route guard / validation test coverage.
@@ -31,8 +31,9 @@ import { ForbiddenError } from '@platform/core/errors';
  *
  * Coverage:
  *  1. Entitlements middleware (`src/lib/api/entitlements.ts`) — plan gating,
- *     `requireEntitlement` throws ForbiddenError, subscription status +
- *     grace-period logic.
+ *     `requireEntitlement` throws EntitlementRequiredError (Phase H: the
+ *     machine-readable ENTITLEMENT_REQUIRED code + upsell payload, 403
+ *     semantics preserved), subscription status + grace-period logic.
  *  2. db-health endpoint auth (`src/app/api/v1/db-health/route.ts`) — 401 when
  *     the setup key is configured but missing/wrong, 200 + data when correct.
  *  3. Receipt endpoint rate-limit wrap (`src/app/api/v1/orders/[id]/receipt/route.ts`)
@@ -194,14 +195,23 @@ describe('Entitlements middleware — src/lib/api/entitlements.ts', () => {
     expect(ok).toBe(true);
   });
 
-  it('requireEntitlement throws ForbiddenError when the shop is not entitled', async () => {
+  it('requireEntitlement throws EntitlementRequiredError when the shop is not entitled', async () => {
     const shopId = await makeShop({ tier: 'free', expiresAt: null });
-    await expect(requireEntitlement(shopId, 'analytics')).rejects.toBeInstanceOf(ForbiddenError);
-    // Verify the error carries the FORBIDDEN code so the envelope maps it to 403.
+    // Phase H: the denial is machine-distinguishable from a generic 403 —
+    // EntitlementRequiredError (an AppError subclass, 403 semantics) with
+    // the ENTITLEMENT_REQUIRED code and the upsell payload in context,
+    // which the envelope serializes as error.details.
+    await expect(requireEntitlement(shopId, 'analytics')).rejects.toBeInstanceOf(EntitlementRequiredError);
     await expect(requireEntitlement(shopId, 'analytics')).rejects.toMatchObject({
-      code: 'FORBIDDEN',
+      code: 'ENTITLEMENT_REQUIRED',
       statusCode: 403,
     });
+    const denial = await requireEntitlement(shopId, 'analytics').catch((e) => e);
+    expect(denial.context).toMatchObject({
+      feature: 'analytics',
+      renewalRoute: '/shop/billing',
+    });
+    expect(denial.context.upgradeHint).toEqual(expect.stringContaining('analytics'));
   });
 
   it('getSubscriptionStatus returns isActive=true + correct tier for an active subscription', async () => {

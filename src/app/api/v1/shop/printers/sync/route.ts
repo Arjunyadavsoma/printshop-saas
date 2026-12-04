@@ -4,6 +4,12 @@ import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { publishQueueEvent, QUEUE_EVENTS } from '@/lib/queue/queue-events';
 import { shopChannel } from '@platform/core/interfaces';
+import {
+  resolveQuotaLimit,
+  quotaExceededPayload,
+  type QuotaExceededPayload,
+  type QuotaResolution,
+} from '@/lib/subscriptions/quota-gate';
 
 /**
  * POST /api/v1/shop/printers/sync — device-token-authed.
@@ -19,6 +25,12 @@ import { shopChannel } from '@platform/core/interfaces';
  * Printers are merged by `printerUuid` when provided (IPP printer-uuid or
  * mDNS UUID). When no UUID is provided, a new Printer row is created per
  * (shopId, systemName) — matching the legacy behaviour.
+ *
+ * Phase H: NEW printer rows are gated by the shop's maxPrinters quota
+ * (insert branch ONLY — existing printers always sync). A blocked new
+ * printer is skipped in `synced` with `blocked: 'quota'` + a single
+ * `quota` summary in the 200 response (NOT a hard 4xx — the batch must
+ * succeed for the rest of the fleet); see the gate block below.
  *
  * Body:
  *   {
@@ -95,7 +107,30 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
   const db = getContainer().db;
   const now = new Date();
 
-  const synced: Array<{ printerId: string; systemName: string; paths: Array<{ id: string; kind: string; uri: string }> }> = [];
+  // ── Phase H: maxPrinters quota — INSERT BRANCH ONLY ────────────────────
+  // A NEW printer row is gated by the shop's plan quota; an EXISTING
+  // printer syncing (any branch that resolves to an existing row) is
+  // NEVER blocked — enforcement only ever applies to NEW resource
+  // creation (never-brick: a plan change must not stop the fleet from
+  // reporting status).
+  //
+  // This is a BATCH operation, so a denial is NOT a 4xx: one new printer
+  // over quota must not break reporting for the existing fleet. The
+  // blocked printer is skipped with a per-printer `blocked: 'quota'`
+  // marker and ONE quota summary rides the 200 response (`quota` field)
+  // with the same structured payload a 402 would carry, so PrintEXE can
+  // surface the renewal route without failing the sync.
+  //
+  // Resolved/counted LAZILY (only when the first insert is reached) so
+  // fleet-status-only syncs pay zero extra queries.
+  let printerQuota: QuotaResolution | null = null;
+  let enabledPrinterCount = -1;
+  let quotaSummary: (QuotaExceededPayload & { blockedCount: number }) | null = null;
+
+  const synced: Array<
+    | { printerId: string; systemName: string; paths: Array<{ id: string; kind: string; uri: string }>; blocked?: undefined }
+    | { printerId: null; systemName: string; paths: never[]; blocked: 'quota' }
+  > = [];
 
   for (const p of body.printers) {
     // Resolve or create the Printer row. Phase B.4 — identity precedence:
@@ -145,6 +180,25 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
       renamed = true;
     }
     if (!printer) {
+      // ── Phase H: quota gate on the INSERT branch only ──
+      if (printerQuota === null) printerQuota = await resolveQuotaLimit(shopId, 'maxPrinters');
+      if (enabledPrinterCount < 0) {
+        // Count the shop's ENABLED printers — disabled printers hold no
+        // capability slot (mirrors the device gate counting ENABLED agents).
+        const shopPrinters = await db.findMany<PrinterRow>('printer', { shopId });
+        enabledPrinterCount = shopPrinters.filter((pr) => pr.enabled !== false).length;
+      }
+      if (printerQuota.limit !== null && enabledPrinterCount >= printerQuota.limit) {
+        // Over quota for a NEW printer: skip it (batch continues), mark it
+        // per-printer, and record ONE quota summary for the response.
+        synced.push({ printerId: null, systemName: p.systemName, paths: [], blocked: 'quota' });
+        if (quotaSummary) {
+          quotaSummary.blockedCount += 1;
+        } else {
+          quotaSummary = { ...quotaExceededPayload(printerQuota, enabledPrinterCount), blockedCount: 1 };
+        }
+        continue;
+      }
       printer = await db.insert<PrinterRow>('printer', {
         id: crypto.randomUUID(),
         shopId,
@@ -167,6 +221,9 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
         createdAt: now,
         updatedAt: now,
       } as never);
+      // The new row is enabled — it now occupies a quota slot for any
+      // LATER insert in this same batch.
+      enabledPrinterCount += 1;
     } else {
       // Update display name + capabilities + lastSeenAt. Do NOT clobber
       // `enabled` — that's a shopkeeper-controlled flag. Phase B.4: when the
@@ -278,8 +335,11 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
       entityId: agent.id,
       metadata: JSON.stringify({
         agentId: agent.id,
-        count: synced.length,
-        printerIds: synced.map((s) => s.printerId),
+        count: synced.filter((s) => s.blocked !== 'quota').length,
+        printerIds: synced.flatMap((s) => (s.blocked === 'quota' ? [] : [s.printerId])),
+        // Phase H: quota-skipped printers are audited (never silent).
+        quotaBlockedCount: quotaSummary?.blockedCount ?? 0,
+        quotaBlocked: (quotaSummary?.blockedCount ?? 0) > 0,
       }),
       ip: req.headers.get('x-forwarded-for') || null,
       createdAt: now,
@@ -293,5 +353,5 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
     .publish(shopChannel(shopId), 'agent.heartbeat', { agentId: agent.id })
     .catch(() => {});
 
-  return ok({ agentId: agent.id, synced });
+  return ok({ agentId: agent.id, synced, quota: quotaSummary });
 });

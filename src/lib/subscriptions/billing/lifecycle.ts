@@ -60,6 +60,18 @@
  * mirror alone: the (possibly past) currentPeriodEnd drives grace/expiry
  * exactly like the pre-Phase-G columns did.
  *
+ * ── Phase H data-integrity audit (never-brick invariants) ─────────────
+ * VERIFIED: no path in this module (or anywhere in billing/) deletes or
+ * cascades shop data on expiry/cancellation. The only writes are (1)
+ * conditional status patches to the ShopSubscription row, (2) the legacy
+ * mirror columns above, (3) invoice/payment/audit INSERTS. Devices,
+ * printers, queues and orders are untouched — the Prisma schema's single
+ * onDelete: Cascade is UploadFile→UploadSession (upload-session cleanup,
+ * not subscription-driven). past_due maps correctly through the mirror:
+ * while now ≤ currentPeriodEnd the shop resolves ACTIVE (paid tier — the
+ * period is paid for), then grace (paid tier, 7d), then expired (free) —
+ * the same boundary the aging sweep enforces on the billing row.
+ *
  * ── Fan-out ────────────────────────────────────────────────────────────
  * publishSubscriptionUpdated runs AFTER the transaction commits on every
  * applied transition (best-effort — devices re-render the subscription

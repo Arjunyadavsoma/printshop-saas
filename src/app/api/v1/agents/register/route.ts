@@ -3,9 +3,13 @@ import { z } from 'zod';
 import { withAuth, withRateLimit } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
 import { ok } from '@/lib/api/envelope';
-import { isEntitled } from '@/lib/api/entitlements';
+import {
+  requireQuota,
+  resolveQuotaLimit,
+  quotaExceededPayload,
+} from '@/lib/subscriptions/quota-gate';
 import { hashDeviceToken } from '@/lib/api/device-token';
-import { AppError } from '@platform/core/errors';
+import { AppError, QuotaExceededError } from '@platform/core/errors';
 
 const RegisterSchema = z.object({
   name: z.string().min(1).max(120),
@@ -54,8 +58,10 @@ const RegisterSchema = z.object({
  *      error.details) instead of silently minting a second row for the
  *      same PC. Re-linking is the client's explicit, confirmed action
  *      (revoke old row → register).
- *   3. Entitlement: first device free, multi_device feature for more —
- *      pre-check plus post-insert reconciliation (TOCTOU backstop).
+ *   3. Entitlement (Phase H): numeric maxDevices quota — first device
+ *      always allowed, N+1 blocked with 402 QUOTA_EXCEEDED + the renewal
+ *      route — pre-check plus post-insert reconciliation (TOCTOU
+ *      backstop). The machineId dedupe above is the re-link exemption.
  *   4. Token: 32-byte CSPRNG hex; only the v2 HMAC hash is stored.
  *   5. Audit: device.registered on success (never token material).
  *
@@ -72,6 +78,14 @@ export const POST = withRateLimit('agent-register', 10, 3600, async (req, ctx) =
     // accumulate rows. A DISABLED row does not block a fresh registration
     // (the slot may have been freed deliberately) — only ENABLED rows
     // answer 409. Absent machineId (legacy client) skips this check.
+    //
+    // Phase H: the dedupe ABOVE is also the machineId RE-LINK QUOTA
+    // EXEMPTION — an existing machine whose ENABLED row is found here
+    // answers 409 DEVICE_ALREADY_LINKED and never reaches the quota gate
+    // below, so a re-linking PC can never be blocked by a device-count
+    // quota (the shopkeeper is told to use "Re-link this device", not to
+    // upgrade). A DISABLED row re-registering is a deliberate slot
+    // refill and legitimately counts against the quota.
     if (body.machineId) {
       const existing = await repos.printAgents.findEnabledByShopAndMachineId(shop.id, body.machineId);
       if (existing) {
@@ -88,19 +102,19 @@ export const POST = withRateLimit('agent-register', 10, 3600, async (req, ctx) =
       }
     }
 
-    // multi_device entitlement — same policy as /companion/pairing/begin:
-    // the first device is always allowed, additional devices need the feature.
+    // ── Phase H: numeric maxDevices quota (plan-driven) ──
+    // Replaces the boolean multi_device gate (first device free, feature
+    // for more). The quota surface carries the SAME legacy semantics —
+    // legacy fallback: maxDevices 1 without multi_device, null with it;
+    // seeded catalogue: 1/2/10/100 — so current plans behave identically,
+    // and an admin-published quota is now enforced as a NUMBER. Denial is
+    // 402 QUOTA_EXCEEDED with the structured upsell payload (quota, limit,
+    // current, planKey, effectiveTier, renewal route) in error.details so
+    // PrintEXE can render the renewal route from the existing error
+    // channel (no client work needed for the code itself).
     const shopDevices = await repos.printAgents.listByShop(shop.id);
     const enabledDeviceCount = shopDevices.filter((d) => d.isEnabled !== false).length;
-    if (enabledDeviceCount >= 1 && !(await isEntitled(shop.id, 'multi_device'))) {
-      // Phase 5: machine-readable ENTITLEMENT_REQUIRED code (parity with
-      // /companion/pair) — clients key on error.code, not the message text.
-      throw new AppError(
-        'ENTITLEMENT_REQUIRED: multi_device — your current plan supports one paired Windows device. Upgrade the subscription to connect more.',
-        'ENTITLEMENT_REQUIRED',
-        403,
-      );
-    }
+    await requireQuota(shop.id, 'maxDevices', enabledDeviceCount);
 
     // 256-bit CSPRNG token (Phase 2 §5: >= 256 bits of cryptographically
     // secure randomness). The old uuid-uuid format (~244 bits) remains valid
@@ -132,12 +146,15 @@ export const POST = withRateLimit('agent-register', 10, 3600, async (req, ctx) =
       printerName: body.printerName ?? null,
     });
 
-    // Phase 5 fix: post-insert reconciliation, mirroring /companion/pair.
-    // The pre-check above is TOCTOU-racy: two concurrent registrations by the
-    // same owner on a single-device plan can both read enabledDeviceCount = 0
-    // and both pass. After inserting, re-count; if the entitlement is now
-    // exceeded, disable the device THIS request created (the other one, already
-    // enabled first, keeps working) and reject — no over-limit device exists.
+    // Phase 5 fix / Phase H: post-insert reconciliation, now against the
+    // NUMERIC quota. The pre-check above is TOCTOU-racy: two concurrent
+    // registrations by the same owner can both read enabledDeviceCount = 0
+    // and both pass. After inserting, re-count; if the quota is now
+    // exceeded, disable the device THIS request created (the other one,
+    // already enabled first, keeps working — never-brick: existing devices
+    // are never the ones disabled) and reject — no over-limit device
+    // exists. Denial carries the same 402 QUOTA_EXCEEDED payload as the
+    // pre-check (current = the surviving enabled count).
     // (machineId dedupe has the same race window — two concurrent links from
     // one PC — but the reconciliation below is deliberately NOT extended to
     // delete the duplicate row: the second row is disabled by this same
@@ -147,7 +164,8 @@ export const POST = withRateLimit('agent-register', 10, 3600, async (req, ctx) =
     // deletion by a background path.)
     const afterInsert = await repos.printAgents.listByShop(shop.id);
     const enabledAfter = afterInsert.filter((d) => d.isEnabled !== false).length;
-    if (enabledAfter > 1 && !(await isEntitled(shop.id, 'multi_device'))) {
+    const deviceQuota = await resolveQuotaLimit(shop.id, 'maxDevices');
+    if (deviceQuota.limit !== null && enabledAfter > deviceQuota.limit) {
       await repos.printAgents.update(agent.id, { isEnabled: false, isOnline: false });
       await repos.audit.log({
         shopId: shop.id,
@@ -155,13 +173,15 @@ export const POST = withRateLimit('agent-register', 10, 3600, async (req, ctx) =
         action: 'device.limit_disabled',
         entityType: 'PrintAgent',
         entityId: agent.id,
-        metadata: { deviceName: body.name, reason: 'multi_device entitlement exceeded by concurrent registration' },
+        metadata: { deviceName: body.name, reason: `maxDevices quota (${deviceQuota.limit}) exceeded by concurrent registration` },
         ip: authReq.headers.get('x-forwarded-for') ?? null,
       });
-      throw new AppError(
-        'ENTITLEMENT_REQUIRED: multi_device — a second device was disabled because your plan supports one paired Windows device. Upgrade the subscription to connect more.',
-        'ENTITLEMENT_REQUIRED',
-        403,
+      throw new QuotaExceededError(
+        `QUOTA_EXCEEDED: maxDevices — a device was disabled because your plan allows up to ${deviceQuota.limit} connected devices. Renew or upgrade your subscription to connect more.`,
+        // Spread into a plain literal so the payload satisfies AppError's
+        // Record<string, unknown> context (interfaces carry no index
+        // signature) and serializes via error.details unchanged.
+        { ...quotaExceededPayload(deviceQuota, enabledAfter - 1) },
       );
     }
 

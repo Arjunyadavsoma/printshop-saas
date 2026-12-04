@@ -5,8 +5,12 @@ import { repos } from '@/lib/repositories';
 import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { hashDeviceToken } from '@/lib/api/device-token';
-import { isEntitled } from '@/lib/api/entitlements';
-import { AppError, UnauthorizedError, NotFoundError } from '@platform/core/errors';
+import {
+  requireQuota,
+  resolveQuotaLimit,
+  quotaExceededPayload,
+} from '@/lib/subscriptions/quota-gate';
+import { QuotaExceededError, AppError, UnauthorizedError, NotFoundError } from '@platform/core/errors';
 import type { NextRequest, NextResponse } from 'next/server';
 
 /**
@@ -110,21 +114,15 @@ export const POST = withRateLimit('pairing-consume', 10, 60, async (req: NextReq
     );
   }
 
-  // 5. multi_device entitlement re-check at CONSUME time. The gate in
-  //    /pairing/begin runs at ticket MINT time; two shopkeepers (or two
-  //    tabs) can mint tickets concurrently when the shop has zero devices,
-  //    so consuming both would create two "first" devices. Re-checking here
-  //    — plus the post-insert over-limit disable below — makes the plan
-  //    limit hold even under concurrent pairing.
+  // 5. Phase H: numeric maxDevices quota re-check at CONSUME time. The
+  //    gate in /pairing/begin runs at ticket MINT time; two shopkeepers (or
+  //    two tabs) can mint tickets concurrently when the shop has zero
+  //    devices, so consuming both would create two "first" devices.
+  //    Re-checking here — plus the post-insert over-limit disable below —
+  //    makes the plan limit hold even under concurrent pairing.
   const shopAgents = await repos.printAgents.listByShop(ticket.shopId);
   const enabledDeviceCount = shopAgents.filter((d) => d.isEnabled !== false).length;
-  if (enabledDeviceCount >= 1 && !(await isEntitled(ticket.shopId, 'multi_device'))) {
-    throw new AppError(
-      'ENTITLEMENT_REQUIRED: multi_device — your current plan supports one paired Windows device. Upgrade the subscription to connect more.',
-      'ENTITLEMENT_REQUIRED',
-      403,
-    );
-  }
+  await requireQuota(ticket.shopId, 'maxDevices', enabledDeviceCount);
 
   // 6. Mint the long-lived device token + create the PrintAgent.
   //    The token hash MUST match withDeviceAuth's scheme (versioned HMAC —
@@ -162,13 +160,15 @@ export const POST = withRateLimit('pairing-consume', 10, 60, async (req: NextReq
   });
 
   // 6b. Close the concurrent-pairing race deterministically: re-count AFTER
-  //     the insert. If the shop now exceeds its entitlement, disable the
-  //     device we just created and reject the pairing — the OTHER device
-  //     (already enabled before this request started) keeps working, and no
-  //     over-limit device can authenticate.
+  //     the insert, against the NUMERIC quota (Phase H). If the shop now
+  //     exceeds its limit, disable the device we just created and reject the
+  //     pairing — the OTHER device (already enabled before this request
+  //     started) keeps working, and no over-limit device can authenticate.
+  //     Never-brick: only the row THIS request created is disabled.
   const afterInsert = await repos.printAgents.listByShop(ticket.shopId);
   const enabledAfter = afterInsert.filter((d) => d.isEnabled !== false).length;
-  if (enabledAfter > 1 && !(await isEntitled(ticket.shopId, 'multi_device'))) {
+  const deviceQuota = await resolveQuotaLimit(ticket.shopId, 'maxDevices');
+  if (deviceQuota.limit !== null && enabledAfter > deviceQuota.limit) {
     await db.update('printAgent', { id: agentRow.id }, { isEnabled: false, isOnline: false });
     await repos.audit.log({
       shopId: ticket.shopId,
@@ -176,13 +176,15 @@ export const POST = withRateLimit('pairing-consume', 10, 60, async (req: NextReq
       action: 'device.limit_disabled',
       entityType: 'PrintAgent',
       entityId: agentRow.id,
-      metadata: { deviceName: body.deviceName, reason: 'multi_device entitlement exceeded by concurrent pairing' },
+      metadata: { deviceName: body.deviceName, reason: `maxDevices quota (${deviceQuota.limit}) exceeded by concurrent pairing` },
       ip: req.headers.get('x-forwarded-for') ?? null,
     });
-    throw new AppError(
-      'ENTITLEMENT_REQUIRED: multi_device — a second device was disabled because your plan supports one paired Windows device. Upgrade the subscription to connect more.',
-      'ENTITLEMENT_REQUIRED',
-      403,
+    throw new QuotaExceededError(
+      `QUOTA_EXCEEDED: maxDevices — a device was disabled because your plan allows up to ${deviceQuota.limit} connected devices. Renew or upgrade your subscription to connect more.`,
+      // Spread into a plain literal so the payload satisfies AppError's
+      // Record<string, unknown> context (interfaces carry no index
+      // signature) and serializes via error.details unchanged.
+      { ...quotaExceededPayload(deviceQuota, enabledAfter - 1) },
     );
   }
 

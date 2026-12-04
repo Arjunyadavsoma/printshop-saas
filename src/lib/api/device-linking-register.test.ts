@@ -196,19 +196,44 @@ describe('Phase 2 — POST /api/v1/agents/register (device linking)', () => {
     expect(agents.filter((a) => a.isEnabled !== false)).toHaveLength(1);
   });
 
-  it('keeps legacy behavior for clients that send no machineId (dedupe skipped, entitlement still enforced)', async () => {
+  it('keeps legacy behavior for clients that send no machineId (dedupe skipped, quota still enforced)', async () => {
     const r1 = await registerRoute(
       authedReq(ownerToken, 'POST', '/api/v1/agents/register', { name: 'Legacy One', os: 'win32' }),
       { params: Promise.resolve({}) },
     );
     expect(r1.status).toBe(200);
-    // Free tier: second device (no machineId) still hits the entitlement wall
+    // Free tier: second device (no machineId) still hits the quota wall —
+    // Phase H: numeric maxDevices gate (legacy floor 1) → 402 QUOTA_EXCEEDED
+    // with the upsell payload, instead of the old 403 ENTITLEMENT_REQUIRED.
     const r2 = await registerRoute(
       authedReq(ownerToken, 'POST', '/api/v1/agents/register', { name: 'Legacy Two' }),
       { params: Promise.resolve({}) },
     );
-    expect(r2.status).toBe(403);
-    expect((await r2.json()).error.code).toBe('ENTITLEMENT_REQUIRED');
+    expect(r2.status).toBe(402);
+    const err = await r2.json();
+    expect(err.error.code).toBe('QUOTA_EXCEEDED');
+    expect(err.error.details).toMatchObject({ quota: 'maxDevices', limit: 1, current: 1 });
+  });
+
+  it('never blocks an EXISTING machine re-link on quota (409 dedupe answers before the quota gate)', async () => {
+    // Phase H acceptance: an expired/over-quota shop must not be locked out
+    // of its EXISTING devices. The machineId dedupe runs BEFORE the quota
+    // gate, so a machine whose ENABLED row exists answers 409
+    // DEVICE_ALREADY_LINKED — never 402 — even with the shop at its limit.
+    const machineId = 'machine-relink-exempt';
+    const r1 = await registerRoute(
+      authedReq(ownerToken, 'POST', '/api/v1/agents/register', { name: 'Front PC', machineId }),
+      { params: Promise.resolve({}) },
+    );
+    expect(r1.status).toBe(200);
+
+    // Shop is now AT its free-plan limit (1 enabled device).
+    const r2 = await registerRoute(
+      authedReq(ownerToken, 'POST', '/api/v1/agents/register', { name: 'Front PC again', machineId }),
+      { params: Promise.resolve({}) },
+    );
+    expect(r2.status).toBe(409); // dedupe wins — NOT the 402 quota denial
+    expect((await r2.json()).error.code).toBe('DEVICE_ALREADY_LINKED');
   });
 
   it('resolves the shop SERVER-SIDE from the session — a caller cannot register into another shop', async () => {
