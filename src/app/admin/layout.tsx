@@ -15,6 +15,7 @@ import {
   History,
   Settings,
   Layers,
+  TicketPercent,
 } from 'lucide-react';
 import { AppShell, type AppShellProps } from '@/components/layout/app-shell';
 import type { NavGroup } from '@/components/layout/app-sidebar';
@@ -27,7 +28,8 @@ import { useApiClient } from '@/components/portal/use-api-client';
  * (docs/ecosystem/05-ADMIN-UX-SPEC.md §1) — Users & Roles, the Devices &
  * Printers fleet view, a full Audit Logs page, and Platform Settings.
  * Phase E: added the Commercial group — Plans (the subscription catalogue
- * editor). Coupons/Campaigns/… join it in Phases F–G.
+ * editor). Phase F: added Promotions (coupons, automatic campaigns, shop
+ * contracts) next to Plans. Subscribers/Payments/Invoices join in Phase G.
  *
  * Declared at module scope so the array identity is stable across renders
  * (eslint react-hooks/static-components).
@@ -47,6 +49,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     label: 'Commercial',
     items: [
       { href: '/admin/plans', label: 'Plans', icon: Layers },
+      { href: '/admin/promotions', label: 'Promotions', icon: TicketPercent },
     ],
   },
   {

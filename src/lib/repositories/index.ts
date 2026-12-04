@@ -36,6 +36,14 @@ export type {
 // (tests re-route it via setContainerForTesting like every other repo).
 export { PlanCatalogueRepository } from '@/lib/subscriptions/catalogue.repository';
 export type { PlanRow, PlanVersionRow, PlanPriceRow, PriceInput } from '@/lib/subscriptions/catalogue.repository';
+export { PromotionsRepository } from '@/lib/subscriptions/promotions.repository';
+export type {
+  CampaignRow,
+  CouponRow,
+  CouponRedemptionRow,
+  ShopContractRow,
+  PriceQuoteSnapshotRow,
+} from '@/lib/subscriptions/promotions.repository';
 
 import { ShopRepository } from './shop.repository';
 import { UserRepository } from './user.repository';
@@ -48,6 +56,7 @@ import { PrintAgentRepository } from './print-agent.repository';
 import { PlatformSettingRepository } from './platform-setting.repository';
 import { productRepos } from './product.repository';
 import { PlanCatalogueRepository } from '@/lib/subscriptions/catalogue.repository';
+import { PromotionsRepository } from '@/lib/subscriptions/promotions.repository';
 
 /** Lazy singleton repos — one per table. Routes import these. The adapter is
  *  resolved lazily from the container on each call, so setContainerForTesting
@@ -65,5 +74,9 @@ export const repos = {
   platformSettings: new PlatformSettingRepository(),
   // Subscription catalogue (Phase E): Plan / PlanVersion / PlanPrice.
   plans: new PlanCatalogueRepository(),
+  // Pricing & promotions (Phase F): campaigns, coupons, redemptions,
+  // shop contracts, price-quote snapshots (single lazy-adapter instance,
+  // same pattern as plans).
+  promotions: new PromotionsRepository(),
   ...productRepos,
 };

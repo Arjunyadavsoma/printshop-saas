@@ -1,6 +1,7 @@
 import { processCleanupTasks } from '@/lib/services/delivery-coordinator';
 import { reconcileQueue } from '@/lib/queue/claim-service';
 import { pruneSyncEvents } from '@/lib/sync/outbox';
+import { sweepExpiredQuoteSnapshots } from '@/lib/subscriptions/pricing-sweep';
 import { db } from '@/lib/db';
 import { getContainer } from '@/lib/container';
 import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
@@ -101,6 +102,22 @@ export async function GET(req: Request) {
       // Non-fatal — the outbox grows but correctness is unaffected.
     }
 
+    // Phase F: sweep EXPIRED price-quote snapshots and release the coupon
+    // redemption budget they hold (delete unconsumed redemption slots,
+    // decrement the coupon/campaign counters — see
+    // promotions.repository.ts for why redemption is counted at snapshot
+    // time and only freed by this sweep). Failures are non-fatal.
+    let sweptQuoteSnapshots = 0;
+    let releasedRedemptions = 0;
+    try {
+      const swept = await sweepExpiredQuoteSnapshots();
+      sweptQuoteSnapshots = swept.sweptSnapshots;
+      releasedRedemptions = swept.releasedRedemptions;
+    } catch {
+      // Non-fatal — next daily run retries; abandoned quotes keep holding
+      // their budget until swept (fail-closed, never fail-open).
+    }
+
     // Gather operational stats (safe — no customer data)
     let stats = {
       pendingTasks: 0,
@@ -135,6 +152,8 @@ export async function GET(req: Request) {
         staleDevices,
         expiredRefreshTokens,
         prunedSyncEvents,
+        sweptQuoteSnapshots,
+        releasedRedemptions,
         ...stats,
         timestamp: new Date().toISOString(),
       },

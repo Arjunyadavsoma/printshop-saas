@@ -99,10 +99,40 @@ export const ADMIN_PERMISSIONS = [
     risk: 'critical',
   },
   {
+    key: 'coupons.read',
+    label: 'View coupons & campaigns',
+    description: 'Read the promotions surface: coupons, campaigns, redemption stats and shop contracts (Phase F).',
+    risk: 'read',
+  },
+  {
     key: 'coupons.write',
     label: 'Manage coupons & campaigns',
-    description: 'Create/edit/enable/disable coupons and promotion campaigns (Phase F).',
+    description: 'Create/edit/enable/disable coupons and promotion campaigns (Phase F). Activating a campaign is a high-risk action and additionally requires step-up re-auth.',
     risk: 'write',
+  },
+  {
+    key: 'campaigns.read',
+    label: 'View promotion campaigns',
+    description: 'Read promotion campaigns (auto discounts, coupon campaigns) with redemption counters (Phase F).',
+    risk: 'read',
+  },
+  {
+    key: 'campaigns.write',
+    label: 'Manage promotion campaigns',
+    description: 'Create/edit promotion campaigns; flip status (activate/pause/end). ACTIVATION (draft/paused → active) is high-risk and requires step-up re-auth; pausing is deliberately frictionless (instant-kill rollback switch).',
+    risk: 'write',
+  },
+  {
+    key: 'contracts.read',
+    label: 'View shop contracts',
+    description: 'Read shop-specific pricing contracts (custom negotiated prices per shop, Phase F).',
+    risk: 'read',
+  },
+  {
+    key: 'contracts.write',
+    label: 'Manage shop contracts',
+    description: 'Create/replace/end shop-specific price contracts — high-risk (rewrites a shop’s price of record), requires step-up re-auth and a mandatory commercial note (Phase F).',
+    risk: 'critical',
   },
   {
     key: 'shops.write',

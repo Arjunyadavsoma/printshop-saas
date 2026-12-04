@@ -157,9 +157,34 @@ export class InMemoryDatabaseAdapter implements DatabaseAdapter {
     const updated: T[] = [];
     for (const [id, row] of t) {
       if (this.matches(row, filter)) {
-        const next = { ...row, ...patch, id, updatedAt: new Date() };
-        t.set(id, next);
-        updated.push(next as T);
+        // Prisma-style atomic patch operators. `{ increment: n }` is how the
+        // promotions repository issues guarded counter bumps
+        // (UPDATE … WHERE under-cap SET count = count + 1) so the SAME
+        // repository code is correct on every provider: on Prisma the
+        // increment is a single atomic UPDATE, and the filter guard makes it
+        // a conditional update. Spreading an operator object literally
+        // (the pre-Phase-F behavior) would corrupt the column to
+        // `{ increment: 1 }` here while working on Prisma — a
+        // provider-dependent bug. Decrement/multiply/add follow the same
+        // Prisma semantics (floor at the DB has no equivalent here; a
+        // decrement guard belongs in the filter, e.g. `{ gt: 0 }`).
+        const next: Document = { ...row };
+        for (const [k, v] of Object.entries(patch)) {
+          if (
+            v !== null &&
+            typeof v === 'object' &&
+            !Array.isArray(v) &&
+            typeof (v as Record<string, unknown>).increment === 'number'
+          ) {
+            const op = v as { increment: number };
+            next[k] = (typeof row[k] === 'number' ? (row[k] as number) : 0) + op.increment;
+          } else {
+            next[k] = v;
+          }
+        }
+        const stored = { ...next, id, updatedAt: new Date() };
+        t.set(id, stored);
+        updated.push(stored as T);
       }
     }
     return updated;

@@ -1129,3 +1129,212 @@ model PlanPrice {
 
   @@index([planVersionId, billingPeriod])
 }
+
+// ─── Pricing & promotions (Phase F) ───────────────────────────────────────
+// The promotions engine + deterministic price resolver from
+// docs/ecosystem/04-SUBSCRIPTION-ARCHITECTURE.md §4–§5 (model delta per the
+// Phase-F task brief; Deliverable 8 §2 is the superset). Same conventions as
+// the catalogue block: plain strings with documented value sets (zod +
+// repository enforced, no Prisma enums), integer paise, JSON payloads as TEXT
+// parsed defensively at the repository boundary, plain-string references
+// (no @relation cross-links — the AuditLog is the authoritative actor trail,
+// keeping the commercial record decoupled from auth schema churn).
+//
+// PRECEDENCE CONTRACT (resolver: src/lib/subscriptions/resolve-price.ts):
+// exactly ONE discount ever applies (v1 non-stacking), in the fixed order
+//   active ShopContract  >  auto_discount campaign  >  coupon
+// A contract price is FINAL — coupons/campaigns never combine with it.
+// Everything integer paise; percent discounts round DOWN (Math.floor).
+//
+// Model roles:
+//   PromotionCampaign — an automatic (auto_discount) or code-based
+//                 (coupon_campaign) promotion window. Priority: LOWER number
+//                 = HIGHER precedence among active auto campaigns. 'ended' is
+//                 terminal; 'paused' halts future redemptions INSTANTLY (the
+//                 roadmap's rollback requirement) while issued snapshots keep
+//                 their terms.
+//   Coupon       — a redeemable code (standalone, or a member of a
+//                 coupon_campaign). code is stored UPPERCASE + UNIQUE and
+//                 every lookup normalizes, so case never creates a second
+//                 coupon. appliesToPlanKeys / appliesToPeriods are JSON
+//                 string arrays ('["pro","enterprise"]'); null = all.
+//   CouponRedemption — one row per LIVE redemption slot (created at QUOTE-
+//                 SNAPSHOT time, not checkout — see the repository header).
+//                 UNIQUE(couponId, shopId) is the hard single-redemption-
+//                 per-shop floor AND the double-redemption race guard: two
+//                 concurrent quotes for the same coupon+shop are arbitrated
+//                 by the database (one insert wins; the loser is rejected).
+//                 perShopLimit > 1 is additionally checked by a counting
+//                 query before insert — under the UNIQUE floor a shop can
+//                 hold at most ONE live slot at a time, so perShopLimit > 1
+//                 in practice means "the shop may redeem again once the
+//                 previous slot is released by the expiry sweep" (the sweep
+//                 deletes unconsumed redemption rows; the counting query
+//                 becomes load-bearing the moment the constraint is relaxed
+//                 for cycle-based redemptions in a later phase).
+//   ShopContract — a negotiated shop-specific price (the shop-level override
+//                 that replaces mutating a shared plan). ONE ACTIVE contract
+//                 per shop at a time: a partial UNIQUE("shopId") WHERE
+//                 status='active' is NOT expressible in Prisma, so the
+//                 repository enforces it transactionally (conditionally end
+//                 the previous active row, then insert — see
+//                 promotions.repository.ts createContract for the residual
+//                 concurrent-create race note).
+//   PriceQuoteSnapshot — the persisted price of record produced by
+//                 resolvePrice + persistPriceSnapshot. Phase G checkout
+//                 REQUIRES a snapshot id and never recomputes at charge
+//                 time. Expires after 24h; the cleanup cron sweeps expired
+//                 rows and releases the redemption slots/counters they hold.
+model PromotionCampaign {
+  id            String   @id @default(uuid())
+  name          String
+  description   String?
+  // auto_discount | coupon_campaign. auto_discount carries the discount on
+  // THIS row (discountType/discountValue required); coupon_campaign gets its
+  // discount from the member Coupon rows (discount fields null).
+  type          String   @default("auto_discount")
+  // draft | active | paused | ended. 'ended' is terminal (never re-activates
+  // — start a new campaign); 'paused' is instant-kill for future redemptions.
+  status        String   @default("draft")
+  // LOWER = higher precedence among active auto_discount campaigns (the
+  // resolver picks the lowest priority number; ties break by createdAt asc).
+  priority      Int      @default(100)
+  // percent | flat_paise — required when type=auto_discount, null otherwise.
+  discountType  String?
+  // percent: 1-100; flat_paise: paise amount (integer, never float).
+  discountValue Int?
+  startsAt      DateTime?
+  endsAt        DateTime?
+  // null = all regions; otherwise matched against the shop's VERIFIED
+  // address (state, uppercased) — never client-submitted location.
+  regionCode    String?
+  appliesToNewSubscribersOnly Boolean @default(false)
+  // Campaign-wide redemption cap (across all coupons of a coupon_campaign,
+  // or all auto applications); null = unlimited.
+  maxRedemptions Int?
+  redemptionsCount Int  @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([status, type, priority])
+  @@index([regionCode])
+}
+
+model Coupon {
+  id              String   @id @default(uuid())
+  // Owning campaign (type=coupon_campaign); null = standalone coupon.
+  campaignId      String?
+  // Stored UPPERCASE; lookups normalize input with the same rule. High-
+  // entropy admin-generated codes only (enumeration resistance — the quote
+  // API returns the same generic error for unknown, paused and expired
+  // codes, so probing cannot distinguish them).
+  code            String   @unique
+  description     String?
+  // active | paused | expired. 'expired' is terminal (set by the admin or a
+  // future sweep); paused halts redemptions instantly.
+  status          String   @default("active")
+  // percent | flat_paise.
+  discountType    String
+  // percent: 1-100 (applied with Math.floor — round DOWN, never up);
+  // flat_paise: integer paise off, capped at the list price (final floors
+  // at 0).
+  discountValue   Int
+  // Global cap across all shops; null = unlimited. Enforced by the
+  // conditional-update guard at redemption time (see promotions.repository).
+  maxRedemptions  Int?
+  redemptionsCount Int   @default(0)
+  // How many times ONE shop may redeem (see CouponRedemption for the
+  // floor/counting interplay).
+  perShopLimit    Int      @default(1)
+  // JSON string array of plan keys ('["pro","enterprise"]'); null = all.
+  appliesToPlanKeys String?
+  // JSON string array of billing periods; null = all.
+  appliesToPeriods  String?
+  regionCode      String?
+  validFrom       DateTime?
+  validUntil      DateTime?
+  // Minimum list price (paise) the quote must reach for the coupon to apply.
+  minAmountPaise  Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([status, validUntil])
+  @@index([campaignId])
+}
+
+model CouponRedemption {
+  id         String   @id @default(uuid())
+  couponId   String
+  shopId     String
+  // Future: the order/subscription the redemption was consumed by (Phase G
+  // checkout stamps it; until then the row is the shop's LIVE redemption
+  // slot for the coupon, released by the expiry sweep if unconsumed).
+  orderId    String?
+  redeemedAt DateTime @default(now())
+
+  // Hard single-live-redemption-per-shop floor + double-redemption race
+  // guard (database arbitration, payments-core discipline).
+  @@unique([couponId, shopId])
+  @@index([couponId, redeemedAt])
+}
+
+model ShopContract {
+  id              String   @id @default(uuid())
+  shopId          String
+  // The contract applies to ONE plan key + billing period; the resolver
+  // matches it against the quote's plan/period.
+  planKey         String
+  billingPeriod   String
+  // The negotiated price, INTEGER PAISE. FINAL for precedence purposes —
+  // coupons/campaigns never combine with a contract price.
+  customPricePaise Int
+  currency        String   @default("INR")
+  // active | ended. One ACTIVE row per shop at a time (repo-enforced — see
+  // the block comment above).
+  status          String   @default("active")
+  startsAt        DateTime @default(now())
+  endsAt          DateTime?
+  // Mandatory commercial reason for the audit trail (UI enforces; the API
+  // schema requires it).
+  note            String?
+  createdByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([shopId, status])
+  @@index([planKey, status])
+}
+
+model PriceQuoteSnapshot {
+  id            String   @id @default(uuid())
+  shopId        String
+  planKey       String
+  billingPeriod String
+  // The published version the quote resolved against (grandfathering pin —
+  // Phase G checkout trusts the snapshot, never a re-resolve).
+  planVersionId String
+  currency      String   @default("INR")
+  regionCode    String?
+  listPaise     Int
+  // listPaise - finalPaise (signed: a contract priced ABOVE list records a
+  // negative "discount" — an honest record of a premium contract).
+  discountPaise Int
+  finalPaise    Int
+  // contract | campaign | coupon | none (exactly one; non-stacking).
+  applied       String
+  couponId      String?
+  campaignId    String?
+  contractId    String?
+  // JSON string array of human-readable explanation lines (the resolver's
+  // full trace — auditable pricing).
+  breakdownJson String   @default("[]")
+  // 24h validity; the cleanup cron sweeps expired rows and releases the
+  // redemption slots/counters they hold (Phase G checkout consumes before
+  // expiry).
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+
+  @@index([shopId, createdAt])
+  @@index([expiresAt])
+  @@index([couponId])
+}

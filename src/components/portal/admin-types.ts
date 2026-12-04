@@ -463,6 +463,98 @@ export interface AdminPlanMutationResponse {
   };
 }
 
+// ── Pricing & promotions (Phase F.4) ─────────────────────────────────────
+
+/** Discount pair (integer paise or percent — server-validated bounds). */
+export interface AdminDiscount {
+  discountType: 'percent' | 'flat_paise';
+  discountValue: number;
+}
+
+export interface AdminCoupon extends AdminDiscount {
+  id: string;
+  campaignId: string | null;
+  campaignName: string | null;
+  code: string;
+  description: string | null;
+  status: 'active' | 'paused' | 'expired';
+  maxRedemptions: number | null;
+  redemptionsCount: number;
+  perShopLimit: number;
+  appliesToPlanKeys: string[] | null;
+  appliesToPeriods: string[] | null;
+  regionCode: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  minAmountPaise: number | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminCouponsResponse {
+  coupons: AdminCoupon[];
+  total: number;
+}
+
+export interface AdminCouponMutationResponse {
+  coupon: AdminCoupon;
+}
+
+export interface AdminCampaign {
+  id: string;
+  name: string;
+  description: string | null;
+  type: 'auto_discount' | 'coupon_campaign';
+  status: 'draft' | 'active' | 'paused' | 'ended';
+  priority: number;
+  discountType: 'percent' | 'flat_paise' | null;
+  discountValue: number | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  regionCode: string | null;
+  appliesToNewSubscribersOnly: boolean;
+  maxRedemptions: number | null;
+  redemptionsCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminCampaignsResponse {
+  campaigns: AdminCampaign[];
+  total: number;
+}
+
+export interface AdminCampaignMutationResponse {
+  campaign: AdminCampaign;
+}
+
+export interface AdminContract {
+  id: string;
+  shopId: string;
+  shopName: string | null;
+  shopSlug: string | null;
+  planKey: string;
+  billingPeriod: string;
+  customPricePaise: number;
+  currency: string;
+  status: 'active' | 'ended';
+  startsAt: string;
+  endsAt: string | null;
+  note: string | null;
+  createdByUserId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminContractsResponse {
+  contracts: AdminContract[];
+  total: number;
+}
+
+export interface AdminContractMutationResponse {
+  contract: AdminContract;
+}
+
 export interface ReadyCheck {
   name: string;
   provider: string;
