@@ -407,6 +407,18 @@ export class JwtAuthAdapter implements AuthAdapter {
   }
 
   /**
+   * Phase 0.5: revoke EVERY live refresh token for a user (password reset
+   * / password change / admin session kill). Returns the number of live
+   * sessions revoked. Routes through the injected rotation store so the
+   * DB-backed store (production) performs a real scoped DELETE while the
+   * legacy cache shim reports 0 (it has no reverse index — see
+   * CacheRefreshTokenStore.revokeAllForUser).
+   */
+  async revokeAllRefreshTokensForUser(userId: string): Promise<number> {
+    return await this.refreshStore.revokeAllForUser(userId);
+  }
+
+  /**
    * The rotation store in force: the injected DB store when present (the
    * production wiring), otherwise the legacy per-instance cache shim.
    * Exposed for the container startup log — the store in use is a
@@ -439,6 +451,7 @@ export class JwtAuthAdapter implements AuthAdapter {
         return 'rotated';
       },
       revoke: (jti) => cache.del(`refresh:${jti}`) as Promise<void>,
+      revokeAllForUser: async () => 0, // cache fallback has no reverse index (see CacheRefreshTokenStore)
       sweepExpired: async () => 0,
     };
   }

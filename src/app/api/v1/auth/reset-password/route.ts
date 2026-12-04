@@ -6,6 +6,7 @@ import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { rateLimit, rateKey } from '@/lib/api/rate-limit';
 import { UnauthorizedError, ValidationError } from '@platform/core/errors';
+import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
 
 const ResetPasswordSchema = z.object({
   token: z.string().min(1).max(200),
@@ -35,17 +36,18 @@ function hashToken(plaintext: string): string {
  * frontend should additionally guide the user toward strong passwords
  * via a strength meter, but the server enforces the floor.
  *
- * Token revocation after reset: ideally we'd revoke ALL of the user's
- * refresh-token jtis so any other logged-in session is also kicked out.
- * The current adapter stores jtis in the cache keyed by `refresh:${jti}`
- * without a reverse index to `userId` — we can't enumerate them without
- * scanning the whole cache. The TODO is to add a RefreshToken table that
- * tracks jti→userId so a password reset can revoke all sessions. For now,
- * the OLD refresh tokens remain live until their TTL expires (max 30
- * days), which is acceptable because:
- *   - The attacker who triggered the reset doesn't have the new password.
- *   - The legitimate user's other sessions will eventually expire.
- *   - The user can manually log out from each device.
+ * Token revocation after reset: Phase 0.5 fix — on a successful reset we
+ * now revoke ALL of the user's refresh tokens via the DB-backed
+ * RefreshToken store (jti→userId table added by the serverless-refresh
+ * fix). Every other logged-in session — web dashboard, PrintEXE — is
+ * kicked back to the login screen on its next 15-minute access-token
+ * expiry. This closes the up-to-30-day residual-access window the old
+ * comment below documented.
+ *
+ * (Historical note: before the RefreshToken table existed, jtis lived only
+ * in the per-instance cache keyed by `refresh:${jti}` with no reverse
+ * index to userId — enumeration was impossible, so old tokens were left
+ * to expire naturally.)
  *
  * Rate-limited: 10 requests / 15min per IP. Caps brute-force attempts on
  * the reset token (32 bytes → infeasible, but the rate limit is defense
@@ -119,6 +121,26 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // Update the user's password.
     await repos.users.update(row.userId, { passwordHash });
 
+    // Phase 0.5: revoke every live refresh token for this user so all
+    // other sessions (including any attacker session holding an old
+    // refresh token) are terminated at their next rotation attempt.
+    // Best-effort: a failure here must not fail the reset itself — the
+    // password HAS changed, so the reset is already effective. The count
+    // (if obtained) goes into the audit entry.
+    let revokedSessions: number | null = null;
+    try {
+      const auth = container.auth;
+      if (auth instanceof JwtAuthAdapter) {
+        revokedSessions = await auth.revokeAllRefreshTokensForUser(row.userId);
+      } else {
+        revokedSessions = await container.db
+          .delete('refreshToken', { userId: row.userId })
+          .catch(() => 0);
+      }
+    } catch {
+      revokedSessions = null; // unknown, not zero — do not misreport
+    }
+
     // Audit log (best-effort).
     void repos.audit
       .log({
@@ -127,6 +149,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         entityType: 'user',
         entityId: row.userId,
         ip: req.headers.get('x-forwarded-for') ?? null,
+        metadata: {
+          sessionsRevoked: revokedSessions,
+        },
       })
       .catch(() => {});
 

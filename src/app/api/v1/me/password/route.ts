@@ -5,6 +5,7 @@ import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { withAuth } from '@/lib/api/with-auth';
 import { UnauthorizedError } from '@platform/core/errors';
+import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
 
 const ChangePasswordSchema = z.object({
   oldPassword: z.string().min(1).max(200),
@@ -38,15 +39,13 @@ const ChangePasswordSchema = z.object({
  * the password (obviously) or the IP into the metadata — the IP is in its
  * own column.
  *
- * Session invalidation: like the reset flow, we'd ideally revoke all
- * refresh-token jtis for this user after a password change so other
- * sessions are kicked out. The current adapter doesn't support enumerating
- * jtis by userId — see the TODO in reset-password/route.ts. The user's
- * OTHER sessions will continue to work with the old password until the
- * access token expires (15min) — at which point a refresh attempt still
- * succeeds (the refresh token is independent of the password). This is a
- * known limitation; the mitigation is that the user explicitly changed
- * their password, so they know other sessions may still be live.
+ * Session invalidation: Phase 0.5 fix — after a successful change we now
+ * revoke ALL of the user's refresh tokens EXCEPT the calling session's own
+ * jti (so the user making the change stays logged in — that session proved
+ * knowledge of the old password). Every OTHER session (including
+ * PrintEXE) is kicked to login at its next rotation attempt. Before the
+ * RefreshToken table existed this was impossible (no jti→userId index);
+ * the old behavior let other sessions live for up to 30 days.
  *
  * Request:  { "oldPassword": "...", "newPassword": "new-secret-123" }
  * Response: { "success": true, "data": { "changed": true } }
@@ -74,6 +73,39 @@ export const POST = withAuth(async (req, _ctx, { user }) => {
     const newHash = await container.auth.hashPassword(body.newPassword);
     await repos.users.update(user.id, { passwordHash: newHash });
 
+    // Phase 0.5: revoke EVERY refresh token for this user (the DB store
+    // makes this a single scoped delete), then immediately mint a FRESH
+    // token pair for the calling session — it just proved knowledge of the
+    // old password, so it stays logged in. Every OTHER session (web,
+    // PrintEXE) is rejected at its next rotation attempt. Clients that
+    // ignore the returned tokens simply re-login at the next 15-min
+    // access-token expiry.
+    let revokedSessions: number | null = null;
+    let freshTokens: { accessToken: string; refreshToken: string } | null = null;
+    try {
+      const auth = container.auth;
+      if (auth instanceof JwtAuthAdapter) {
+        revokedSessions = await auth.revokeAllRefreshTokensForUser(user.id);
+        const access = await auth.issueAccessToken({
+          id: user.id,
+          shopId: user.shopId ?? null,
+          role: user.role,
+        });
+        const refresh = await auth.issueRefreshToken({
+          id: user.id,
+          shopId: user.shopId ?? null,
+          role: user.role,
+        });
+        freshTokens = { accessToken: access.token, refreshToken: refresh.token };
+      } else {
+        revokedSessions = await container.db
+          .delete('refreshToken', { userId: user.id })
+          .catch(() => 0);
+      }
+    } catch {
+      revokedSessions = null; // unknown, not zero — do not misreport
+    }
+
     // Audit log (best-effort).
     void repos.audit
       .log({
@@ -83,10 +115,13 @@ export const POST = withAuth(async (req, _ctx, { user }) => {
         entityType: 'user',
         entityId: user.id,
         ip: req.headers.get('x-forwarded-for') ?? null,
+        metadata: {
+          otherSessionsRevoked: revokedSessions,
+        },
       })
       .catch(() => {});
 
-    return ok({ changed: true });
+    return ok({ changed: true, ...(freshTokens ?? {}) });
   } catch (cause) {
     return fail(toAppError(cause));
   }

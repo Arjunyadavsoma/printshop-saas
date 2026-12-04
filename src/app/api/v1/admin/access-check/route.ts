@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { createHash, timingSafeEqual } from 'node:crypto';
 
 /**
  * GET /api/v1/admin/access-check?key=<ADMIN_ACCESS_KEY>
@@ -14,6 +15,14 @@ import { NextResponse, type NextRequest } from 'next/server';
  * SECURITY: this is defense-in-depth (obscurity layer). The real security
  * is the admin email + password (set as Vercel secrets). Even if someone
  * finds the access key, they still can't log in without the credentials.
+ *
+ * Phase 0.6 fix: the previous implementation compared buffers with an
+ * early `length !== length` return before `Buffer.equals()` — that leaks
+ * the secret's LENGTH via response timing and `Buffer.equals` is not
+ * guaranteed constant-time. Both sides are now hashed to a fixed 32-byte
+ * SHA-256 digest and compared with `crypto.timingSafeEqual` (the same
+ * pattern as the admin login route) — no length disclosure, no early
+ * exit.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   const key = req.nextUrl.searchParams.get('key');
@@ -24,10 +33,13 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return new NextResponse(null, { status: 404 });
   }
 
-  // Constant-time comparison.
-  const bufA = Buffer.from(key ?? '', 'utf8');
-  const bufB = Buffer.from(adminAccessKey, 'utf8');
-  if (bufA.length !== bufB.length || !bufA.equals(bufB)) {
+  // Constant-time comparison via fixed-length SHA-256 digests: hashing
+  // both sides makes the buffers always 32 bytes regardless of input
+  // length, so timingSafeEqual never throws on mismatch and no
+  // length-based early return is possible.
+  const digestA = createHash('sha256').update(key ?? '', 'utf8').digest();
+  const digestB = createHash('sha256').update(adminAccessKey, 'utf8').digest();
+  if (!timingSafeEqual(digestA, digestB)) {
     return new NextResponse(null, { status: 404 });
   }
 

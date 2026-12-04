@@ -58,6 +58,18 @@ export interface RefreshTokenStore {
   consume(jti: string): Promise<RefreshConsumeOutcome>;
   /** Revoke (logout / admin kill). Idempotent. */
   revoke(jti: string): Promise<void>;
+  /**
+   * Revoke EVERY live refresh token for a user (password reset / password
+   * change). Returns the number of sessions revoked. Idempotent — zero
+   * rows simply means the user had no live sessions.
+   *
+   * Phase 0.5 fix: previously a password reset left all existing refresh
+   * tokens live for up to their 30-day TTL, so any other logged-in session
+   * (including an attacker who triggered the reset via email compromise
+   * while the owner was mid-session elsewhere) kept access. With the
+   * jti→userId table this is now a single scoped DELETE.
+   */
+  revokeAllForUser(userId: string): Promise<number>;
   /** Best-effort sweep of expired rows (cron). Returns rows deleted. */
   sweepExpired(now?: Date): Promise<number>;
 }
@@ -107,6 +119,13 @@ export class DbRefreshTokenStore implements RefreshTokenStore {
     await this.db.delete(DbRefreshTokenStore.TABLE, { jti });
   }
 
+  async revokeAllForUser(userId: string): Promise<number> {
+    // Scoped delete by userId — every live session for this user is killed.
+    // The @@index([expiresAt]) on the table plus the userId prefix scan keeps
+    // this cheap even with a large installed base.
+    return await this.db.delete(DbRefreshTokenStore.TABLE, { userId });
+  }
+
   async sweepExpired(now = new Date()): Promise<number> {
     const expired = await this.db.findMany<RefreshTokenRow>(
       DbRefreshTokenStore.TABLE,
@@ -145,6 +164,13 @@ export class CacheRefreshTokenStore implements RefreshTokenStore {
 
   async revoke(jti: string): Promise<void> {
     await this.cache.del(`refresh:${jti}`);
+  }
+
+  async revokeAllForUser(_userId: string): Promise<number> {
+    // The cache fallback has no reverse index (jti→userId lives only in the
+    // value) — it cannot enumerate a user's sessions. Production always
+    // injects the DB store, where revokeAllForUser is a real scoped delete.
+    return 0;
   }
 
   async sweepExpired(): Promise<number> {
