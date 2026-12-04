@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
-# Vercel build script — generates the Prisma client, applies pending
-# migrations (with timeout, proper error handling), and builds Next.js.
+# Vercel build script — validates the datasource, generates the Prisma
+# client, applies pending migrations (with timeout, classified error
+# handling), and builds Next.js.
 #
-# Migrations use `timeout 30` because Supabase's pooled connection
-# (PgBouncer) may hang on session-level migration operations. If the
-# migration times out or fails, the failure is LOGGED (not suppressed)
-# and the build continues — the columns were manually applied to
-# production and the migration SQL uses IF NOT EXISTS.
+# DATASOURCE VALIDATION IS A HARD GATE (2026-12-04 outage remediation):
+# commit f963026 shipped provider="sqlite" in prisma/schema.prisma; the
+# build generated a SQLite client, deployed, and EVERY database-backed
+# production route failed instantly with "the URL must start with the
+# protocol file:". The build must NEVER succeed when the schema provider
+# and the DATABASE_URL protocol disagree, or when required database
+# configuration is missing in production.
 #
-# For proper migration deployment, run separately with a DIRECT
-# (non-pooled) DATABASE_URL:
-#   DATABASE_URL='postgresql://postgres:PASS@db.PROJECT.supabase.co:5432/postgres' \
-#   bunx prisma migrate deploy
+# Migration failures are CLASSIFIED, not blanket-swallowed:
+#   - schema/datasource validation errors (P1012, provider/URL mismatch,
+#     missing env) → HARD FAIL — the deployment is broken by construction.
+#   - connection timeouts on Supabase's pooled (PgBouncer) connection →
+#     logged loudly, build continues — the migration SQL is idempotent
+#     (IF NOT EXISTS) and the columns were applied to production; run
+#     migrate deploy separately with a DIRECT (non-pooled) DATABASE_URL:
+#       DATABASE_URL='postgresql://postgres:PASS@db.PROJECT.supabase.co:5432/postgres' \
+#       bunx prisma migrate deploy
 #
 # This script is called by vercel.json's buildCommand.
 
@@ -19,7 +27,34 @@ set -euo pipefail
 cd "$(dirname "$0")/.."  # repo root
 
 echo "→ Vercel build starting..."
-echo "  DATABASE_URL protocol: $(echo "${DATABASE_URL:-}" | sed -E 's/^([a-z]+):\/\/.*/\1/' 2>/dev/null || echo 'unset')"
+URL_PROTOCOL=$(echo "${DATABASE_URL:-}" | sed -E 's/^([a-z]+):\/\/.*/\1/')
+echo "  DATABASE_URL protocol: ${URL_PROTOCOL:-unset}"
+
+# ── 0. Datasource sanity gate (HARD FAIL) ──
+# The canonical schema must declare PostgreSQL, and it must match the
+# DATABASE_URL protocol. Either mismatch means the generated client will
+# reject every query at runtime — fail the build BEFORE generating.
+SCHEMA_PROVIDER=$(sed -n 's/^.*provider[[:space:]]*=[[:space:]]*"\([a-z]*\)".*$/\1/p' prisma/schema.prisma | head -1)
+echo "  schema.prisma provider: ${SCHEMA_PROVIDER:-<not found>}"
+
+if [ "${SCHEMA_PROVIDER}" != "postgresql" ]; then
+  echo "  ✗ FATAL: prisma/schema.prisma provider is '${SCHEMA_PROVIDER}' — must be 'postgresql'."
+  echo "  ✗ The migration lock, all migrations and production are PostgreSQL."
+  echo "  ✗ (For local sandbox dev use: bun run dev:schema:sqlite — never commit it.)"
+  exit 1
+fi
+
+if [ "${VERCEL:-}" = "1" ] || [ "${CI:-}" = "1" ] || [ "${NODE_ENV:-}" = "production" ]; then
+  # Production-class build: DATABASE_URL is REQUIRED and must be postgres.
+  if [ -z "${DATABASE_URL:-}" ]; then
+    echo "  ✗ FATAL: DATABASE_URL is not set — required for production builds."
+    exit 1
+  fi
+  if [ "${URL_PROTOCOL}" != "postgresql" ] && [ "${URL_PROTOCOL}" != "postgres" ]; then
+    echo "  ✗ FATAL: DATABASE_URL protocol is '${URL_PROTOCOL}' — must be postgresql:// in production (schema provider is postgresql)."
+    exit 1
+  fi
+fi
 
 # ── 1. Generate Prisma client ──
 echo "→ Generating Prisma client..."
@@ -28,20 +63,27 @@ echo "  ✓ Prisma client generated"
 
 # ── 2. Apply pending database migrations ──
 # Uses timeout to prevent indefinite hangs on Supabase pooled connections.
-# Failures are logged clearly — not suppressed — and the build continues
-# because the migration columns were manually applied to production.
+# Validation errors hard-fail; connection/timeout failures are logged and
+# the build continues (idempotent migration SQL — see header).
 echo "→ Applying pending database migrations (30s timeout)..."
 if [ -n "${DATABASE_URL:-}" ]; then
-  if timeout 30 bunx prisma migrate deploy 2>&1 | tail -10; then
+  MIGRATE_LOG=$(mktemp)
+  if timeout 30 bunx prisma migrate deploy >"${MIGRATE_LOG}" 2>&1; then
     echo "  ✓ Migrations applied successfully"
   else
     EXIT_CODE=$?
-    echo "  ⚠ Migration step exited with code ${EXIT_CODE}"
-    echo "  ⚠ This may be due to Supabase pooled connection limitations."
+    cat "${MIGRATE_LOG}" | tail -10
+    if grep -qiE 'P1012|the URL must start with the protocol|provider .* does not match|Error validating datasource' "${MIGRATE_LOG}"; then
+      echo "  ✗ FATAL: datasource/schema VALIDATION error during migrate deploy — the deployment is broken by construction."
+      rm -f "${MIGRATE_LOG}"
+      exit 1
+    fi
+    echo "  ⚠ Migration step exited with code ${EXIT_CODE} (no validation error — likely the Supabase pooled-connection timeout)."
     echo "  ⚠ Run manually with a direct DATABASE_URL:"
     echo "  ⚠   DATABASE_URL='postgresql://...@db.PROJECT.supabase.co:5432/...' bunx prisma migrate deploy"
-    echo "  ⚠ Continuing build — migration columns were manually applied to production."
+    echo "  ⚠ Continuing build — migration SQL is idempotent and the columns were applied to production."
   fi
+  rm -f "${MIGRATE_LOG}"
 
   # Surgical table creation FIRST (prisma db execute — idempotent DDL, no
   # data-loss classification): `prisma db push` is all-or-nothing, and the
