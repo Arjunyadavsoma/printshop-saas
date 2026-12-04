@@ -1,5 +1,7 @@
 'use client';
 
+import { authFetch } from '../auth';
+
 /**
  * PRINTELYX operator console — Account.
  *
@@ -105,7 +107,7 @@ export function AccountView() {
     if (Object.keys(payload).length === 0) return;
     void run(
       () =>
-        fetch('/api/console/account', {
+        authFetch('/api/console/account', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),

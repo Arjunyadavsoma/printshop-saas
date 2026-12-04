@@ -1,19 +1,20 @@
 import { db } from '@/lib/db';
 import { fail, handle, ok } from '@/lib/console/http';
-import { getConsoleShop, toOrderRowDTO, toJobDTO, toEventDTO } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { toOrderRowDTO, toJobDTO, toEventDTO } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
 /** GET /api/console/orders/[id] — full order detail with files, jobs, timeline. */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export const GET = withConsoleAuth<{ id: string }>(async (_req, principal, { params }) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const { id } = await params;
     const order = await db.order.findFirst({
       where: { id, shopId: shop.id },
       include: { files: true },
     });
-    if (!order) return fail('Order not found', 404);
+    if (!order) return fail('Order not found', 404, 'NOT_FOUND');
 
     const jobs = await db.printJob.findMany({
       where: { file: { orderId: order.id } },
@@ -55,4 +56,4 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       events: events.map(toEventDTO),
     });
   });
-}
+});

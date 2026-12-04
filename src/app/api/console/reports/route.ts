@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { handle, ok } from '@/lib/console/http';
-import { getConsoleShop, startOfTodayIST } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { startOfTodayIST } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,9 +12,9 @@ const istDayKey = (d: Date) => {
 };
 
 /** GET /api/console/reports?days=7|14|30 — daily aggregates + breakdowns. */
-export async function GET(req: Request) {
+export const GET = withConsoleAuth(async (req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const url = new URL(req.url);
     const days = Math.min(Math.max(Number(url.searchParams.get('days') ?? 7), 2), 30);
     const since = new Date(startOfTodayIST().getTime() - (days - 1) * 86_400_000);
@@ -73,4 +74,4 @@ export async function GET(req: Request) {
       topCustomers,
     });
   });
-}
+});

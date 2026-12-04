@@ -1,5 +1,7 @@
 'use client';
 
+import { authFetch } from '../auth';
+
 /**
  * PRINTELYX operator console — Devices view.
  *
@@ -166,7 +168,7 @@ function DeviceDetailDrawer({
 
   const patch = (body: Record<string, unknown>) =>
     run(async () => {
-      const res = await fetch(`/api/console/devices/${device!.id}`, {
+      const res = await authFetch(`/api/console/devices/${device!.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -176,7 +178,7 @@ function DeviceDetailDrawer({
 
   const sendCommand = (op: string) =>
     run(async () => {
-      const res = await fetch(`/api/console/devices/${device!.id}`, {
+      const res = await authFetch(`/api/console/devices/${device!.id}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ op }),

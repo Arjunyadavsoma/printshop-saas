@@ -1,13 +1,14 @@
 import { db } from '@/lib/db';
 import { handle, ok } from '@/lib/console/http';
-import { getConsoleShop, toNotificationDTO } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { toNotificationDTO } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
 /** GET /api/console/notifications?filter=all|unread */
-export async function GET(req: Request) {
+export const GET = withConsoleAuth(async (req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const url = new URL(req.url);
     const filter = url.searchParams.get('filter') ?? 'all';
     const [notifications, unread] = await Promise.all([
@@ -20,12 +21,12 @@ export async function GET(req: Request) {
     ]);
     return ok({ notifications: notifications.map(toNotificationDTO), unread });
   });
-}
+});
 
 /** POST /api/console/notifications — mark one or all as read. */
-export async function POST(req: Request) {
+export const POST = withConsoleAuth(async (req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const body = (await req.json().catch(() => ({}))) as { id?: string; all?: boolean };
     const now = new Date();
     if (body.all) {
@@ -44,4 +45,4 @@ export async function POST(req: Request) {
     }
     return ok({ message: 'Nothing to do.' });
   });
-}
+}, { rateLimit: { limit: 60, windowSeconds: 60 } });

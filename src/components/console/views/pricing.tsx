@@ -1,5 +1,7 @@
 'use client';
 
+import { authFetch } from '../auth';
+
 /**
  * PRINTELYX operator console — Pricing & services editor.
  *
@@ -202,7 +204,7 @@ export function PricingView() {
     const held = { message: null as string | null };
     const result = await run(
       async () => {
-        const res = await fetch('/api/console/pricing', {
+        const res = await authFetch('/api/console/pricing', {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),

@@ -1,5 +1,7 @@
 'use client';
 
+import { authFetch } from '../auth';
+
 /**
  * PRINTELYX operator console — order detail drawer.
  *
@@ -55,7 +57,7 @@ export function OrderDetailDrawer({
 
   const act = (action: string) =>
     run(async () => {
-      const res = await fetch(`/api/console/orders/${orderId}/action`, {
+      const res = await authFetch(`/api/console/orders/${orderId}/action`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action }),

@@ -1,40 +1,45 @@
 import { db } from '@/lib/db';
 import { fail, handle, ok } from '@/lib/console/http';
-import { getConsoleShop, getConsoleOwner, audit } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { audit } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
-/** GET /api/console/account — signed-in operator profile. */
-export async function GET() {
+/**
+ * GET /api/console/account — the AUTHENTICATED caller's profile + shop staff
+ * list. (Phase 2: previously returned the demo shop's fixed owner row to
+ * anyone; now it returns the verified caller, scoped to their shop.)
+ */
+export const GET = withConsoleAuth(async (_req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
-    const owner = await getConsoleOwner(shop.id);
+    const shop = await requireConsoleShop(principal);
+    const me = await db.user.findUnique({ where: { id: principal.userId } });
+    if (!me) return fail('Account not found', 404, 'NOT_FOUND');
     const staff = await db.user.findMany({
       where: { shopId: shop.id },
       select: { id: true, name: true, email: true, role: true, lastLoginAt: true },
       orderBy: { role: 'asc' },
     });
-    if (!owner) return fail('Owner account not found', 404);
     return ok({
       user: {
-        id: owner.id,
-        name: owner.name,
-        email: owner.email,
-        phone: owner.phone,
-        role: owner.role,
-        lastLoginAt: owner.lastLoginAt?.toISOString() ?? null,
+        id: me.id,
+        name: me.name,
+        email: me.email,
+        phone: me.phone,
+        role: me.role,
+        lastLoginAt: me.lastLoginAt?.toISOString() ?? null,
       },
       staff,
     });
   });
-}
+});
 
-/** PATCH /api/console/account — update own profile (name, phone). */
-export async function PATCH(req: Request) {
+/** PATCH /api/console/account — update the caller's OWN profile (name, phone). */
+export const PATCH = withConsoleAuth(async (req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
-    const owner = await getConsoleOwner(shop.id);
-    if (!owner) return fail('Owner account not found', 404);
+    const shop = await requireConsoleShop(principal);
+    const me = await db.user.findUnique({ where: { id: principal.userId } });
+    if (!me) return fail('Account not found', 404, 'NOT_FOUND');
     const body = (await req.json().catch(() => ({}))) as { name?: string; phone?: string };
     const data: { name?: string; phone?: string } = {};
     if (typeof body.name === 'string' && body.name.trim().length >= 2 && body.name.trim().length <= 60) {
@@ -44,8 +49,8 @@ export async function PATCH(req: Request) {
       data.phone = body.phone.trim();
     }
     if (Object.keys(data).length === 0) return fail('Nothing to update');
-    const updated = await db.user.update({ where: { id: owner.id }, data });
-    await audit(shop.id, owner.id, 'account.update', 'user', owner.id, { fields: Object.keys(data) });
+    const updated = await db.user.update({ where: { id: me.id }, data });
+    await audit(shop.id, me.id, 'account.update', 'user', me.id, { fields: Object.keys(data) });
     return ok({
       user: {
         id: updated.id, name: updated.name, email: updated.email, phone: updated.phone,
@@ -54,4 +59,4 @@ export async function PATCH(req: Request) {
       message: 'Profile updated.',
     });
   });
-}
+}, { rateLimit: { limit: 20, windowSeconds: 60 } });

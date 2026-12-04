@@ -1,5 +1,7 @@
 'use client';
 
+import { authFetch } from '../auth';
+
 /**
  * PRINTELYX operator console — Print Queue view.
  *
@@ -34,7 +36,7 @@ export function QueueView() {
 
   const act = (job: JobDTO, action: 'retry' | 'hold' | 'release' | 'cancel') =>
     run(async () => {
-      const res = await fetch(`/api/console/jobs/${job.id}/action`, {
+      const res = await authFetch(`/api/console/jobs/${job.id}/action`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action }),

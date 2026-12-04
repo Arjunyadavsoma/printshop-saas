@@ -1,5 +1,7 @@
 'use client';
 
+import { authFetch } from '../auth';
+
 /**
  * PRINTELYX operator console — Printers view.
  *
@@ -234,7 +236,7 @@ function PrinterDetailDrawer({
 
   const patch = (body: Record<string, unknown>) =>
     run(async () => {
-      const res = await fetch(`/api/console/printers/${printer!.id}`, {
+      const res = await authFetch(`/api/console/printers/${printer!.id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -250,7 +252,7 @@ function PrinterDetailDrawer({
 
   const sendDeviceCommand = (op: string) =>
     run(async () => {
-      const res = await fetch(`/api/console/devices/${printer!.agentId}`, {
+      const res = await authFetch(`/api/console/devices/${printer!.agentId}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ op }),

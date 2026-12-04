@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { handle, ok } from '@/lib/console/http';
-import { getConsoleShop, toOrderRowDTO, startOfTodayIST } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { toOrderRowDTO, startOfTodayIST } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,9 +10,9 @@ export const dynamic = 'force-dynamic';
  * Order list for the console. Search matches order number, customer name,
  * phone or pickup code. Status counts returned alongside for filter chips.
  */
-export async function GET(req: Request) {
+export const GET = withConsoleAuth(async (req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const url = new URL(req.url);
     const status = url.searchParams.get('status') ?? 'all';
     const payment = url.searchParams.get('payment') ?? 'all';
@@ -64,4 +65,4 @@ export async function GET(req: Request) {
 
     return ok({ orders: rows, counts });
   });
-}
+});

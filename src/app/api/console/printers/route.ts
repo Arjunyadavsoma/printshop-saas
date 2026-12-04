@@ -1,13 +1,14 @@
 import { db } from '@/lib/db';
 import { handle, ok } from '@/lib/console/http';
-import { getConsoleShop, toPrinterDTO, toDeviceDTO } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { toPrinterDTO, toDeviceDTO } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
 /** GET /api/console/printers — full printer inventory with owning devices. */
-export async function GET() {
+export const GET = withConsoleAuth(async (_req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const [printers, agents] = await Promise.all([
       db.printer.findMany({ where: { shopId: shop.id }, orderBy: [{ agentId: 'asc' }, { displayName: 'asc' }] }),
       db.printAgent.findMany({ where: { shopId: shop.id }, orderBy: { createdAt: 'asc' } }),
@@ -22,4 +23,4 @@ export async function GET() {
       devices: agents.map((a) => toDeviceDTO(a, printerCount.get(a.id) ?? 0)),
     });
   });
-}
+});

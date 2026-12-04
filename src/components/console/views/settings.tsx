@@ -1,5 +1,7 @@
 'use client';
 
+import { authFetch } from '../auth';
+
 /**
  * PRINTELYX operator console — Shop settings.
  *
@@ -161,7 +163,7 @@ export function SettingsView() {
     if (Object.keys(changed).length === 0) return;
     await run(
       () =>
-        fetch('/api/console/settings', {
+        authFetch('/api/console/settings', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(changed),

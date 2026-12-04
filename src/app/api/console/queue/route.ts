@@ -1,6 +1,7 @@
 import { db } from '@/lib/db';
 import { handle, ok } from '@/lib/console/http';
-import { getConsoleShop, toJobDTO } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { toJobDTO } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,9 +19,9 @@ const TABS: Record<string, string[]> = {
  * Print queue grouped by lifecycle tab. Tab counts are returned together
  * so chips stay accurate without extra requests.
  */
-export async function GET(req: Request) {
+export const GET = withConsoleAuth(async (req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const url = new URL(req.url);
     const tab = url.searchParams.get('tab') ?? 'all';
     const statuses = TABS[tab] ?? TABS.all;
@@ -67,4 +68,4 @@ export async function GET(req: Request) {
       },
     });
   });
-}
+});

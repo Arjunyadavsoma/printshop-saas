@@ -1,7 +1,8 @@
 import { db } from '@/lib/db';
 import { handle, ok } from '@/lib/console/http';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
 import {
-  getConsoleShop, getConsoleOwner, startOfTodayIST,
+  startOfTodayIST,
   toDeviceDTO, toPrinterDTO, toOrderRowDTO, toNotificationDTO, toJobDTO,
 } from '@/lib/console/service';
 
@@ -9,14 +10,14 @@ export const dynamic = 'force-dynamic';
 
 /**
  * GET /api/console/bootstrap
- * Everything the shell needs for first paint: shop, owner, devices,
+ * Everything the shell needs for first paint: shop, caller, devices,
  * printers, summary metrics, recent orders, recent notifications and a
- * print-queue preview. All values are computed from live database rows.
+ * print-queue preview. All values are computed from live database rows
+ * scoped to the AUTHENTICATED caller's shop (withConsoleAuth).
  */
-export async function GET() {
+export const GET = withConsoleAuth(async (_req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
-    const owner = await getConsoleOwner(shop.id);
+    const shop = await requireConsoleShop(principal);
     const todayStart = startOfTodayIST();
 
     const [agents, printers, orders, notifications] = await Promise.all([
@@ -67,7 +68,7 @@ export async function GET() {
     const printerDTOs = printers.map((p) => toPrinterDTO(p, p.agentId ? agentById.get(p.agentId) : null));
 
     // ── Summary metrics (real aggregates) ──
-    const [todayAgg, pendingCount, toPrintCount, jobCounts, unread] = await Promise.all([
+    const [todayAgg, pendingCount, toPrintCount, jobCounts, unread, caller] = await Promise.all([
       db.order.aggregate({
         where: { shopId: shop.id, placedAt: { gte: todayStart } },
         _count: { id: true },
@@ -80,6 +81,7 @@ export async function GET() {
         _count: { id: true },
       }),
       db.notification.count({ where: { shopId: shop.id, readAt: null } }),
+      db.user.findUnique({ where: { id: principal.userId } }),
     ]);
 
     const paidToday = orders.filter((o) => o.paidAt && o.paidAt >= todayStart);
@@ -126,8 +128,8 @@ export async function GET() {
         businessHours: shop.businessHours,
         subscriptionTier: shop.subscriptionTier,
       },
-      owner: owner
-        ? { id: owner.id, name: owner.name, email: owner.email, role: owner.role, lastLoginAt: owner.lastLoginAt?.toISOString() ?? null }
+      owner: caller
+        ? { id: caller.id, name: caller.name, email: caller.email, role: caller.role, lastLoginAt: caller.lastLoginAt?.toISOString() ?? null }
         : null,
       summary: {
         today: {
@@ -170,4 +172,4 @@ export async function GET() {
       queuePreview,
     });
   });
-}
+});

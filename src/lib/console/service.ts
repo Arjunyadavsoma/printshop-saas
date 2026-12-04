@@ -4,18 +4,18 @@
  * All console API routes read/write through this module so the DTO shapes
  * stay consistent and every mutation is audited.
  *
- * NOTE (preview mode): the sandbox preview has no sign-in gate wired to
- * this console; the routes resolve the demo shop directly. Every read is
- * a real database read and every mutation a real database write — nothing
- * is mocked or fabricated.
+ * Phase 2 security model: routes NO LONGER resolve a shop themselves. Every
+ * route is wrapped in `withConsoleAuth` (src/lib/console/guard.ts) which
+ * verifies the caller's signed session server-side and passes the
+ * authenticated principal — `principal.shopId` (derived from the user's
+ * VERIFIED shop membership, never from client input) is the only tenant
+ * scope. Use `requireConsoleShop(principal)` to load the shop row.
  */
 import { db } from '@/lib/db';
 import type {
   Order, PrintFile, PrintJob, PrintAgent, Printer, DeviceCommand,
   Notification, OrderEvent, AuditLog, Customer,
 } from '@prisma/client';
-
-export const CONSOLE_SHOP_SLUG = 'printelyx-studio';
 
 /** IST is a fixed UTC+05:30 — no DST, so a constant offset is exact. */
 const IST_OFFSET_MS = 5.5 * 3_600_000;
@@ -26,18 +26,6 @@ export function startOfTodayIST(): Date {
   return new Date(
     Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()) - IST_OFFSET_MS,
   );
-}
-
-export async function getConsoleShop() {
-  const shop = await db.shop.findUnique({ where: { slug: CONSOLE_SHOP_SLUG } });
-  if (!shop) {
-    throw new Error('Console shop not seeded. Run: bun prisma/console-seed.ts');
-  }
-  return shop;
-}
-
-export async function getConsoleOwner(shopId: string) {
-  return db.user.findFirst({ where: { shopId, role: 'owner' } });
 }
 
 // ─── DTOs ─────────────────────────────────────────────────────────────

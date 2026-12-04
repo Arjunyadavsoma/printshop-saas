@@ -1,5 +1,7 @@
 'use client';
 
+import { authFetch } from '../auth';
+
 /**
  * PRINTELYX operator console — Notifications.
  *
@@ -55,7 +57,7 @@ export function NotificationsView() {
   const markRead = (body: { id: string } | { all: true }) =>
     void run(
       () =>
-        fetch('/api/console/notifications', {
+        authFetch('/api/console/notifications', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),

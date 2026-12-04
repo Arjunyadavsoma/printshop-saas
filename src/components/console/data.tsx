@@ -12,6 +12,7 @@
 import {
   createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode,
 } from 'react';
+import { authFetch, useAuth } from './auth';
 import type { BootstrapData, ViewId } from './types';
 
 interface CacheEntry<T> { data: T | null; error: string | null; loading: boolean; fetchedAt: number }
@@ -37,8 +38,20 @@ export function useConsole(): ConsoleContextValue {
   return ctx;
 }
 
+export class AuthRequiredError extends Error {
+  constructor() {
+    super('Sign-in required');
+    this.name = 'AuthRequiredError';
+  }
+}
+
 async function fetchJson<T>(url: string): Promise<T> {
-  const res = await fetch(url, { cache: 'no-store' });
+  // Phase 2: every console endpoint requires a server-verified session.
+  // authFetch attaches the Bearer token and performs one silent refresh on
+  // 401; a persistent 401 surfaces as AuthRequiredError so the provider can
+  // flip to the sign-in gate.
+  const res = await authFetch(url, { cache: 'no-store' });
+  if (res.status === 401) throw new AuthRequiredError();
   const body = (await res.json()) as { ok: boolean; data?: T; error?: string };
   if (!res.ok || !body.ok) throw new Error(body.error ?? `Request failed (${res.status})`);
   return body.data as T;
@@ -53,6 +66,7 @@ export { fetchJson };
  */
 export function useConsoleFetch<T>(url: string | null) {
   const cacheRef = useRef<Map<string, CacheEntry<unknown>>>(globalThis.__pxCache ??= new Map());
+  const { onSessionExpired } = useAuth();
   const cached = url ? (cacheRef.current.get(url) as CacheEntry<T> | undefined) : undefined;
   const [state, setState] = useState<CacheEntry<T>>(
     cached ?? { data: null, error: null, loading: url != null, fetchedAt: 0 },
@@ -75,12 +89,16 @@ export function useConsoleFetch<T>(url: string | null) {
         cacheRef.current.set(url, entry);
         setState(entry);
       } catch (e) {
+        if (e instanceof AuthRequiredError) {
+          onSessionExpired();
+          return;
+        }
         const entry: CacheEntry<T> = { data: null, error: e instanceof Error ? e.message : 'Failed to load', loading: false, fetchedAt: Date.now() };
         cacheRef.current.set(url, entry);
         setState(entry);
       }
     },
-    [url],
+    [url, onSessionExpired],
   );
 
   useEffect(() => {
@@ -96,6 +114,7 @@ declare global {
 }
 
 export function ConsoleProvider({ children }: { children: ReactNode }) {
+  const { onSessionExpired, status } = useAuth();
   const [bootstrap, setBootstrap] = useState<BootstrapData | null>(null);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [bootstrapLoading, setBootstrapLoading] = useState(true);
@@ -112,23 +131,29 @@ export function ConsoleProvider({ children }: { children: ReactNode }) {
       setBootstrapError(null);
       setLastSyncedAt(new Date());
     } catch (e) {
+      if (e instanceof AuthRequiredError) {
+        onSessionExpired();
+        return;
+      }
       setBootstrapError(e instanceof Error ? e.message : 'Failed to load');
     } finally {
       setBootstrapLoading(false);
     }
-  }, []);
+  }, [onSessionExpired]);
 
   useEffect(() => {
+    if (status !== 'authenticated') return;
     void loadBootstrap();
-  }, [loadBootstrap]);
+  }, [loadBootstrap, status]);
 
   // Live badge refresh: poll bootstrap every 20s (paused when hidden).
   useEffect(() => {
+    if (status !== 'authenticated') return;
     const id = setInterval(() => {
       if (document.visibilityState === 'visible') void loadBootstrap(true);
     }, 20_000);
     return () => clearInterval(id);
-  }, [loadBootstrap]);
+  }, [loadBootstrap, status]);
 
   useEffect(() => {
     const up = () => setOnline(true);

@@ -1,13 +1,14 @@
 import { db } from '@/lib/db';
 import { handle, ok } from '@/lib/console/http';
-import { getConsoleShop, toAuditDTO, toCommandDTO } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { toAuditDTO, toCommandDTO } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
 /** GET /api/console/audit — audit trail + command history + device sync snapshot. */
-export async function GET(req: Request) {
+export const GET = withConsoleAuth(async (req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const url = new URL(req.url);
     const limit = Math.min(Math.max(Number(url.searchParams.get('limit') ?? 40), 1), 100);
 
@@ -41,4 +42,4 @@ export async function GET(req: Request) {
       syncState,
     });
   });
-}
+});

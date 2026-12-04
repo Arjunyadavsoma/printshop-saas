@@ -1,13 +1,14 @@
 import { db } from '@/lib/db';
 import { handle, ok } from '@/lib/console/http';
-import { getConsoleShop, toCustomerRowDTO } from '@/lib/console/service';
+import { withConsoleAuth, requireConsoleShop } from '@/lib/console/guard';
+import { toCustomerRowDTO } from '@/lib/console/service';
 
 export const dynamic = 'force-dynamic';
 
 /** GET /api/console/customers — directory with real order aggregates. */
-export async function GET(req: Request) {
+export const GET = withConsoleAuth(async (req, principal) => {
   return handle(async () => {
-    const shop = await getConsoleShop();
+    const shop = await requireConsoleShop(principal);
     const url = new URL(req.url);
     const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
 
@@ -54,4 +55,4 @@ export async function GET(req: Request) {
       },
     });
   });
-}
+});
