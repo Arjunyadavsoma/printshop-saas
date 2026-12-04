@@ -3,7 +3,15 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  // Production + CI use PostgreSQL (Supabase). This MUST stay "postgresql":
+  // the migration lock (prisma/migrations/migration_lock.toml), all 32
+  // historical migrations and the production DATABASE_URL are PostgreSQL.
+  // Committing "sqlite" here (as happened in f963026) ships a generated
+  // client that rejects the production postgres:// URL at runtime and
+  // takes down every database-backed route. For local sandbox development
+  // use the dev-only override script instead: `bun run dev:schema:sqlite`
+  // (scripts/dev-sqlite.mjs) — never edit this provider for local dev.
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
