@@ -96,12 +96,18 @@ async function seedShop(opts: {
   slug: string; name: string; address: string; upiId: string; payee: string;
   paymentMode: string; open: boolean; accepting: boolean;
 }) {
+  // The shop's ownerUserId MUST be the owner USER's id (not a placeholder):
+  // /api/v1/shops/me resolves the shop by ownerUserId == JWT subject, so a
+  // placeholder value makes every seeded owner 404 on their own dashboard
+  // and get bounced to the finish-setup wizard. Generate the id up front so
+  // the shop and the user row share it.
+  const ownerId = randomUUID();
   const shop = await db.shop.create({
     data: {
       id: randomUUID(),
       name: opts.name,
       slug: opts.slug,
-      ownerUserId: 'seed',
+      ownerUserId: ownerId,
       upiId: opts.upiId,
       upiPayeeName: opts.payee,
       paymentProvider: 'manual-upi',
@@ -125,7 +131,7 @@ async function seedShop(opts: {
 
   await db.user.createMany({
     data: [
-      { id: randomUUID(), email: `owner@${opts.slug}.test`, phone: '9876500001', passwordHash: hashPassword('Shop@123'), role: 'owner', name: `${opts.name} Owner`, shopId: shop.id },
+      { id: ownerId, email: `owner@${opts.slug}.test`, phone: '9876500001', passwordHash: hashPassword('Shop@123'), role: 'owner', name: `${opts.name} Owner`, shopId: shop.id },
       { id: randomUUID(), email: `operator@${opts.slug}.test`, phone: '9876500002', passwordHash: hashPassword('Shop@123'), role: 'operator', name: `${opts.name} Counter`, shopId: shop.id },
     ],
   });

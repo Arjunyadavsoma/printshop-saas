@@ -46,7 +46,43 @@ const ROLLBACK_SENTINEL = '__ROLLBACK__';
 
 export class PrismaDatabaseAdapter implements DatabaseAdapter {
   readonly provider = 'prisma';
-  constructor(private readonly prisma: PrismaClient) {}
+  /**
+   * SQLite (the local-dev workflow's generated client) rejects Prisma's
+   * `mode` argument on string filters ("Unknown argument `mode`"). SQLite's
+   * LIKE is already ASCII-case-insensitive, so stripping `mode:
+   * 'insensitive'` preserves the filter's intent on the local provider;
+   * production PostgreSQL keeps the argument — its LIKE is case-SENSITIVE,
+   * and the explicit mode is what makes `contains` case-insensitive there.
+   */
+  private readonly isSqlite: boolean;
+  private readonly prisma: PrismaClient;
+
+  constructor(prisma: PrismaClient) {
+    this.prisma = prisma;
+    this.isSqlite =
+      (prisma as unknown as { _engineConfig?: { activeProvider?: string } })._engineConfig
+        ?.activeProvider === 'sqlite';
+  }
+
+  /**
+   * Remove `mode: 'insensitive'` from string filters when running on the
+   * SQLite local-dev client. Walks nested AND/OR/NOT groups — the same
+   * shape the repository layer builds for search filters.
+   */
+  private sanitizeFilter(filter: Filter): Filter {
+    if (!this.isSqlite || !filter || typeof filter !== 'object') return filter;
+    const walk = (node: unknown): unknown => {
+      if (Array.isArray(node)) return node.map(walk);
+      if (!node || typeof node !== 'object') return node;
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+        if (k === 'mode') continue; // SQLite LIKE is case-insensitive already
+        out[k] = walk(v);
+      }
+      return out;
+    };
+    return walk(filter) as Filter;
+  }
 
   /**
    * The client model delegates resolve against: the ambient transaction
@@ -80,7 +116,7 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
   }
 
   async findOne<T = Document>(table: string, filter: Filter): Promise<T | null> {
-    return (await this.delegate(table).findFirst({ where: filter })) as T | null;
+    return (await this.delegate(table).findFirst({ where: this.sanitizeFilter(filter) })) as T | null;
   }
 
   async findMany<T = Document>(
@@ -89,7 +125,7 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
     opts?: { limit?: number; offset?: number; order?: [string, 'asc' | 'desc'] },
   ): Promise<T[]> {
     return (await this.delegate(table).findMany({
-      where: filter,
+      where: this.sanitizeFilter(filter),
       take: opts?.limit ?? 100,
       skip: opts?.offset ?? 0,
       orderBy: opts?.order ? { [opts.order[0]]: opts.order[1] } : undefined,
@@ -102,23 +138,24 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
 
   async update<T = Document>(table: string, filter: Filter, patch: Document): Promise<T[]> {
     const delegate = this.delegate(table);
-    const result = await delegate.updateMany({ where: filter, data: patch });
+    const where = this.sanitizeFilter(filter);
+    const result = await delegate.updateMany({ where, data: patch });
     if (result.count === 0) return [];
     // Re-query by id (NOT the full filter, which may no longer match after
     // the patch changed a filter field — e.g., filter={id, status:'queued'}
     // and the patch sets status='printing'; re-querying by the full filter
     // would return nothing and callers would misread "0 rows" as a lost
     // race). Falls back to the full filter for non-id filters.
-    const idFilter = filter.id ? { id: filter.id } : filter;
+    const idFilter = where.id ? { id: where.id } : where;
     return (await delegate.findMany({ where: idFilter })) as T[];
   }
 
   async delete(table: string, filter: Filter): Promise<number> {
-    return (await this.delegate(table).deleteMany({ where: filter })).count;
+    return (await this.delegate(table).deleteMany({ where: this.sanitizeFilter(filter) })).count;
   }
 
   async count(table: string, filter: Filter): Promise<number> {
-    return this.delegate(table).count({ where: filter });
+    return this.delegate(table).count({ where: this.sanitizeFilter(filter) });
   }
 
   async transaction<T>(work: (tx: TxLike) => Promise<T>): Promise<T> {

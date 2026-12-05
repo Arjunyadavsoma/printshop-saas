@@ -7,7 +7,7 @@
  * never edits. This is the load-bearing wall of the whole architecture.
  */
 
-import { db } from '@/lib/db';
+import { db, activePrismaProvider } from '@/lib/db';
 import type {
   DatabaseAdapter,
   StorageAdapter,
@@ -280,25 +280,37 @@ function buildContainer(): Container {
 
   // Database
   // In development, fall back to in-memory when DATABASE_URL is missing or
-  // incompatible with the Prisma schema's provider. The committed schema is
-  // PostgreSQL (production uses Supabase/Neon); a `file:` SQLite URL in dev
-  // would make every Prisma query fail with "URL must start with
-  // postgresql://" (this exact 500 was observed on /api/v1/shops during
-  // Feature 6 verification). The fallback keeps local dev fully functional
-  // (in-memory adapter), and production's validateDatabaseProvider() above
-  // still fails fast on non-Postgres URLs.
+  // incompatible with the GENERATED Prisma client's provider. The committed
+  // schema is PostgreSQL (production uses Supabase/Neon); a `file:` SQLite
+  // URL against the default PostgreSQL-generated client would make every
+  // Prisma query fail with "URL must start with postgresql://" (this exact
+  // 500 was observed on /api/v1/shops during Feature 6 verification).
+  //
+  // EXCEPTION — the local-dev SQLite workflow (scripts/dev-sqlite.mjs):
+  // `bun run dev:generate` regenerates the client from the SQLite clone of
+  // the canonical schema, and `bun run dev:push` provisions the local
+  // db/custom.db. When the ACTIVE client is SQLite, a `file:` URL is the
+  // correct, seeded database — routing it through the in-memory fallback
+  // instead silently discarded all local data (the login bug: seeded users
+  // existed in SQLite but every query hit an empty in-memory DB and
+  // returned "Invalid email or password"). Production is unaffected:
+  // validateDatabaseProvider() above still fails fast on non-Postgres URLs
+  // when NODE_ENV=production.
   const rawDbProvider = env('DATABASE_PROVIDER', 'prisma');
   const rawDbUrl = env('DATABASE_URL', '');
   const isDev = process.env.NODE_ENV !== 'production';
   const urlIsPostgres = rawDbUrl.startsWith('postgresql://') || rawDbUrl.startsWith('postgres://');
-  const urlLooksInvalid = !rawDbUrl || !urlIsPostgres;
+  const urlIsLocalSqlite = rawDbUrl.startsWith('file:') && activePrismaProvider() === 'sqlite';
+  const urlLooksInvalid = !rawDbUrl || (!urlIsPostgres && !urlIsLocalSqlite);
   let database: DatabaseAdapter;
   if (rawDbProvider === 'memory') {
     database = new InMemoryDatabaseAdapter();
   } else if (isDev && urlLooksInvalid) {
     console.warn(
       rawDbUrl
-        ? '[container] DATABASE_URL is not PostgreSQL (schema provider is postgresql) — falling back to in-memory DB for development. Set DATABASE_PROVIDER=memory explicitly to silence this warning.'
+        ? '[container] DATABASE_URL is not usable by the generated Prisma client (client provider is ' +
+          activePrismaProvider() +
+          ') — falling back to in-memory DB for development. For the local SQLite workflow run: bun run dev:generate && bun run dev:push. Set DATABASE_PROVIDER=memory explicitly to silence this warning.'
         : '[container] DATABASE_URL is missing — falling back to in-memory DB for development. Set DATABASE_PROVIDER=memory explicitly to silence this warning.',
     );
     database = new InMemoryDatabaseAdapter();
