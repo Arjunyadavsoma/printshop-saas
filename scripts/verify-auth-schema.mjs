@@ -26,6 +26,7 @@
  *   without a database still work — mirroring vercel-build.sh's gating.
  */
 import pg from 'pg';
+import { isSslDisabled, withNoVerifySsl } from './lib/pg-tls.mjs';
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -33,12 +34,16 @@ if (!connectionString) {
   process.exit(0);
 }
 
-const sslDisabled = /sslmode=disable/i.test(connectionString);
+// Same TLS posture as run-sql-file.mjs (see scripts/lib/pg-tls.mjs): the
+// URL's sslmode is normalized to no-verify because pg >= 8.14 lets it
+// override the config-object ssl, and Neon/Supabase pooler certificates
+// fail Node's chain verification ("self signed certificate in certificate
+// chain"). Prisma's engine doesn't trip on them, so this gate must not
+// either — otherwise the verification step itself would fail every build
+// the same way the ensure step did.
+const sslDisabled = isSslDisabled(connectionString);
 const client = new pg.Client({
-  connectionString,
-  // Same TLS posture as run-sql-file.mjs: Neon/Supabase pooler certificates
-  // fail Node's chain verification; Prisma's engine doesn't trip on them,
-  // so the SQL tooling must not either.
+  connectionString: withNoVerifySsl(connectionString),
   ...(sslDisabled ? {} : { ssl: { rejectUnauthorized: false } }),
 });
 

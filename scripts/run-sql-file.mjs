@@ -5,28 +5,32 @@
  * between environments (6.19.2 locally on Vercel, 8.x if bunx fetches
  * fresh), and `db execute` was removed in Prisma 8. A 20-line pg runner is
  * version-proof and needs nothing beyond the `pg` package that is already
- * a dependency. Used by scripts/vercel-build.sh to apply
- * scripts/ensure-upload-tables.sql and scripts/ensure-customer-tables.sql
- * (idempotent CREATE TABLE IF NOT EXISTS).
+ * a dependency. Used by scripts/vercel-build.sh to apply the idempotent
+ * ensure-*.sql scripts.
  *
- * Two hard-won behaviours (2026-11-26): the runner failed on EVERY Vercel
- * build (all 3 attempts, every deploy) while Prisma connected fine from
- * the same build. The `| tail -3` in vercel-build.sh hid the real error
- * behind Bun's crash banner, so the cause stayed unknown. The visible
- * error (from the PR #20 deploy) is "self signed certificate in
- * certificate chain": Neon's pooler presents a certificate Node's TLS
- * verifier rejects, and node-postgres verifies the chain whenever the
- * URL's sslmode asks for it (or by default) — while Prisma's engine does
- * not trip on it. So this runner ALWAYS passes
- * ssl: { rejectUnauthorized: false } (unless the URL explicitly disables
- * SSL) — an explicit option overrides whatever sslmode the URL carries.
- * Failures are printed explicitly before exiting, so a future failure is
- * diagnosable from the build log instead of a bare crash banner.
+ * TLS posture (2026-11-26 original fix + 2026-12-06 regression): the
+ * runner failed on Vercel builds with "self signed certificate in
+ * certificate chain" while Prisma connected fine from the same build —
+ * managed poolers present certificates Node's chain verifier rejects, and
+ * node-postgres verifies whenever the URL's sslmode asks for it. The
+ * original fix passed `ssl: { rejectUnauthorized: false }` in the Client
+ * config object; that worked while pg let the config override the URL.
+ * pg >= 8.14 (pg-connection-string 2.7) inverted the precedence —
+ * ConnectionParameters does Object.assign({}, config, parse(url)), so the
+ * URL's sslmode=require (a verify-full alias pre-v3) overrides the config
+ * ssl with `ssl:{}`, Node's tls.connect defaults rejectUnauthorized back
+ * to true, and every ensure-*.sql step fails the build. The URL itself is
+ * now normalized to sslmode=no-verify via scripts/lib/pg-tls.mjs —
+ * unverified TLS under every pg version, with the config ssl kept as
+ * belt-and-braces for older pg. Failures are printed explicitly before
+ * exiting, so a future failure is diagnosable from the build log instead
+ * of a bare crash banner.
  *
  * Usage: bun scripts/run-sql-file.mjs <file.sql>
  */
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
+import { isSslDisabled, withNoVerifySsl } from './lib/pg-tls.mjs';
 
 const file = process.argv[2];
 if (!file) {
@@ -35,13 +39,14 @@ if (!file) {
 }
 const sql = readFileSync(file, 'utf8');
 
-const connectionString = process.env.DATABASE_URL;
-const sslDisabled = /sslmode=disable/i.test(connectionString || '');
+const rawConnectionString = process.env.DATABASE_URL;
+const sslDisabled = isSslDisabled(rawConnectionString);
 const client = new pg.Client({
-  connectionString,
-  // Always force unverified SSL (unless the URL explicitly disables it):
-  // Neon's pooler cert fails Node's chain verification, and this option
-  // overrides whatever sslmode the URL carries.
+  // The URL must carry sslmode=no-verify itself: pg >= 8.14 lets the URL's
+  // sslmode override the config ssl below, so normalizing the URL is the
+  // only way to land on unverified TLS with current pg. The config ssl is
+  // kept for older pg where config-over-URL still holds.
+  connectionString: withNoVerifySsl(rawConnectionString),
   ...(sslDisabled ? {} : { ssl: { rejectUnauthorized: false } }),
 });
 try {
