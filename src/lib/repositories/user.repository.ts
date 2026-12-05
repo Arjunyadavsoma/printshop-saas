@@ -7,6 +7,9 @@ interface UserRow {
   id: string;
   email: string;
   phone: string;
+  // Nullable display name (DB column exists; Clerk-created rows start
+  // null until finish-setup patches it).
+  name?: string | null;
   passwordHash: string;
   role: string;
   shopId: string | null;
@@ -26,6 +29,9 @@ function toDomain(row: UserRow): User {
     id: row.id,
     email: row.email,
     phone: row.phone,
+    // Nullable display name — Clerk-created rows have none until the
+    // finish-setup wizard patches it (register API authenticated path).
+    name: row.name ?? null,
     passwordHash: row.passwordHash,
     role: row.role as UserRole,
     shopId: row.shopId,

@@ -261,6 +261,14 @@ export default function ShopDashboardPage() {
           if (typeof window !== 'undefined' && window.localStorage.getItem(OPEN_KEY) === null) {
             setOpen(Boolean(shopR.data.data.isActive));
           }
+        } else if (shopR.status === 404) {
+          // Google-sign-in UX fix (2026-12-05): a shopless owner (first
+          // Google sign-in) has no shop row — GET /shops/me 404s. Instead
+          // of the broken "Could not load orders (404)" dashboard, send
+          // them to the register wizard's finish-setup mode to create
+          // their shop.
+          window.location.href = '/shop/register?mode=finish';
+          return;
         }
         if (ordersR.status === 200 && ordersR.data?.data) setOrders(ordersR.data.data);
         else if (ordersR.status === 401) setError('Session expired. Please log in again.');

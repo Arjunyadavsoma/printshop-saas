@@ -52,12 +52,20 @@ const RESERVED_SLUGS = new Set([
   // the audit's request so reviewers can grep each reserved token.
 ]);
 
-const RegisterSchema = z.object({
-  // Account
-  email: z.string().email(),
-  password: z.string().min(8).max(200),
-  phone: IndianPhoneSchema,
-  name: z.string().min(1).max(120),
+const RegisterSchema = z
+  .object({
+    // Account — REQUIRED for the anonymous (email+password) path, but
+    // OPTIONAL for the authenticated finish-setup path (a Google sign-in
+    // that created an owner row with no shop: the caller already holds a
+    // valid owner JWT, so there is nothing to register — only the shop
+    // remains). The anonymous path re-validates their presence below.
+    email: z.string().email().optional(),
+    password: z.string().min(8).max(200).optional(),
+    // Used in BOTH paths: the Google-created owner row has name=null and
+    // phone='' (the Clerk exchange only carries email), so the finish
+    // setup wizard collects them here and the route patches the user.
+    phone: IndianPhoneSchema,
+    name: z.string().min(1).max(120),
   // Business
   shopName: z.string().min(1).max(120),
   slug: ShopSlugSchema,
@@ -96,7 +104,14 @@ const RegisterSchema = z.object({
   ).default(false),
   pamphletPricePaise: z.number().int().min(0).max(100000).default(0),
   pamphletName: z.string().max(100).nullable().optional(),
-});
+  });
+// NOTE: email/password optionality is resolved PER-PATH inside POST:
+//   - Authenticated finish-setup (a valid owner Bearer JWT): email and
+//     password are IGNORED — the owner row already exists, only the shop
+//     is created.
+//   - Anonymous registration: both are REQUIRED (checked manually after
+//     the auth probe so the error is a clean VALIDATION_ERROR, never a
+//     user row with a null email).
 
 const ALLOWED_SERVICES = new Set([
   'bw_print', 'color_print', 'a3_print', 'scan', 'laminate',
@@ -161,10 +176,253 @@ function conflictResponse(cause: unknown): NextResponse {
   );
 }
 
+/**
+ * Authenticated finish-setup path (Google sign-in UX fix, 2026-12-05).
+ *
+ * Creates the shop for an EXISTING shopless owner (the row the Clerk
+ * exchange created on first Google sign-in). Mirrors the anonymous
+ * path's hardening — reserved-slug rejection, slug uniqueness, TOCTOU
+ * unique-constraint mapping, the location-column fallback, default
+ * price-rule seeding, audit log — but never creates or authenticates a
+ * user: the caller's Bearer JWT already proved who they are.
+ *
+ * Also patches name/phone onto the owner row: the Clerk exchange only
+ * carries email (name=null, phone=''), so the finish-setup wizard
+ * collects them here.
+ */
+async function createShopForOwner(
+  owner: { id: string; email: string },
+  body: z.infer<typeof RegisterSchema>,
+  container: ReturnType<typeof getContainer>,
+  req: NextRequest,
+): Promise<NextResponse> {
+  const unknown = body.services.filter((s) => !ALLOWED_SERVICES.has(s));
+  if (unknown.length > 0) {
+    throw new ValidationError(`Unknown service: ${unknown.join(', ')}`);
+  }
+  const hasLat = body.latitude !== undefined && body.latitude !== null;
+  const hasLng = body.longitude !== undefined && body.longitude !== null;
+  if (hasLat !== hasLng) {
+    throw new ValidationError('Enter both latitude and longitude, or neither.');
+  }
+  if (isReservedSlug(body.slug)) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: 'SLUG_RESERVED',
+          message: `The URL "/${body.slug}" is reserved and cannot be registered. Pick a different slug.`,
+        },
+      },
+      { status: 409 },
+    );
+  }
+  const existingShop = await repos.shops.findBySlug(body.slug);
+  if (existingShop) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: 'SLUG_TAKEN',
+          message: `The shop URL "/${body.slug}" is already in use. Pick a different slug.`,
+        },
+      },
+      { status: 409 },
+    );
+  }
+
+  // Patch the profile fields the Clerk exchange could not carry.
+  await repos.users.update(owner.id, {
+    name: body.name,
+    phone: body.phone.replace(/[\s-]/g, ''),
+  });
+
+  let shop;
+  try {
+    const pricingConfig = createDefaultPricingConfig();
+    const servicesJson = JSON.stringify(body.services);
+    const hasLocation = Boolean(body.city || body.state || body.pincode || hasLat || hasLng);
+    const locationFields = hasLocation
+      ? {
+          fullAddress: body.address || null,
+          city: body.city || null,
+          state: body.state || null,
+          pincode: body.pincode || null,
+          latitude: body.latitude ?? null,
+          longitude: body.longitude ?? null,
+          locationVerified: false,
+          locationUpdatedAt: new Date(),
+        }
+      : {};
+    const shopInput = {
+      id: crypto.randomUUID(),
+      name: body.shopName,
+      slug: body.slug,
+      ownerUserId: owner.id,
+      upiId: body.upiId,
+      paymentProvider: 'googlepay',
+      paymentCredentials: {},
+      pricingConfig,
+      address: body.address,
+      phone: body.phone.replace(/[\s-]/g, ''),
+      timezone: 'Asia/Kolkata',
+      isActive: true,
+      subscriptionTier: 'free',
+      subscriptionExpiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      description: body.description || null,
+      businessHours: null,
+      logoUrl: null,
+      upiQrStorageKey: null,
+      servicesJson,
+      paymentPhone: null,
+      paymentInstructions: null,
+      cashOnPickup: body.paymentMethods === 'cash' || body.paymentMethods === 'both' || body.paymentMethods === 'split',
+      paymentMethods: body.paymentMethods,
+      pamphletEnabled: body.pamphletEnabled,
+      pamphletPricePaise: body.pamphletPricePaise,
+      pamphletName: body.pamphletName ?? null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    const createShop = (withLocation: boolean) =>
+      repos.shops.create({
+        ...shopInput,
+        ...(withLocation ? locationFields : {}),
+      } as Parameters<typeof repos.shops.create>[0]);
+    try {
+      shop = await createShop(hasLocation);
+    } catch (cause) {
+      if (hasLocation && isUnknownLocationArgError(cause)) {
+        console.warn('[register:finish] location columns not yet migrated — creating shop without location');
+        shop = await createShop(false);
+      } else {
+        throw cause;
+      }
+    }
+  } catch (cause) {
+    if (isUniqueConstraintError(cause)) {
+      return conflictResponse(cause);
+    }
+    throw cause;
+  }
+
+  // Back-link owner → shop.
+  await repos.users.update(owner.id, { shopId: shop.id });
+
+  // Default A4 price rules (same seed + rationale as the anonymous path —
+  // a shop without rules falls into the quote fallback + missing-rule
+  // banner on every customer order).
+  try {
+    const db = container.db;
+    const now = new Date();
+    const defaultRules = [
+      { paperSize: 'A4', colorMode: 'BW', sides: 'SINGLE', perPagePaise: 200 },
+      { paperSize: 'A4', colorMode: 'BW', sides: 'DOUBLE', perPagePaise: 180 },
+      { paperSize: 'A4', colorMode: 'COLOR', sides: 'SINGLE', perPagePaise: 1000 },
+      { paperSize: 'A4', colorMode: 'COLOR', sides: 'DOUBLE', perPagePaise: 900 },
+    ];
+    for (const r of defaultRules) {
+      await db.insert('priceRule', {
+        id: crypto.randomUUID(),
+        shopId: shop.id,
+        paperSize: r.paperSize,
+        paperType: 'PLAIN',
+        colorMode: r.colorMode,
+        sides: r.sides,
+        slabs: JSON.stringify([{ minPages: 1, perPagePaise: r.perPagePaise }]),
+        active: true,
+        effectiveFrom: now,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+  } catch (seedErr) {
+    console.warn('[register:finish] could not seed default price rules (non-blocking):', seedErr instanceof Error ? seedErr.message : seedErr);
+  }
+
+  await repos.audit.log({
+    shopId: shop.id,
+    userId: owner.id,
+    action: 'shop.create',
+    entityType: 'shop',
+    entityId: shop.id,
+    metadata: { source: 'google_finish_setup', slug: shop.slug, services: body.services },
+    ip: req.headers.get('x-forwarded-for') ?? null,
+  });
+
+  const access = await container.auth.issueAccessToken({
+    id: owner.id,
+    shopId: shop.id,
+    role: 'owner',
+  });
+  const refresh = await container.auth.issueRefreshToken({
+    id: owner.id,
+    shopId: shop.id,
+    role: 'owner',
+  });
+
+  return ok({
+    accessToken: access.token,
+    refreshToken: refresh.token,
+    expiresIn: access.claims.exp - access.claims.iat,
+    user: { id: owner.id, email: owner.email, role: 'owner', shopId: shop.id },
+    shop: {
+      id: shop.id,
+      name: shop.name,
+      slug: shop.slug,
+    },
+  });
+}
+
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     await rateLimit(getContainer().cache, rateKey(req, 'register'), 5, 60);
     const body = RegisterSchema.parse(await req.json());
+
+    // ── Path selection: authenticated finish-setup vs anonymous ──
+    // Google-sign-in UX fix (2026-12-05): a first-time Google shopkeeper
+    // gets an owner row with shopId=null (clerk-session exchange) and is
+    // sent to /shop/register?mode=finish. Their browser already holds a
+    // valid owner JWT, so this route supports an AUTHENTICATED path:
+    // create ONLY the shop for that owner (no second account, no
+    // password) and patch name/phone onto the existing row. A valid
+    // owner token on a user who ALREADY has a shop is rejected — this
+    // endpoint is registration, not shop cloning (use the normal
+    // dashboard for that shop).
+    const container = getContainer();
+    const authHeader = req.headers.get('authorization') ?? '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+    if (bearer) {
+      const claims = await container.auth.verifyAccessToken(bearer);
+      if (!claims) {
+        return fail(new UnauthorizedError('Your session has expired — sign in with Google again.'));
+      }
+      const authedUser = await repos.users.findById(claims.sub);
+      if (!authedUser) {
+        return fail(new UnauthorizedError('Account not found — register with email and password instead.'));
+      }
+      if (authedUser.shopId) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: 'SHOP_EXISTS',
+              message: 'This account already has a shop. Open the dashboard to manage it.',
+            },
+          },
+          { status: 409 },
+        );
+      }
+      // Authenticated finish-setup: fall through to the SHARED shop
+      // creation below with `owner = authedUser` — skip every anonymous
+      // account-creation concern (email uniqueness, password, user row).
+      return await createShopForOwner(authedUser, body, container, req);
+    }
+
+    // ── Anonymous path: email + password are REQUIRED here. ──
+    if (!body.email || !body.password) {
+      throw new ValidationError('Email and password are required to register a new account.');
+    }
 
     // H-2 fix: normalise the email to lowercase before any lookup or
     // insert. The user repository ALSO lowercases on create/findByEmail
@@ -234,7 +492,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const container = getContainer();
+    // (container was already initialised at the top of POST — the auth
+    // probe needs it before this point.)
     // H10 fix: wrap the user + shop creation in a try/catch that detects
     // Prisma P2002 / PostgreSQL 23505 unique-constraint violations. This
     // closes the TOCTOU race: two concurrent registrations for the same

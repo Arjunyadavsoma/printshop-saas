@@ -144,6 +144,35 @@ export default function ShopRegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
 
+  // ── Finish-setup mode (Google sign-in UX fix, 2026-12-05) ──
+  // A first-time Google shopkeeper lands here from the Clerk session
+  // exchange (`/shop/register?mode=finish`) holding a valid owner JWT but
+  // with NO shop. In this mode the wizard skips the account step (they are
+  // already signed in — no email/password) and collects name + phone on
+  // the business step instead. The submit omits email/password; the
+  // register API's authenticated path creates ONLY the shop.
+  const [finishMode, setFinishMode] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const wantsFinish =
+      new URLSearchParams(window.location.search).get('mode') === 'finish';
+    if (wantsFinish) setFinishMode(true);
+  }, []);
+  // Start on 'business' the moment finish mode engages (skip 'account').
+  useEffect(() => {
+    if (finishMode && step === 'account') setStep('business');
+  }, [finishMode, step]);
+  // Finish mode WITHOUT a session: the submit would fail with a confusing
+  // "email and password required" error. Send the user to sign in with
+  // Google first (the only way to reach this state legitimately is via a
+  // Google sign-in whose exchange already stored the token).
+  useEffect(() => {
+    if (!finishMode || !api.ready) return;
+    if (!api.token) {
+      window.location.href = '/shop/login';
+    }
+  }, [finishMode, api.ready, api.token]);
+
   // Slug uniqueness probe state.
   const [slugStatus, setSlugStatus] = useState<'idle' | 'checking' | 'taken' | 'ok' | 'invalid'>('idle');
 
@@ -263,6 +292,10 @@ export default function ShopRegisterPage() {
   const stepIndex = STEPS.findIndex((s) => s.id === step);
 
   // ── Per-step validation ──
+  // In finish mode there is no account step — email/password are not
+  // collected. Name + phone (still required by the API) are validated
+  // against the BUSINESS step instead (the finish-mode business form
+  // renders them).
   const accountErrors = useMemo(() => {
     const errs: Record<string, string> = {};
     if (!state.account.email) errs.email = 'Email is required';
@@ -270,6 +303,16 @@ export default function ShopRegisterPage() {
     if (!state.account.password) errs.password = 'Password is required';
     else if (state.account.password.length < 8) errs.password = 'Password must be at least 8 characters';
     if (state.account.password !== state.account.passwordConfirm) errs.passwordConfirm = 'Passwords do not match';
+    if (!state.account.phone) errs.phone = 'Phone is required';
+    else if (!/^(\+91)?[6-9]\d{9}$/.test(state.account.phone.replace(/[\s-]/g, ''))) errs.phone = 'Invalid Indian mobile (+91XXXXXXXXXX)';
+    if (!state.account.name.trim()) errs.name = 'Your name is required';
+    return errs;
+  }, [state.account]);
+
+  // Finish mode: only name + phone from the account state are validated
+  // (they render on the business step).
+  const finishProfileErrors = useMemo(() => {
+    const errs: Record<string, string> = {};
     if (!state.account.phone) errs.phone = 'Phone is required';
     else if (!/^(\+91)?[6-9]\d{9}$/.test(state.account.phone.replace(/[\s-]/g, ''))) errs.phone = 'Invalid Indian mobile (+91XXXXXXXXXX)';
     if (!state.account.name.trim()) errs.name = 'Your name is required';
@@ -302,7 +345,12 @@ export default function ShopRegisterPage() {
 
   const canAdvance = (() => {
     if (step === 'account') return Object.keys(accountErrors).length === 0;
-    if (step === 'business') return Object.keys(businessErrors).length === 0;
+    if (step === 'business')
+      return (
+        Object.keys(businessErrors).length === 0 &&
+        // Finish mode renders name/phone here — they gate this step too.
+        (!finishMode || Object.keys(finishProfileErrors).length === 0)
+      );
     if (step === 'services') return servicesValid;
     return true;
   })();
@@ -318,7 +366,12 @@ export default function ShopRegisterPage() {
   };
   const back = () => {
     const idx = STEPS.findIndex((s) => s.id === step);
-    if (idx > 0) setStep(STEPS[idx - 1].id);
+    if (idx > 0) {
+      // Finish mode has no account step — never navigate back into it.
+      let prev = STEPS[idx - 1].id;
+      if (finishMode && prev === 'account') prev = 'business';
+      setStep(prev);
+    }
   };
 
   const toggleService = (key: string) => {
@@ -344,8 +397,16 @@ export default function ShopRegisterPage() {
         error?: { code?: string; message?: string };
       }>('POST', '/api/v1/auth/register', {
         body: {
-          email: state.account.email,
-          password: state.account.password,
+          // Finish-setup mode: the owner is already authenticated (their
+          // Bearer JWT travels in the Authorization header automatically
+          // via useApiClient) — email/password are omitted and the API's
+          // authenticated path creates ONLY the shop.
+          ...(finishMode
+            ? {}
+            : {
+                email: state.account.email,
+                password: state.account.password,
+              }),
           phone: state.account.phone.replace(/[\s-]/g, ''),
           name: state.account.name,
           shopName: state.business.shopName,
@@ -371,9 +432,17 @@ export default function ShopRegisterPage() {
       if ((r.status !== 200 && r.status !== 201) || !inner?.accessToken) {
         const msg = r.data?.error?.message ?? `Registration failed (HTTP ${r.status})`;
         setError(msg);
-        // If slug/email conflict, jump to the right step.
-        if (r.data?.error?.code === 'EMAIL_TAKEN') setStep('account');
+        // If slug/email conflict, jump to the right step. In finish mode
+        // there is no account step — an email conflict cannot happen (the
+        // account exists by definition), so only SLUG_TAKEN applies.
+        if (!finishMode && r.data?.error?.code === 'EMAIL_TAKEN') setStep('account');
         if (r.data?.error?.code === 'SLUG_TAKEN') setStep('business');
+        // Already has a shop (e.g. finished setup in another tab) — go to
+        // the dashboard instead of showing a dead-end error.
+        if (r.data?.error?.code === 'SHOP_EXISTS') {
+          window.location.href = '/shop/dashboard';
+          return;
+        }
         return;
       }
       // Persist auth + redirect. Store BOTH access + refresh tokens (the old
@@ -484,10 +553,15 @@ export default function ShopRegisterPage() {
                 surface with muted text. The Progress bar is retired. */}
             <div className="mb-6 border-b border-[var(--shop-border)] pb-5">
               <div className="flex items-start justify-between">
-                {STEPS.map((s, i) => {
+                {/* In finish mode the Account step does not exist (the
+                    owner is already signed in with Google) — render the
+                    remaining three steps. */}
+                {(finishMode ? STEPS.filter((s) => s.id !== 'account') : STEPS).map((s, i) => {
                   const Icon = s.icon;
                   const active = s.id === step;
-                  const done = i < stepIndex;
+                  const done = finishMode
+                    ? (s.id === 'business' && step !== 'business') || (s.id === 'services' && step === 'review')
+                    : i < stepIndex;
                   return (
                     <div key={s.id} className="flex flex-col items-center gap-2">
                       <div
@@ -634,12 +708,42 @@ export default function ShopRegisterPage() {
                 <>
                   <div>
                     <h2 className="flex items-center gap-2 text-[22px] font-bold text-[var(--shop-ink)]">
-                      <Store className="size-5 text-[var(--shop-accent)]" aria-hidden="true" /> Business profile
+                      <Store className="size-5 text-[var(--shop-accent)]" aria-hidden="true" />{' '}
+                      {finishMode ? 'Finish setting up your shop' : 'Business profile'}
                     </h2>
                     <p className="mt-1 text-[14px] text-[var(--shop-ink-2)]">
-                      What customers see when they scan your shop QR.
+                      {finishMode
+                        ? 'You\u2019re signed in with Google \u2014 one last step: tell us about your shop.'
+                        : 'What customers see when they scan your shop QR.'}
                     </p>
                   </div>
+                  {/* Finish mode: the owner row exists (Google sign-in) but
+                      carries no name/phone — collect them here on the
+                      business step. */}
+                  {finishMode && (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <Field
+                        id="name"
+                        label="Your name"
+                        value={state.account.name}
+                        onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, name: v } }))}
+                        onBlur={() => markTouched('name')}
+                        error={showErr('business', 'name') ? finishProfileErrors.name : undefined}
+                        placeholder="e.g. Priya Sharma"
+                        disabled={submitting}
+                      />
+                      <Field
+                        id="phone"
+                        label="Phone (Indian mobile)"
+                        value={state.account.phone}
+                        onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, phone: v } }))}
+                        onBlur={() => markTouched('phone')}
+                        error={showErr('business', 'phone') ? finishProfileErrors.phone : undefined}
+                        placeholder="e.g. 98765 43210"
+                        disabled={submitting}
+                      />
+                    </div>
+                  )}
                   {/* Shop name + URL slug side by side on >=640px */}
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <Field
@@ -935,10 +1039,18 @@ export default function ShopRegisterPage() {
                     </p>
                   </div>
 
-                  <ReviewBlock title="Account">
+                  <ReviewBlock title={finishMode ? 'You' : 'Account'}>
                     <ReviewRow label="Name" value={state.account.name} />
-                    <ReviewRow label="Email" value={state.account.email} />
+                    {/* In finish mode the email is the Google account the
+                        owner signed in with — read it from the auth context
+                        (state.account.email was never collected). */}
+                    <ReviewRow label="Email" value={finishMode ? (api.email ?? 'Your Google account') : state.account.email} />
                     <ReviewRow label="Phone" value={state.account.phone} />
+                    {finishMode && (
+                      <p className="text-[12px] leading-relaxed text-[var(--shop-ink-3)]">
+                        Signed in with Google — no password needed.
+                      </p>
+                    )}
                   </ReviewBlock>
                   <ReviewBlock title="Business">
                     <ReviewRow label="Shop name" value={state.business.shopName} />

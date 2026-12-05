@@ -6,6 +6,10 @@ export interface User {
   id: string;
   email: string;
   phone: string;
+  /** Display name (DB column `name`, nullable). Optional in the domain —
+   * pre-existing rows and Clerk-created rows may have none. The Google
+   * finish-setup path (register API) patches it onto the owner row. */
+  name?: string | null;
   passwordHash: string;
   role: UserRole;
   shopId: string | null;

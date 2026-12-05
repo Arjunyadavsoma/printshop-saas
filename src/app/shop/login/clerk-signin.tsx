@@ -85,7 +85,7 @@ export function ClerkSessionSync() {
       try {
         const r = await api.request<{
           success?: boolean;
-          data?: { accessToken: string; refreshToken: string; role: string; email: string };
+          data?: { accessToken: string; refreshToken: string; role: string; email: string; shopId?: string | null; hasShop?: boolean };
           error?: { message?: string };
         }>('POST', '/api/v1/auth/clerk-session', { body: {} });
         const inner = r.data?.data;
@@ -96,12 +96,23 @@ export function ClerkSessionSync() {
         api.setAuth(inner.accessToken, inner.refreshToken ?? '', inner.role ?? 'owner', inner.email ?? '');
         // Route by role: admins go to the platform admin portal, customers
         // to the consumer app, shopkeepers stay on the shop dashboard.
-        window.location.href =
-          inner.role === 'admin'
-            ? '/admin'
-            : inner.role === 'customer'
-              ? '/'
-              : '/shop/dashboard';
+        //
+        // Google-sign-in UX fix (2026-12-05): a shopkeeper whose Google
+        // account has NO shop yet (first-time Google sign-in — the exchange
+        // creates an `owner` row with shopId=null) goes to the register
+        // wizard in "finish setup" mode (account step skipped — they're
+        // already signed in), NOT to /shop/dashboard. The dashboard calls
+        // GET /shops/me which 404s for a shopless owner and used to render
+        // a broken "Could not load orders (404)" screen.
+        if (inner.role === 'admin') {
+          window.location.href = '/admin';
+        } else if (inner.role === 'customer') {
+          window.location.href = '/';
+        } else if (inner.hasShop === false) {
+          window.location.href = '/shop/register?mode=finish';
+        } else {
+          window.location.href = '/shop/dashboard';
+        }
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : 'Network error');
       }

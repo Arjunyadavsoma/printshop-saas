@@ -74,6 +74,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       refreshToken: refresh.token,
       role: user.role,
       email: user.email,
+      // Google-sign-in UX fix (2026-12-05): a brand-new Google user is an
+      // `owner` with NO shop yet. The client (ClerkSessionSync) needs to
+      // know that so it can send them to /shop/register?mode=finish
+      // (create your shop) instead of /shop/dashboard — which would load
+      // a broken dashboard (GET /shops/me 404s for a shopless owner).
+      shopId: user.shopId,
+      hasShop: user.shopId !== null,
     });
   } catch (cause) {
     return fail(toAppError(cause));
