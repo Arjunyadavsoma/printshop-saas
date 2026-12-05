@@ -5443,3 +5443,28 @@ Bugs / next actions:
 - **[BLOCKER] Admin portal missing entirely.** `/admin/*` returns 404. Either ship the admin app or remove the "Admin portal" link from the shop page footer AND remove the "Platform Admin admin@printshop.demo" demo button AND remove the "/admin after login" help text from `/shop/login`.
 - **[MINOR] Soft-404 returns HTTP 200.** Configure Next.js to emit a real 404 status for `notFound()` routes (or add a custom `not-found.tsx` that calls `response.status(404)`), otherwise crawlers will index 404 pages as successful.
 - **[INFO] Only 1 shop (`arjun-print-hub`) in production** — fine for a demo but worth confirming the seed script ran completely.
+
+---
+Task ID: incident-2026-12-05
+Agent: orchestrator (main)
+Task: Fix production login 500 INTERNAL_ERROR (PrintEXE companion sign-in failure, user screenshot 20261205_073642.jpg)
+
+Work Log:
+- Diagnosed from the screenshot + live production probes (no production log/DB access available):
+  * POST /api/v1/auth/login → 500 INTERNAL_ERROR with a WRONG password (query fails before password verification) while /api/v1/ready (SELECT 1) and /api/v1/shops (Shop table) are healthy → User-table query failing → Prisma P2022 missing column.
+  * Phase J routes live in production (admin/analytics/subscriptions 401, /shop/billing 200) → deployed code is current, deployed SCHEMA is not.
+- Root cause: the Dec 4–5 Phase B–J deploys shipped a Prisma client that SELECTs User.isAdmin/adminPermissions/isSuperAdmin, but every build's schema-sync step failed silently: migrate deploy aborts instantly (production _prisma_migrations is EMPTY — Phase 6.6 finding — init migration not idempotent) and db push refuses on the Order.[shopId, customerToken] unique-index drift. Nothing since Dec 2 reached the production database.
+- Fix (commit 2af93ba, defense in depth):
+  * scripts/ensure-auth-critical.sql — User admin columns + RefreshToken + PasswordResetToken (IF NOT EXISTS); runs FIRST in vercel-build.sh and its failure is now FATAL.
+  * scripts/ensure-phase-bc-defg-tables.sql — exact guarded DDL of migrations 20261201140000→20261206000000 (sync outbox, PrintAgent/Printer columns, PlatformSetting, catalogue, promotions, billing); drops legacy Subscription only when empty.
+  * scripts/ensure-order-token-unique.sql — recreates the Order unique index (the db-push blocker), duplicate-guarded, isolated in its own file so its failure can never roll back the auth-critical DDL.
+  * scripts/verify-auth-schema.mjs — HARD gate at the end of the build: fails the deployment if the auth-path schema is missing. A green build must never again mean broken login.
+- Verified on a local PostgreSQL 17 drift-simulation (Dec-2 schema + dropped Order index):
+  * Incident reproduced exactly (login 500, Prisma P2022 "User.isAdmin does not exist").
+  * Post-fix: wrong password 401; correct password 200 with tokens; /auth/refresh rotation 200.
+  * prisma migrate diff --from-url --to-schema-datamodel → EMPTY (exact convergence, zero drift).
+  * Scripts idempotent; db push "already in sync" afterwards; gate negative test exits 1 with the missing object named.
+  * lint 0 errors.
+
+Stage Summary:
+- Pushed 2af93ba to origin/main; Vercel auto-deploy applies the ensure scripts to production at build time. Production verification (login 500→401) tracked as the next task.
