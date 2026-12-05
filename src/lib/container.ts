@@ -7,7 +7,7 @@
  * never edits. This is the load-bearing wall of the whole architecture.
  */
 
-import { db, activePrismaProvider } from '@/lib/db';
+import { db } from '@/lib/db';
 import type {
   DatabaseAdapter,
   StorageAdapter,
@@ -267,6 +267,22 @@ export function getContainer(): Container {
   return container;
 }
 
+/**
+ * The provider of the GENERATED Prisma client ('postgresql', 'sqlite', …).
+ *
+ * Read from the engine config (internal but stable across Prisma 6.x);
+ * fails safe to 'postgresql' when unavailable. Defined LOCALLY (not
+ * imported from '@/lib/db') because 30+ test files mock that module as
+ * `{ db }` — an extra named import would be undefined on every existing
+ * mock and crash buildContainer.
+ */
+function prismaClientProvider(client: unknown): string {
+  return (
+    (client as { _engineConfig?: { activeProvider?: string } } | undefined)?._engineConfig
+      ?.activeProvider ?? 'postgresql'
+  );
+}
+
 function buildContainer(): Container {
 
   // ── Startup validation (fail-fast in production) ──
@@ -300,7 +316,7 @@ function buildContainer(): Container {
   const rawDbUrl = env('DATABASE_URL', '');
   const isDev = process.env.NODE_ENV !== 'production';
   const urlIsPostgres = rawDbUrl.startsWith('postgresql://') || rawDbUrl.startsWith('postgres://');
-  const urlIsLocalSqlite = rawDbUrl.startsWith('file:') && activePrismaProvider() === 'sqlite';
+  const urlIsLocalSqlite = rawDbUrl.startsWith('file:') && prismaClientProvider(db) === 'sqlite';
   const urlLooksInvalid = !rawDbUrl || (!urlIsPostgres && !urlIsLocalSqlite);
   let database: DatabaseAdapter;
   if (rawDbProvider === 'memory') {
@@ -309,7 +325,7 @@ function buildContainer(): Container {
     console.warn(
       rawDbUrl
         ? '[container] DATABASE_URL is not usable by the generated Prisma client (client provider is ' +
-          activePrismaProvider() +
+          prismaClientProvider(db) +
           ') — falling back to in-memory DB for development. For the local SQLite workflow run: bun run dev:generate && bun run dev:push. Set DATABASE_PROVIDER=memory explicitly to silence this warning.'
         : '[container] DATABASE_URL is missing — falling back to in-memory DB for development. Set DATABASE_PROVIDER=memory explicitly to silence this warning.',
     );
