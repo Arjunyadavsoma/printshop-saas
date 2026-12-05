@@ -1,0 +1,36 @@
+-- PrintAgent presence diagnostics (Phase B.1) — the migration the Phase B
+-- deploy never shipped.
+--
+-- The heartbeat (POST /api/v1/agents/heartbeat) accepts and persists
+-- additive client-reported diagnostics so the dashboard can distinguish
+-- "device reachable, sync stuck" from "device offline" — the gap the
+-- Phase B.1 canonical presence module (src/lib/sync/presence.ts) closed
+-- by unifying the fresh 90s / stale 300s thresholds that previously
+-- drifted between agents/me, the dispatch gate and the sweep:
+--
+--   connectionState — connected | degraded | disconnected | reconnecting
+--   updateState     — idle | syncing | error | paused
+--
+-- The vocabulary lives in src/lib/sync/presence.ts; unknown values are
+-- displayed verbatim (forward compatibility — a newer device client can
+-- report a state the dashboard has never seen without breaking it). Both
+-- columns are NULLABLE by design: legacy rows and old clients that never
+-- report them keep NULL, which the read paths treat as "no diagnostic".
+--
+-- WHY THIS ARRIVES LATE: the Phase B.1 commit (51e7fd2) added the fields
+-- to prisma/schema.prisma but no migration. The 2026-12-05 production
+-- incident fix converged live databases surgically with the same DDL
+-- (scripts/ensure-phase-bc-defg-tables.sql, Phase B.1 section), which
+-- kept db-push'd environments working but left the migration chain short
+-- of the datamodel — caught by the Phase 17 zero-drift gates
+-- (migration-execution.test.ts + the migration-integrity workflow):
+-- `prisma migrate diff` from a chain-deployed database reported exactly
+-- these two missing columns.
+--
+-- Additive only. IF NOT EXISTS-guarded (the edited-migration tolerance
+-- contract): a clean column-add on fresh installs, a verified no-op on
+-- databases already converged by the ensure script.
+
+-- AlterTable: best-effort client-reported presence diagnostics.
+ALTER TABLE "PrintAgent" ADD COLUMN IF NOT EXISTS "connectionState" TEXT;
+ALTER TABLE "PrintAgent" ADD COLUMN IF NOT EXISTS "updateState" TEXT;
