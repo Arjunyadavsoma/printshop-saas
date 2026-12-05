@@ -61,6 +61,36 @@ echo "→ Generating Prisma client..."
 bunx prisma generate 2>&1 | tail -3
 echo "  ✓ Prisma client generated"
 
+# ── 1.5 AUTH-CRITICAL SCHEMA ENSURE (2026-12-05 incident) ──
+# Runs BEFORE the flaky migration steps and before everything else: this is
+# the minimum schema the login path needs (User admin columns + RefreshToken
+# rotation store). On 2026-12-04/05 every Phase B–J deploy shipped a Prisma
+# client that SELECTs User.isAdmin/isSuperAdmin/adminPermissions while both
+# schema-sync steps below failed silently — every login in production
+# returned 500 INTERNAL_ERROR (Prisma P2022) until this gate existed.
+if [ -n "${DATABASE_URL:-}" ]; then
+  echo "→ Ensuring AUTH-CRITICAL schema (User admin columns + RefreshToken)..."
+  AUTH_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-auth-critical.sql 2>&1 | tail -20; then
+      echo "  ✓ Auth-critical schema present (attempt ${ATTEMPT})"
+      AUTH_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ auth-critical ensure attempt ${ATTEMPT} failed — retrying in 15s..."
+    sleep 15
+  done
+  # NOT swallowed: without these objects EVERY login 500s. A build that
+  # cannot guarantee them must fail loudly instead of shipping broken
+  # auth behind a green checkmark. (The verify-auth-schema gate below
+  # re-checks and enforces this even if this step somehow reported ok.)
+  if [ "${AUTH_SQL_OK}" -ne 1 ]; then
+    echo "  ✗ FATAL: could not ensure the auth-critical schema (User admin columns + RefreshToken table)."
+    echo "  ✗ Every /auth/login would return 500 (Prisma P2022/P2021). Refusing to deploy."
+    exit 1
+  fi
+fi
+
 # ── 2. Apply pending database migrations ──
 # Uses timeout to prevent indefinite hangs on Supabase pooled connections.
 # Validation errors hard-fail; connection/timeout failures are logged and
@@ -188,6 +218,48 @@ if [ -n "${DATABASE_URL:-}" ]; then
     echo "  ⚠ Could not add PrintAgent.machineId — device registration will fail until it exists."
   fi
 
+  # PHASE B–G SCHEMA ENSURE (2026-12-05 incident): the same silent-failure
+  # that broke login also left EVERY post-Dec-2 object missing — Shop.syncRev
+  # + SyncEvent outbox, PrintAgent presence/machineId columns, Printer
+  # desired-config, PlatformSetting, and the full Phase E/F/G catalogue /
+  # promotions / billing table set. Exact DDL of migrations
+  # 20261201140000→20261206000000, fully IF NOT EXISTS-guarded. This runs
+  # AFTER the legacy ensure scripts and BEFORE db push so the drift backlog
+  # is cleared and db push returns to being a no-op-or-additive sync.
+  echo "→ Ensuring Phase B–G schema (sync outbox, printer config, catalogue, promotions, billing)..."
+  PHASE_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 60 bun scripts/run-sql-file.mjs scripts/ensure-phase-bc-defg-tables.sql 2>&1 | tail -20; then
+      echo "  ✓ Phase B–G schema present (attempt ${ATTEMPT})"
+      PHASE_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ Phase B–G ensure attempt ${ATTEMPT} failed — retrying in 15s..."
+    sleep 15
+  done
+  if [ "$PHASE_SQL_OK" -ne 1 ]; then
+    echo "  ⚠ Could not ensure Phase B–G tables — sync/billing/subscription routes will fail until they exist."
+  fi
+
+  # Order.[shopId, customerToken] unique index — THE db-push blocker. Isolated
+  # in its own file (duplicate-guarded, never fails, never deletes data):
+  # as long as it is missing, prisma db push refuses to sync ANYTHING. See
+  # scripts/ensure-order-token-unique.sql for the duplicate policy.
+  echo "→ Ensuring Order (shopId, customerToken) unique index..."
+  ORDER_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-order-token-unique.sql 2>&1 | tail -20; then
+      echo "  ✓ Order unique-index ensure complete (attempt ${ATTEMPT})"
+      ORDER_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ Order unique-index ensure attempt ${ATTEMPT} failed — retrying in 15s..."
+    sleep 15
+  done
+  if [ "$ORDER_SQL_OK" -ne 1 ]; then
+    echo "  ⚠ Could not ensure the Order unique index — db push will keep reporting drift."
+  fi
+
   # Schema sync (db push) — this project manages its schema via
   # prisma/schema.prisma + db push (CI + local do the same). Without this,
   # NEW tables (e.g. the DB-backed UploadSession/UploadChunk registry that
@@ -210,10 +282,23 @@ if [ -n "${DATABASE_URL:-}" ]; then
     sleep 15
   done
   if [ "$PUSH_OK" -ne 1 ]; then
-    echo "  ⚠ db push skipped — the production DB has schema drift (Order.[shopId, customerToken]"
-    echo "  ⚠ unique constraint). Fix separately with a DIRECT (non-pooled) DATABASE_URL:"
+    echo "  ⚠ db push skipped — residual drift (see the warnings above; the ensure"
+    echo "  ⚠ scripts already applied the runtime schema, so this is non-fatal)."
+    echo "  ⚠ Fix separately with a DIRECT (non-pooled) DATABASE_URL if it persists:"
     echo "  ⚠   DATABASE_URL='postgresql://...@db.PROJECT.supabase.co:5432/postgres' bunx prisma db push"
-    echo "  ⚠ Upload sessions already ensured via scripts/ensure-upload-tables.sql."
+  fi
+
+  # ── AUTH-SCHEMA VERIFICATION GATE (2026-12-05 incident) ──
+  # HARD FAIL: re-check the auth-path schema INDEPENDENTLY of the steps
+  # above. On 2026-12-04/05 every schema-sync step failed silently and the
+  # deploys stayed green while every login 500'd. A deployment that cannot
+  # prove the auth schema exists must never look successful. This is the
+  # last line of defence — it exits 1 (fails the build) on any missing
+  # object, even if an ensure step above wrongly reported success.
+  echo "→ Verifying auth-path schema (HARD GATE)..."
+  if ! timeout 30 bun scripts/verify-auth-schema.mjs; then
+    echo "  ✗ FATAL: auth-path schema verification FAILED — refusing to deploy broken auth."
+    exit 1
   fi
 else
   echo "  ⚠ DATABASE_URL not set — skipping migrations"
