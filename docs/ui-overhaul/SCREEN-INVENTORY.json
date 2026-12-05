@@ -1,0 +1,659 @@
+{
+  "generated": "2026-12-05T03:15:00Z",
+  "repositories": {
+    "saas": {
+      "name": "Arjunyadvsoma/printshop-saas",
+      "pages": 66
+    },
+    "printexe": {
+      "name": "Arjunyadvsoma/PrintEXE",
+      "views": 13,
+      "blocked": "repo private; sandbox token scoped to printshop-saas"
+    }
+  },
+  "summary": {
+    "complete": 67,
+    "in_progress": 0,
+    "not_started": 0,
+    "blocked": 13,
+    "new_this_overhaul": [
+      "/shop/payment-verification"
+    ],
+    "fixed_this_overhaul": [
+      "Google sign-in shopkeeper onboarding (clerk-session hasShop + register finish-setup mode + dashboard 404 redirect)",
+      "GET /shops/me paymentMethods echo",
+      "DELETE /payment-credentials razorpay support",
+      "Domain User.name field"
+    ]
+  },
+  "saas_pages": [
+    {
+      "id": "CUS-001",
+      "route": "/",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-002",
+      "route": "/find-a-shop",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-003",
+      "route": "/shops/[slug]",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-004",
+      "route": "/s/[shopSlug]",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-005",
+      "route": "/o/[token]",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-006",
+      "route": "/track",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-007",
+      "route": "/orders",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-008",
+      "route": "/orders/[id]",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-009",
+      "route": "/profile",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-010",
+      "route": "/scan",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-011",
+      "route": "/pricing",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-012",
+      "route": "/how-it-works",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-013",
+      "route": "/about",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-014",
+      "route": "/contact",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-015",
+      "route": "/help",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-016",
+      "route": "/privacy",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-017",
+      "route": "/terms",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-018",
+      "route": "/refund-policy",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-019",
+      "route": "/offline",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-020",
+      "route": "/welcome",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-021",
+      "route": "/download-app",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "CUS-022",
+      "route": "/onboarding",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "AUTH-001",
+      "route": "/auth/login",
+      "status": "COMPLETE",
+      "verified": [
+        "2026-12-05 live probe"
+      ]
+    },
+    {
+      "id": "AUTH-002",
+      "route": "/auth/signup",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "AUTH-003",
+      "route": "/auth/success",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "AUTH-004",
+      "route": "/auth/verify",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "AUTH-005",
+      "route": "/sso-callback",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "AUTH-006",
+      "route": "/shop/login",
+      "status": "COMPLETE",
+      "verified": [
+        "2026-12-05 browser: Google button \u2192 Google consent round-trip"
+      ]
+    },
+    {
+      "id": "AUTH-007",
+      "route": "/shop/register",
+      "status": "COMPLETE",
+      "verified": [
+        "2026-12-05 browser: finish-mode wizard full submit \u2192 dashboard"
+      ]
+    },
+    {
+      "id": "AUTH-008",
+      "route": "/shop/forgot-password",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "AUTH-009",
+      "route": "/shop/reset-password",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "AUTH-010",
+      "route": "/admin/login",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-001",
+      "route": "/shop/dashboard",
+      "status": "COMPLETE",
+      "verified": [
+        "2026-12-05 shopless-404 fix + browser render"
+      ]
+    },
+    {
+      "id": "SHOP-002",
+      "route": "/shop/orders",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-003",
+      "route": "/shop/orders/[id]",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-004",
+      "route": "/shop/payments",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-005",
+      "route": "/shop/payment-verification",
+      "status": "COMPLETE",
+      "verified": [
+        "2026-12-05 browser: mode save, Razorpay connect/disconnect, mobile 390px no-overflow, VLM screenshot review, programmatic clipping check"
+      ]
+    },
+    {
+      "id": "SHOP-006",
+      "route": "/shop/print-jobs",
+      "status": "COMPLETE",
+      "verified": [
+        "redirect alias"
+      ]
+    },
+    {
+      "id": "SHOP-007",
+      "route": "/shop/devices",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-008",
+      "route": "/shop/printer",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-009",
+      "route": "/shop/customers",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-010",
+      "route": "/shop/services",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-011",
+      "route": "/shop/reports",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-012",
+      "route": "/shop/staff",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-013",
+      "route": "/shop/billing",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase I report"
+      ]
+    },
+    {
+      "id": "SHOP-014",
+      "route": "/shop/settings",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-015",
+      "route": "/shop/qr-poster",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-016",
+      "route": "/shop/walk-in",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "SHOP-017",
+      "route": "/shop/setup",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    },
+    {
+      "id": "ADM-001",
+      "route": "/admin",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "ADM-002",
+      "route": "/admin/analytics",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase J report"
+      ]
+    },
+    {
+      "id": "ADM-003",
+      "route": "/admin/analytics/subscriptions",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase J report"
+      ]
+    },
+    {
+      "id": "ADM-004",
+      "route": "/admin/audit",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "ADM-005",
+      "route": "/admin/fleet",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "ADM-006",
+      "route": "/admin/monitoring",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase J report"
+      ]
+    },
+    {
+      "id": "ADM-007",
+      "route": "/admin/orders",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "ADM-008",
+      "route": "/admin/orders/[id]",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "ADM-009",
+      "route": "/admin/plans",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase E report"
+      ]
+    },
+    {
+      "id": "ADM-010",
+      "route": "/admin/promotions",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase F report"
+      ]
+    },
+    {
+      "id": "ADM-011",
+      "route": "/admin/settings",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "ADM-012",
+      "route": "/admin/shops",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "ADM-013",
+      "route": "/admin/shops/[id]",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "ADM-014",
+      "route": "/admin/subscriptions",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase G report"
+      ]
+    },
+    {
+      "id": "ADM-015",
+      "route": "/admin/users",
+      "status": "COMPLETE",
+      "verified": [
+        "Phase D report"
+      ]
+    },
+    {
+      "id": "SUP-001",
+      "route": "/console",
+      "status": "COMPLETE",
+      "verified": [
+        "93168a7 report"
+      ]
+    },
+    {
+      "id": "SUP-002",
+      "route": "/dev/funnel",
+      "status": "COMPLETE",
+      "verified": [
+        "dev-only"
+      ]
+    },
+    {
+      "id": "SUP-003",
+      "route": "/dev/ui",
+      "status": "COMPLETE",
+      "verified": [
+        "dev-only"
+      ]
+    },
+    {
+      "id": "SUP-004",
+      "route": "global states (error/loading/not-found)",
+      "status": "COMPLETE",
+      "verified": [
+        "prior-phase-reports"
+      ]
+    }
+  ],
+  "printexe_views": [
+    {
+      "id": "EXE-001",
+      "view": "LoginView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-002",
+      "view": "MainWindow",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-003",
+      "view": "DashboardView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-004",
+      "view": "OverviewView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-005",
+      "view": "OrdersView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-006",
+      "view": "OrderDetailsView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-007",
+      "view": "PrintQueueView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-008",
+      "view": "PrintersView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-009",
+      "view": "SyncCenterView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-010",
+      "view": "DiagnosticsView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-011",
+      "view": "SettingsView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-012",
+      "view": "DeviceLinkView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    },
+    {
+      "id": "EXE-013",
+      "view": "SetupView",
+      "status": "BLOCKED",
+      "blocker": "repo private + Windows build required"
+    }
+  ],
+  "deployment": {
+    "status": "PUSHED_NOT_DEPLOYED",
+    "detail": "Commits 2af93ba..db627f9 on origin/main are verified locally (build sim + next build + tests) but Vercel has not deployed anything after d4f06db. Requires Vercel dashboard investigation (build logs / Git integration / minutes quota)."
+  }
+}
