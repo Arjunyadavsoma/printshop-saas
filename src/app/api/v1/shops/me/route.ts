@@ -128,6 +128,10 @@ export const GET = withAuth(async (_req, _ctx, principal) => {
     paymentPhone: shop.paymentPhone,
     paymentInstructions: shop.paymentInstructions,
     cashOnPickup: shop.cashOnPickup,
+    // Payment acceptance mode (payment-verification page): 'upi' | 'cash' |
+    // 'both' | 'split'. Returned so the settings page can echo the saved
+    // state (PATCH has accepted it since registration; GET never did).
+    paymentMethods: shop.paymentMethods ?? 'both',
     // Shop location.
     fullAddress: shop.fullAddress ?? null,
     city: shop.city ?? null,

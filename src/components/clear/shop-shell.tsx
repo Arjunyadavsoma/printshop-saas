@@ -15,6 +15,7 @@ import {
   BarChart3,
   UserCog,
   Receipt,
+  ShieldCheck,
   Settings,
   PanelLeft,
   PanelLeftClose,
@@ -79,6 +80,7 @@ const NAV_SECTIONS: NavSection[] = [
       { href: '/shop/reports', label: 'Reports', icon: BarChart3 },
       { href: '/shop/staff', label: 'Staff', icon: UserCog },
       { href: '/shop/billing', label: 'Billing', icon: Receipt },
+      { href: '/shop/payment-verification', label: 'Payment setup', icon: ShieldCheck },
       { href: '/shop/settings', label: 'Settings', icon: Settings },
     ],
   },
@@ -95,6 +97,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/shop/reports': 'Reports',
   '/shop/staff': 'Staff',
   '/shop/billing': 'Billing',
+  '/shop/payment-verification': 'Payment setup',
   '/shop/settings': 'Settings',
 };
 

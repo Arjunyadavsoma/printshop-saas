@@ -264,8 +264,11 @@ export const PUT = withRateLimit('pay-creds-save', 10, 60, withAuth(async (req, 
 export const DELETE = withRateLimit('pay-creds-delete', 10, 60, withAuth(async (req, _ctx, principal) => {
   const url = new URL(req.url);
   const provider = url.searchParams.get('provider');
-  if (!provider || !['phonepe', 'paytm'].includes(provider)) {
-    throw new ValidationError('Missing or invalid ?provider= query param (must be "phonepe" or "paytm")');
+  // razorpay added (payment-verification page, 2026-12-05): credentials
+  // could be SAVED via PUT but not disconnected — the shopkeeper had no
+  // way to remove a Razorpay connection once made.
+  if (!provider || !['phonepe', 'paytm', 'razorpay'].includes(provider)) {
+    throw new ValidationError('Missing or invalid ?provider= query param (must be "phonepe", "paytm" or "razorpay")');
   }
 
   const shop = await repos.shops.getByOwner(principal.userId);
