@@ -335,6 +335,37 @@ export class SubscriptionBillingRepository extends BaseRepository<ShopSubscripti
     return { total, captured };
   }
 
+  /**
+   * ALL subscription payments, newest first, bounded (Phase J analytics:
+   * payment success rate + captured-payment lookups). Bounded — the
+   * analytics service documents the cap; pagination is a future refinement
+   * if volume ever approaches it.
+   */
+  async listAllPayments(limit = 2000): Promise<SubscriptionPaymentRow[]> {
+    return this.adapter.findMany<SubscriptionPaymentRow>(
+      'subscriptionPayment',
+      {},
+      { order: ['createdAt', 'desc'], limit },
+    );
+  }
+
+  /**
+   * Webhook events received since `since`, newest first (Phase J monitoring:
+   * the subscriptions-ops section — counts by type, signature-invalid count,
+   * latest processing errors). Reads REAL SubscriptionWebhookEvent rows
+   * only; nothing here can mutate billing state.
+   */
+  async listWebhookEventsSince(
+    since: Date,
+    limit = 500,
+  ): Promise<SubscriptionWebhookEventRow[]> {
+    return this.adapter.findMany<SubscriptionWebhookEventRow>(
+      'subscriptionWebhookEvent',
+      { receivedAt: { gte: since } },
+      { order: ['receivedAt', 'desc'], limit },
+    );
+  }
+
   // ── SubscriptionWebhookEvent (THE DEDUP WALL) ─────────────────────────
 
   /**

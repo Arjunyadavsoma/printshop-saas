@@ -3,6 +3,7 @@ import { repos } from '@/lib/repositories';
 import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { ORDER_STATUSES, type OrderStatus } from '@platform/core/domain';
+import { subAsTime } from '@/lib/subscriptions/billing/subscription.repository';
 
 /**
  * GET /api/v1/admin/analytics — platform-wide metrics (admin only).
@@ -128,6 +129,14 @@ export const GET = withAdminPermission('analytics.read', async (req) => {
  *   they wait for a human, so their count is the operator-attention backlog.
  * - paymentWebhooks — PaymentEvent receipt health: signature rejections and
  *   processing failures are the webhook equivalent of error rates.
+ * - subscriptionWebhooks (Phase J.3) — the BILLING operational health
+ *   surface, from REAL SubscriptionWebhookEvent rows only: events by type
+ *   in the last 24h, the signature-invalid count (every rejection the
+ *   fail-closed webhook route logged) and the latest 10 processing errors
+ *   with their error text. Permission: this rides the same route as the
+ *   other operations counters (analytics.read — a read-only operational
+ *   health view; audit.read is not needed because raw event payloads are
+ *   NOT exposed, only counts + error strings).
  * - devices — heartbeat age: how stale the OLDEST online-marked heartbeat
  *   is (the device-health clock, same 90s staleness window the shopkeeper
  *   UI uses, reported as raw milliseconds so the consumer can render it).
@@ -138,6 +147,15 @@ async function collectOperations(
 ): Promise<{
   printQueue: { byStatus: Record<string, number>; held: number; needsReview: number; claimedByMobile: number } | { error: string };
   paymentWebhooks: { received: number; signatureRejected: number; processingFailed: number } | { error: string };
+  subscriptionWebhooks:
+    | {
+        windowHours: number;
+        received24h: number;
+        byType: Record<string, number>;
+        signatureInvalid: number;
+        processingErrors: Array<{ eventType: string; eventId: string; error: string; receivedAt: string }>;
+      }
+    | { error: string };
   devices: { total: number; enabled: number; online: number; staleHeartbeatMs: number | null } | { error: string };
 }> {
   // ── Print queue depth ──
@@ -182,6 +200,48 @@ async function collectOperations(
     paymentWebhooks = { error: err instanceof Error ? err.message : 'payment event query failed' };
   }
 
+  // ── Subscription billing ops health (Phase J.3) ──
+  // Reads REAL SubscriptionWebhookEvent rows via the billing repository
+  // (the dedup-wall table itself — every razorpay/prepaid/simulator/admin
+  // transition event lands there). 24h window on receivedAt; the latest 10
+  // processing errors carry their error text verbatim (bounded, no payload
+  // JSON is exposed).
+  let subscriptionWebhooks:
+    | {
+        windowHours: number;
+        received24h: number;
+        byType: Record<string, number>;
+        signatureInvalid: number;
+        processingErrors: Array<{ eventType: string; eventId: string; error: string; receivedAt: string }>;
+      }
+    | { error: string };
+  try {
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const events = await repos.subscriptions.listWebhookEventsSince(since, 1000);
+    const byType: Record<string, number> = {};
+    for (const e of events) byType[e.eventType] = (byType[e.eventType] ?? 0) + 1;
+    const errored = events
+      .filter((e) => typeof e.processingError === 'string' && e.processingError.length > 0)
+      .slice(0, 10)
+      .map((e) => ({
+        eventType: e.eventType,
+        eventId: e.eventId,
+        error: e.processingError as string,
+        receivedAt: new Date(subAsTime(e.receivedAt) ?? Date.now()).toISOString(),
+      }));
+    subscriptionWebhooks = {
+      windowHours: 24,
+      received24h: events.length,
+      byType,
+      signatureInvalid: events.filter((e) => e.signatureValid === false).length,
+      processingErrors: errored,
+    };
+  } catch (err) {
+    subscriptionWebhooks = {
+      error: err instanceof Error ? err.message : 'subscription webhook query failed',
+    };
+  }
+
   // ── Device heartbeat age ──
   const now = Date.now();
   const seenAges = agents
@@ -198,5 +258,5 @@ async function collectOperations(
     staleHeartbeatMs: seenAges.length > 0 ? Math.max(...seenAges) : null,
   };
 
-  return { printQueue, paymentWebhooks, devices };
+  return { printQueue, paymentWebhooks, subscriptionWebhooks, devices };
 }

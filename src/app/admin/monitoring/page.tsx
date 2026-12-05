@@ -322,6 +322,116 @@ export default function AdminMonitoringPage() {
         </CardContent>
       </Card>
 
+      {/* Subscription billing ops (Phase J.3) — REAL SubscriptionWebhookEvent
+          rows: 24h volume by type, signature rejections, latest processing
+          errors. The operational health surface for billing. */}
+      <Card className="bg-surface">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base font-semibold">Subscription billing ops</CardTitle>
+          <CardDescription className="text-sm text-muted-foreground">
+            From GET /api/v1/admin/analytics operations section — SubscriptionWebhookEvent rows,
+            last 24h. Signature-invalid events are fail-closed webhook rejections.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-0">
+          {loading ? (
+            <div className="p-4">
+              <TableSkeleton rows={4} cols={3} />
+            </div>
+          ) : !analytics?.operations?.subscriptionWebhooks ? (
+            <EmptyState
+              icon={<Radio className="size-6" />}
+              title="No subscription webhook data"
+              description="Subscription billing events will appear here once webhooks or provider events arrive."
+            />
+          ) : 'error' in analytics.operations.subscriptionWebhooks ? (
+            <div className="flex items-start gap-3 p-4 text-sm text-danger">
+              <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span className="font-mono text-xs">
+                {analytics.operations.subscriptionWebhooks.error}
+              </span>
+            </div>
+          ) : (
+            <div>
+              <div className="grid grid-cols-3 gap-3 p-4">
+                <div className="rounded-lg border border-border bg-muted p-3">
+                  <p className="text-xs text-muted-foreground">Events (24h)</p>
+                  <p className="text-2xl font-semibold tabular-nums text-foreground">
+                    {analytics.operations.subscriptionWebhooks.received24h}
+                  </p>
+                </div>
+                <div
+                  className={`rounded-lg border p-3 ${
+                    analytics.operations.subscriptionWebhooks.signatureInvalid > 0
+                      ? 'border-danger-border bg-danger-soft'
+                      : 'border-success-border bg-success-soft'
+                  }`}
+                >
+                  <p className="text-xs text-muted-foreground">Signature invalid</p>
+                  <p
+                    className={`text-2xl font-semibold tabular-nums ${
+                      analytics.operations.subscriptionWebhooks.signatureInvalid > 0 ? 'text-danger' : 'text-success'
+                    }`}
+                  >
+                    {analytics.operations.subscriptionWebhooks.signatureInvalid}
+                  </p>
+                </div>
+                <div className="rounded-lg border border-border bg-muted p-3">
+                  <p className="text-xs text-muted-foreground">Processing errors</p>
+                  <p className="text-2xl font-semibold tabular-nums text-foreground">
+                    {analytics.operations.subscriptionWebhooks.processingErrors.length}
+                    <span className="ml-1 text-xs font-normal text-muted-foreground">(latest 10)</span>
+                  </p>
+                </div>
+              </div>
+
+              {Object.keys(analytics.operations.subscriptionWebhooks.byType).length > 0 && (
+                <div className="flex flex-wrap gap-2 px-4 pb-3">
+                  {Object.entries(analytics.operations.subscriptionWebhooks.byType)
+                    .sort((a, b) => b[1] - a[1])
+                    .map(([type, count]) => (
+                      <Badge key={type} variant="outline" className="font-mono text-xs">
+                        {type} × {count}
+                      </Badge>
+                    ))}
+                </div>
+              )}
+
+              {analytics.operations.subscriptionWebhooks.processingErrors.length > 0 && (
+                <div className="overflow-x-auto border-t border-border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Event</TableHead>
+                        <TableHead className="hidden sm:table-cell">Event ID</TableHead>
+                        <TableHead>Error</TableHead>
+                        <TableHead className="text-right">Received</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {analytics.operations.subscriptionWebhooks.processingErrors.map((e) => (
+                        <TableRow key={`${e.eventType}:${e.eventId}`}>
+                          <TableCell className="font-mono text-xs">{e.eventType}</TableCell>
+                          <TableCell className="hidden max-w-48 truncate font-mono text-xs text-muted-foreground sm:table-cell">
+                            {e.eventId}
+                          </TableCell>
+                          <TableCell className="max-w-72 truncate text-xs text-danger" title={e.error}>
+                            {e.error}
+                          </TableCell>
+                          <TableCell className="text-right text-xs tabular-nums text-muted-foreground">
+                            {formatDateTime(e.receivedAt)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
       {/* Failed jobs requiring review */}
       <Card className="bg-surface">
         <CardHeader className="pb-3">

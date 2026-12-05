@@ -242,6 +242,93 @@ export interface AdminAnalyticsResponse {
     agentsOnline: number;
     agentsOffline: number;
   };
+  /** Phase 14 operational counters (each section degrades to { error }
+   *  on query failure — render the error string honestly). */
+  operations?: AdminAnalyticsOperations;
+}
+
+/** The `operations` block of GET /api/v1/admin/analytics — defensive
+ *  counters; a failing sub-section surfaces as { error } rather than
+ *  taking the endpoint down. */
+export interface AdminAnalyticsOperations {
+  printQueue:
+    | {
+        byStatus: Record<string, number>;
+        held: number;
+        needsReview: number;
+        claimedByMobile: number;
+      }
+    | { error: string };
+  paymentWebhooks: { received: number; signatureRejected: number; processingFailed: number } | { error: string };
+  /** Phase J.3 — subscription billing ops health from REAL
+   *  SubscriptionWebhookEvent rows (24h window). */
+  subscriptionWebhooks:
+    | {
+        windowHours: number;
+        received24h: number;
+        byType: Record<string, number>;
+        signatureInvalid: number;
+        processingErrors: Array<{ eventType: string; eventId: string; error: string; receivedAt: string }>;
+      }
+    | { error: string };
+  devices:
+    | { total: number; enabled: number; online: number; staleHeartbeatMs: number | null }
+    | { error: string };
+}
+
+// ── Subscription analytics (Phase J) ─────────────────────────────────────
+
+/** GET /api/v1/admin/analytics/subscriptions — the methodology-annotated
+ *  subscription report. `dataAvailable=false` on a section means the input
+ *  rows do not exist yet: the zeros are honest, never fabricated. */
+export interface AdminSubscriptionAnalyticsResponse {
+  windowDays: number;
+  /** false when SUBSCRIPTIONS_ENABLED is off (distinct from "no data"). */
+  subscriptionsEnabled: boolean;
+  revenue: {
+    mrrPaise: number;
+    arrPaise: number;
+    arpuPaise: number;
+    dataAvailable: boolean;
+  };
+  subscribers: {
+    occupyingCount: number;
+    activeCount: number;
+    trialingCount: number;
+    byPlan: Array<{ planKey: string; count: number }>;
+    byStatus: Array<{ status: string; count: number }>;
+    dataAvailable: boolean;
+  };
+  churn: {
+    churned: number;
+    denominator: number;
+    rate: number;
+    dataAvailable: boolean;
+  };
+  trialConversion: {
+    trialingNow: number;
+    everTrialed: number;
+    converted: number;
+    conversionRate: number;
+    dataAvailable: boolean;
+  };
+  payments: {
+    captured: number;
+    failed: number;
+    successRate: number;
+    dataAvailable: boolean;
+  };
+  coupons: {
+    rows: Array<{
+      couponId: string;
+      code: string;
+      status: string;
+      redemptions: number;
+      attributedAmountPaise: number;
+    }>;
+    dataAvailable: boolean;
+  };
+  methodology: Record<string, string>;
 }
 
 export interface AdminAuditEntry {

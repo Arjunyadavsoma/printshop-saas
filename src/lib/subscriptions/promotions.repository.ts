@@ -483,6 +483,33 @@ export class PromotionsRepository extends BaseRepository<PriceQuoteSnapshotRow> 
   }
 
   /**
+   * ALL coupon redemption rows, newest first, bounded (Phase J analytics:
+   * redemptions-per-coupon performance). Bounded — the analytics service
+   * documents the cap.
+   */
+  async listAllRedemptions(limit = 2000): Promise<CouponRedemptionRow[]> {
+    return (await this.adapter.findMany<CouponRedemptionRow>(
+      'couponRedemption',
+      {},
+      { order: ['redeemedAt', 'desc'], limit },
+    )) as CouponRedemptionRow[];
+  }
+
+  /**
+   * ALL price-quote snapshots, newest first, bounded (Phase J analytics:
+   * coupon → subscription attribution via snapshot.couponId). Includes
+   * expired/unconsumed snapshots — the caller filters; expired-swept rows
+   * are gone by design (their budget was released).
+   */
+  async listAllSnapshots(limit = 5000): Promise<PriceQuoteSnapshotRow[]> {
+    return (await this.adapter.findMany<PriceQuoteSnapshotRow>(
+      'priceQuoteSnapshot',
+      {},
+      { order: ['createdAt', 'desc'], limit },
+    )) as PriceQuoteSnapshotRow[];
+  }
+
+  /**
    * Guarded conditional counter bump — THE cap enforcement primitive.
    * `UPDATE … SET count = count + 1 WHERE id AND (cap IS NULL OR count < cap)`
    * via an `{ increment: 1 }` patch + an OR guard. Zero affected rows =

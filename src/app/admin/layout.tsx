@@ -17,6 +17,7 @@ import {
   Layers,
   TicketPercent,
   CreditCard,
+  TrendingUp,
 } from 'lucide-react';
 import { AppShell, type AppShellProps } from '@/components/layout/app-shell';
 import type { NavGroup } from '@/components/layout/app-sidebar';
@@ -31,8 +32,10 @@ import { useApiClient } from '@/components/portal/use-api-client';
  * Phase E: added the Commercial group — Plans (the subscription catalogue
  * editor). Phase F: added Promotions (coupons, automatic campaigns, shop
  * contracts) next to Plans. Phase G: added Subscribers (the billing
- * lifecycle surface with prepaid payment confirmation). Invoices join in
- * Phase J polish.
+ * lifecycle surface with prepaid payment confirmation). Phase J: added
+ * Subscription Analytics (the methodology-annotated commercial metrics
+ * surface — MRR/churn/trial conversion/coupons). Invoices join in a later
+ * polish pass (PDF rendering deferred).
  *
  * Declared at module scope so the array identity is stable across renders
  * (eslint react-hooks/static-components).
@@ -54,6 +57,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
       { href: '/admin/plans', label: 'Plans', icon: Layers },
       { href: '/admin/promotions', label: 'Promotions', icon: TicketPercent },
       { href: '/admin/subscriptions', label: 'Subscribers', icon: CreditCard },
+      { href: '/admin/analytics/subscriptions', label: 'Subscription Analytics', icon: TrendingUp },
     ],
   },
   {
