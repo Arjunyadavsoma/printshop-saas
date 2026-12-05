@@ -128,8 +128,12 @@ function discountAmount(
  * (the roadmap's free-plan rule guarantees a default-region monthly row on
  * every published version, so this only fires for exotic period/region
  * combinations).
+ *
+ * Exported (Phase I.1): the shopkeeper plans route lists the per-period
+ * prices a card can offer using the SAME matching rule the resolver will
+ * apply at quote time — one source of truth for "which price row wins".
  */
-function pickPrice(
+export function pickPrice(
   prices: PlanPriceRow[],
   billingPeriod: string,
   regionCode: string | null,

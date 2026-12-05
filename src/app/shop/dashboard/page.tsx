@@ -27,6 +27,11 @@ import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { useShopRealtime } from '@/lib/hooks/use-shop-realtime';
 import { CountUp } from '@/components/interactions/count-up';
+// Phase I.4: subscription surfaces on the dashboard — a compact plan+status
+// strip linking to /shop/billing, and the offer-frequency-disciplined
+// campaign banner (once per session unless dismissed — 14-day cooldown).
+import { SubscriptionStrip } from '@/components/billing/subscription-strip';
+import { OfferBanner } from '@/components/billing/offer-banner';
 import {
   Group,
   Switch,
@@ -382,6 +387,12 @@ const todaysOrders = useMemo(
           </div>
         </Group>
       ) : null}
+
+      {/* Phase I.4 — subscription status strip (plan + status → /shop/billing)
+          + offer banner (once per session, 14-day dismissal cooldown). Both
+          degrade to nothing when the billing surface is unavailable. */}
+      <SubscriptionStrip />
+      <OfferBanner />
 
       {/* Toggles */}
       <Group title="Shop status">
