@@ -5468,3 +5468,29 @@ Work Log:
 
 Stage Summary:
 - Pushed 2af93ba to origin/main; Vercel auto-deploy applies the ensure scripts to production at build time. Production verification (login 500→401) tracked as the next task.
+
+---
+Task ID: ui-overhaul-2026-12-05
+Agent: orchestrator (main)
+Task: Printelyx UI/UX overhaul kickoff — Google sign-in fixes (shopkeeper + consumer), payment-verification page (NEW), screen inventory, deploy push
+
+Work Log:
+- Phase 0 reconnaissance: inventoried all 66 SaaS routes (find src/app -name page.tsx) + 13 PrintEXE WPF views from the local copy at /home/z/PrintEXE (repo private; sandbox token scoped to printshop-saas → PrintEXE push BLOCKED, documented).
+- GOOGLE SIGN-IN (shopkeeper) — root cause of "not implemented perfectly": a first-time Google shopkeeper (owner row, shopId=null from the clerk-session exchange) was dumped on /shop/dashboard where GET /shops/me 404s → broken "Could not load orders (404)" screen with no way to create a shop (register wizard was email+password only).
+  * /api/v1/auth/clerk-session now returns shopId + hasShop.
+  * ClerkSessionSync routes owner+no-shop → /shop/register?mode=finish.
+  * /shop/register finish-setup mode: account step skipped, name/phone on business step, Google identity in review, unauthenticated visitors bounced to login, SHOP_EXISTS → dashboard.
+  * /api/v1/auth/register authenticated path: Bearer owner JWT + shopless → create ONLY the shop (full hardening parity: reserved slugs, TOCTOU 409 mapping, location fallback, default price rules, audit log).
+  * Dashboard: /shops/me 404 → redirect to finish-setup (defense in depth).
+  * Verified: 6/6 API E2E checks on PostgreSQL + FULL browser walkthrough (fill → services → review → submit → working dashboard). Production /shop/login Google button verified live to the Google consent screen (agent-browser round-trip).
+- Consumer Google sign-in audited (architecture + live button verified; exchange endpoints code-verified per the Feature 6 matrix — no defects found beyond the shared finish-setup gap).
+- PAYMENT-VERIFICATION PAGE (user request): NEW /shop/payment-verification (nav: Manage → Payment setup): acceptance-mode cards (UPI QR / Cash only / UPI + Cash / Razorpay) + inline UPI ID editing; Razorpay connect/disconnect (encrypted credentials, masked status); Gmail auto-reader connect/status/disconnect; PaymentEventAudit feed.
+  * API fixes surfaced by the page: GET /shops/me now returns paymentMethods (was PATCH-only); DELETE /payment-credentials accepts ?provider=razorpay (was phonepe/paytm only — saved keys could never be removed).
+  * Verified in-browser: mode save persists server-side, Razorpay connect → masked status → disconnect (API-confirmed), 390px no-overflow, programmatic zero-clipping check, VLM screenshot review clean, no console errors.
+- UI sweep (spot checks at 390px + 1440px, no console errors, no horizontal overflow): /, /s/quickprint, /auth/login, /track, /find-a-shop (customer); /shop/orders, /shop/devices, /shop/settings, /shop/payment-verification (shopkeeper).
+- Deliverables: docs/ui-overhaul/SCREEN-INVENTORY.md + PAGE-BY-PAGE-TRACKER.md + SCREEN-INVENTORY.json (66 SaaS + 13 EXE, evidence per page).
+- DEPLOY STATUS: all commits pushed to origin/main (2af93ba login fix, 136f224 Google sign-in, db627f9 payment-verification, a9792ec inventory). Vercel has NOT deployed anything after d4f06db (00:37) — verified stalled via /shop/payment-verification 404 + login still 500. Local verification of the ENTIRE pipeline passes: full vercel-build.sh simulation against PostgreSQL (exit 0, every step green incl. the new hard gates), production next build (exit 0), tsc clean, lint 0 errors, all test suites green (auth 54/54, API routes 33/33). The stall is Vercel-side (build queue/minutes/Git integration) — invisible from this sandbox (no Vercel team access; GitHub token lacks API metadata scope). OWNER ACTION: check the Vercel dashboard build logs and re-deploy main.
+- False alarm documented: the "branches: ain]" workflow corruption was a display artifact of the tool pipeline eating "[m" sequences (od-verified: files contain "branches: [main]" and were never broken).
+
+Stage Summary:
+- SaaS: 66/66 pages accounted for (all built on the shared Clear/Skylearn system; today's fixes + new page verified desktop+mobile). PrintEXE: inventoried, BLOCKED on repo access + Windows build. Production deploy: PUSHED, awaiting Vercel pipeline unblock (owner dashboard action).
