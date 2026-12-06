@@ -33,8 +33,22 @@
  * TLS posture: reuses scripts/lib/pg-tls.mjs (sslmode=no-verify) — see
  * that file for the pg >= 8.14 precedence history.
  */
+import { setDefaultResultOrder } from 'node:dns';
+import { lookup } from 'node:dns/promises';
 import pg from 'pg';
 import { isSslDisabled, withNoVerifySsl } from './pg-tls.mjs';
+
+// Force IPv4-first DNS resolution for the whole build process.
+// Supabase's direct host (db.<ref>.supabase.co) publishes both A (IPv4)
+// and AAAA (IPv6) records. The Vercel build machine's resolver returns
+// the IPv6 address first, and Supabase's direct endpoint REFUSES IPv6
+// connections (ECONNREFUSED 2406:da18:...:5432) — so every build-time
+// pg.Client connect failed across all retries (deploy of 29669f6, build
+// log 2026-12-06 18:46). `ipv4first` makes dns.lookup() — used by both
+// net.Socket.connect and tls.connect — return the IPv4 address first,
+// so the connection lands on the working IPv4 endpoint. This is the
+// documented Node.js remedy for "IPv6 resolves first but is refused".
+setDefaultResultOrder('ipv4first');
 
 /** How long a single connect() may take before it fails fast. */
 export const BUILD_CONNECT_TIMEOUT_MS = 8000;
@@ -105,15 +119,60 @@ export function backoffDelayMs(
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
+ * Resolve the hostname in a postgres connection string to its IPv4
+ * address via string surgery (no URL reparse, so passwords and query
+ * params are untouched). Belt-and-braces behind
+ * setDefaultResultOrder('ipv4first'): if the host is already an IP,
+ * localhost, or resolution fails, the URL is returned unchanged so pg
+ * resolves it normally (ipv4first still applies). When resolution
+ * succeeds the URL's `@host:port` segment is rewritten to
+ * `@<ipv4>:port`, so pg connects to the IPv4 endpoint directly —
+ * dodging any Node version quirk where tls.connect / net.connect might
+ * still prefer the AAAA record.
+ *
+ * TLS note: sslmode=no-verify (rejectUnauthorized:false) means the cert
+ * hostname is not checked, so connecting by IP is safe. Supabase's DIRECT
+ * endpoint does not route by SNI (only the pooler/edge does), so omitting
+ * servername is correct for direct connections.
+ */
+async function resolveIpv4Host(connectionString) {
+  if (!connectionString) return connectionString;
+  // Match `@HOST:PORT` in postgresql://user:pass@host:port/db?params —
+  // the host is between the credentials '@' and the port ':'.
+  const match = connectionString.match(/@([^:/?\s]+):(\d+)/);
+  if (!match) return connectionString;
+  const host = match[1];
+  const port = match[2];
+  if (/^[\d.]+$/.test(host) || host === 'localhost') return connectionString;
+  try {
+    const result = await lookup(host, { family: 4, all: false });
+    if (result && result.address) {
+      return connectionString.replace(`@${host}:${port}`, `@${result.address}:${port}`);
+    }
+  } catch {
+    // Resolution failed — return the original URL; pg will resolve it
+    // and setDefaultResultOrder('ipv4first') still prefers IPv4.
+  }
+  return connectionString;
+}
+
+/**
  * Build a single pg.Client for build-time work: one connection (never a
  * pool), unverified TLS per pg-tls.mjs, and fail-fast timeouts so a stuck
  * connect / statement / lock does not hang the build until the shell
  * `timeout` backstop kills it.
+ *
+ * Now async: resolves the connection-string host to IPv4 first (see
+ * resolveIpv4Host) so the connection lands on Supabase's working IPv4
+ * endpoint instead of the IPv6 address that refuses connections.
+ * Callers pass this as the factory to connectWithRetry, which awaits it.
  */
-export function createBuildClient(connectionString, overrides = {}) {
+export async function createBuildClient(connectionString, overrides = {}) {
   const sslDisabled = isSslDisabled(connectionString);
+  const noVerifyUrl = withNoVerifySsl(connectionString);
+  const resolvedUrl = await resolveIpv4Host(noVerifyUrl);
   return new pg.Client({
-    connectionString: withNoVerifySsl(connectionString),
+    connectionString: resolvedUrl,
     ...(sslDisabled ? {} : { ssl: { rejectUnauthorized: false } }),
     connectionTimeoutMillis: BUILD_CONNECT_TIMEOUT_MS,
     statement_timeout: BUILD_STATEMENT_TIMEOUT_MS,
@@ -153,7 +212,9 @@ export async function connectWithRetry(
 ) {
   let lastError;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
-    const client = createClient();
+    // createClient may now be async (createBuildClient resolves IPv4
+    // before constructing the pg.Client), so await the factory.
+    const client = await createClient();
     try {
       await client.connect();
       return client;
