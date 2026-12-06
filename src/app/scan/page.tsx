@@ -7,6 +7,7 @@ import { Camera, AlertCircle, Keyboard } from 'lucide-react';
 import { ConsumerPage } from '@/components/clear/consumer-page';
 import { Input } from '@/components/clear/input';
 import { PrimaryButton, TintedButton } from '@/components/clear/button';
+import { extractOrderToken, extractShopSlug } from '@/lib/scan-tokens';
 import jsQR from 'jsqr';
 
 /**
@@ -18,42 +19,6 @@ import jsQR from 'jsqr';
  * Shared consumer shell (ConsumerPage) — the old `.x .m` / `.x .d` dual
  * canvas is gone. Camera logic and copy are unchanged.
  */
-
-const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,60}$/i;
-
-/** Extract a shop slug from a QR payload (full URL or bare slug).
- *  Returns the slug, or null if the payload is not a shop QR. */
-export function extractShopSlug(payload: string): string | null {
-  const raw = payload.trim();
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    const match = url.pathname.match(/^\/s\/([a-z0-9][a-z0-9-]{1,60})\/?$/i);
-    if (match) return match[1].toLowerCase();
-    return null;
-  } catch {
-    if (SLUG_PATTERN.test(raw)) return raw.toLowerCase();
-    return null;
-  }
-}
-
-/** Extract an order token from a QR payload (full URL or bare token).
- *  Order QR codes link to /o/[token] for tracking. Returns the token, or
- *  null if the payload is not an order QR. */
-export function extractOrderToken(payload: string): string | null {
-  const raw = payload.trim();
-  if (!raw) return null;
-  try {
-    const url = new URL(raw);
-    const match = url.pathname.match(/^\/o\/([a-f0-9]{16,64})\/?$/i);
-    if (match) return match[1].toLowerCase();
-    return null;
-  } catch {
-    // Bare token — must be a hex string (the customerToken is 128-bit hex)
-    if (/^[a-f0-9]{16,64}$/i.test(raw)) return raw.toLowerCase();
-    return null;
-  }
-}
 
 const cardClass = 'rounded-[22px] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-1';
 const cardPadClass = 'rounded-[22px] border border-[var(--hairline)] bg-[var(--surface)] p-4';
@@ -106,10 +71,13 @@ export default function ScanPage() {
           const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
           const code = jsQR(image.data, image.width, image.height, { inversionAttempts: 'dontInvert' });
           if (code?.data) {
-            const slug = extractShopSlug(code.data);
-            if (slug) { go(slug); return; }
+            // Order QRs first: a bare 6-char token also matches the slug
+            // shape, and the /o/ path (or uppercase) is what marks it an
+            // order — see src/lib/scan-tokens.ts.
             const token = extractOrderToken(code.data);
             if (token) { goToOrder(token); return; }
+            const slug = extractShopSlug(code.data);
+            if (slug) { go(slug); return; }
           }
           busy = false;
         }
@@ -131,10 +99,10 @@ export default function ScanPage() {
 
   const submitManual = (e?: React.FormEvent) => {
     e?.preventDefault();
-    const slug = extractShopSlug(manual);
-    if (slug) { setManualError(null); go(slug); return; }
     const token = extractOrderToken(manual);
     if (token) { setManualError(null); goToOrder(token); return; }
+    const slug = extractShopSlug(manual);
+    if (slug) { setManualError(null); go(slug); return; }
     setManualError('That does not look like a Printelyx shop link, order link, or code. Paste the full link (…/s/shop-name or …/o/order-token) or the shop code.');
   };
 
@@ -175,13 +143,13 @@ export default function ScanPage() {
       <div className={`${cardPadClass} mt-4`}>
         <h2 className="flex items-center gap-2 text-[15px] font-semibold text-[var(--label)]">
           <Keyboard className="size-4 text-[var(--label-2)]" aria-hidden="true" />
-          Or enter the shop code
+          Or enter the shop or order code
         </h2>
         <form onSubmit={submitManual} className="mt-3 flex flex-col gap-3">
           <Input
             id="scan-manual"
-            label="Shop link or code"
-            placeholder="printelyx.cc.cd/s/my-shop  —  or  my-shop"
+            label="Shop link, order link, or code"
+            placeholder="printelyx.cc.cd/s/my-shop  —  or  my-shop  —  or  KJDNYN"
             value={manual}
             onChange={setManual}
             autoComplete="off"
@@ -193,7 +161,7 @@ export default function ScanPage() {
           </TintedButton>
         </form>
         <p className="mt-3 text-sm text-[var(--label-2)]">
-          Every Printelyx shop page lives at <span className="font-mono">/s/&lt;shop-code&gt;</span> — the code is printed under the QR code on the shop poster.
+          Every Printelyx shop page lives at <span className="font-mono">/s/&lt;shop-code&gt;</span> — the code is printed under the QR code on the shop poster. An order code (like the one on your receipt) opens that order&apos;s tracking page instead.
         </p>
       </div>
 

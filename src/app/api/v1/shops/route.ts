@@ -1,5 +1,5 @@
 import { repos } from '@/lib/repositories';
-import { ok, fail, toAppError } from '@/lib/api/envelope';
+import { ok, fail, toAppError, withPublicCache } from '@/lib/api/envelope';
 import { withRateLimit } from '@/lib/api/with-auth';
 
 /**
@@ -96,7 +96,10 @@ export const GET = withRateLimit('shops-list', 300, 60, async (req) => {
       };
     }));
 
-    return ok({
+    // Public directory data, same for every visitor — edge-cache it so
+    // repeat loads skip the serverless function + pooler connect (~1s).
+    // Errors (fail path below) are NOT cached. See withPublicCache.
+    return withPublicCache(ok({
       shops: withStatus.map((s) => ({
         id: s.id,
         name: s.name,
@@ -121,7 +124,7 @@ export const GET = withRateLimit('shops-list', 300, 60, async (req) => {
         },
       })),
       pagination: { limit, offset, hasNext, total },
-    });
+    }));
   } catch (cause) {
     return fail(toAppError(cause));
   }

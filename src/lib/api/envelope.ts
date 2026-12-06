@@ -25,6 +25,37 @@ export function ok<T>(data: T, meta?: Record<string, unknown>): NextResponse<Api
   return NextResponse.json({ success: true, data, ...(meta ? { meta } : {}) });
 }
 
+/**
+ * Mark a public, unauthenticated success response as edge-cacheable.
+ *
+ * Use ONLY on public GET list endpoints whose response is the same for
+ * every visitor (no per-user data, no auth): the Vercel edge then serves
+ * repeat loads without invoking the serverless function at all — which is
+ * where the ~1s per-request cost lives (function cold start + Supabase
+ * pooler connect, not the query itself).
+ *
+ * `max-age=0` keeps browsers revalidating against the edge (not the
+ * origin); `s-maxage` is the edge freshness lifetime;
+ * `stale-while-revalidate` lets the edge answer stale while it refreshes
+ * in the background, so a burst of list loads never queues behind one
+ * slow revalidation.
+ *
+ * Correctness: a new/changed shop — or a changed queue/wait estimate —
+ * can take up to s-maxage (60s here) to appear in the directory.
+ * Never apply to error responses (fail()) or authenticated routes.
+ */
+export function withPublicCache(
+  res: NextResponse,
+  sMaxAge = 60,
+  staleWhileRevalidate = 300,
+): NextResponse {
+  res.headers.set(
+    'Cache-Control',
+    `public, max-age=0, s-maxage=${sMaxAge}, stale-while-revalidate=${staleWhileRevalidate}`,
+  );
+  return res;
+}
+
 /** 201 created. */
 export function created<T>(data: T): NextResponse<ApiEnvelope<T>> {
   return NextResponse.json({ success: true, data }, { status: 201 });
