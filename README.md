@@ -31,9 +31,10 @@ This phase ships:
 | Adapter-pattern deep-dive + swap walk-through | `ARCHITECTURE.md` |
 | Package README | `packages/core/README.md` |
 
-The interactive `/` route is a **live explorer** of this foundation: it renders
-the architecture tree, the adapter swap matrix, and a working pricing
-calculator that calls the **real** `priceFile()` engine (no mocks).
+The interactive `/` route is the product landing page. The app's main
+surfaces are the customer order flow (`/s/{shopSlug}`), the shopkeeper
+portal (`/shop`), the admin console (`/admin`), order tracking (`/track`)
+and the print-agent device flow (`/o/{token}`).
 
 ---
 
@@ -91,20 +92,19 @@ cd mini-services/realtime-service && bun --hot index.ts &
 cd mini-services/print-agent && PRINT_AGENT_DEMO=1 bun src/index.ts start
 
 # 7. (optional) seed the demo shop standalone
-bun run scripts/seed.ts
+bun run db:seed
 
 # 8. (optional) load test (needs k6 installed)
 k6 run load-test.js --env BASE_URL=http://localhost:81
 ```
 
-The `/` route shows **all seven phases live**:
-- the **customer phone** (Phase 4) — mobile-framed upload→pay→status wizard;
-- the **shop dashboard** (Phase 5) — WebSocket-driven queue + analytics + QR + settings;
-- the **payments explorer** (Phase 3) — real PhonePe/Paytm signature verification round-trips;
-- the **backend explorer** (Phase 2) — drive the full API lifecycle;
-- the **observability & deploy** panel (Phase 7) — live health/metrics + a load-test runner;
-- the **pricing calculator** (Phase 1) — calls the real `priceFile()` engine;
-- the architecture diagram + adapter swap matrix.
+The main surfaces of the app:
+- **Customer order flow** — `/s/{shopSlug}`: upload → configure → pay → track;
+- **Shopkeeper portal** — `/shop`: dashboard, orders, devices, staff, settings;
+- **Admin console** — `/admin`: shops, users, subscriptions, analytics;
+- **Order tracking** — `/track` and customer order links `/o/{token}`;
+- **Architecture**: `packages/core` domain + adapter interfaces, `packages/adapters`
+  concrete providers, selected by env vars (see the swap guide below).
 
 ---
 

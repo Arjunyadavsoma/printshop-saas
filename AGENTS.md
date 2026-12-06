@@ -31,20 +31,6 @@ Located at `/home/z/my-project/skills/` and exposed via the Z.ai Code `Skill` to
 - `image-search` — find real images from the web
 - `skill-creator` — create new skills
 
-## Compatibility note
-
-**Impeccable v4.12.0 is installed** (2026-11-29, official CLI `npx
-impeccable install --providers=claude,codex,antigravity --scope=project`):
-`.agents/skills/impeccable/` (Codex), `.agent/skills/impeccable/` (Google
-Antigravity), and `agent/skills/impeccable/` (this harness) are committed;
-`.claude/skills/impeccable/` exists locally only (`.claude` is gitignored).
-Design context lives at the repo root: `PRODUCT.md` (product truth,
-shopkeeper scope) and `DESIGN.md` (steel-blue / blue-violet shopkeeper
-system), with the `.impeccable/design.json` sidecar. Use its command
-vocabulary (critique / audit / polish / bolder / quieter / colorize /
-typeset / layout / adapt / harden / document / …) for frontend design work;
-in this harness, read `agent/skills/impeccable/SKILL.md` and follow it.
-
 Other external Claude Code-format skills (frontend-design, UI UX Pro Max,
 vercel-labs/agent-skills, obra/superpowers, anthropics/skills webapp-testing)
 are **not installed** — they require Claude Code's skill loader. See

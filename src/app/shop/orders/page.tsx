@@ -62,6 +62,14 @@ type MobileTab = 'waiting' | 'held' | 'printing' | 'done';
 type DesktopView = 'table' | 'kanban';
 type Column = 'awaiting' | 'queued' | 'printing' | 'ready';
 
+// Desktop kanban board columns (key → bucket in `buckets`, label → column header).
+const COLUMN_DEFS: { key: Column; label: string }[] = [
+  { key: 'awaiting', label: 'Awaiting payment' },
+  { key: 'queued', label: 'Queued' },
+  { key: 'printing', label: 'Printing' },
+  { key: 'ready', label: 'Ready / collected' },
+];
+
 function bucketFor(status: OrderRow['status']): Column | null {
   switch (status) {
     case 'awaiting_payment':
