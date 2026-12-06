@@ -24,7 +24,9 @@ export const GET = withRateLimit<{ token: string }>(
   async (_req: NextRequest, ctx: { params: Promise<{ token: string }> }) => {
     try {
       const { token } = await ctx.params;
-      if (!token || token.length < 8) throw new NotFoundError('Order not found');
+      // No minimum-length guard: live tokens include 6-char short codes
+      // (KJDNYN). The customerToken lookup below is the real validation.
+      if (!token) throw new NotFoundError('Order not found');
 
       const order = await getContainer().db.findOne<{ id: string; customerToken: string }>(
         'order',
