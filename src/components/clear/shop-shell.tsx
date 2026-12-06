@@ -116,6 +116,26 @@ function isActivePath(activePath: string, href: string): boolean {
   return activePath === href || activePath.startsWith(href + '/');
 }
 
+/**
+ * Which shopkeeper bottom tab is active for a /shop/* path.
+ * Home / Orders / Payments / Devices match their own tab (prefix match,
+ * so /shop/orders/123 still lights up Orders); every other /shop/*
+ * page — Customers, Services, Reports, Staff, Billing, Payment setup,
+ * Print Jobs, walk-in, setup, QR poster, Settings — falls under "more",
+ * so the bar never shows no active destination inside the portal.
+ * Non-/shop/* paths return null (no tab).
+ */
+export function activeShopBottomTab(
+  activePath: string,
+): '/shop/dashboard' | '/shop/orders' | '/shop/payments' | '/shop/devices' | 'more' | null {
+  if (!activePath.startsWith('/shop/')) return null;
+  if (isActivePath(activePath, '/shop/orders')) return '/shop/orders';
+  if (isActivePath(activePath, '/shop/payments')) return '/shop/payments';
+  if (isActivePath(activePath, '/shop/devices')) return '/shop/devices';
+  if (isActivePath(activePath, '/shop/dashboard')) return '/shop/dashboard';
+  return 'more';
+}
+
 /* ------------------------------------------------------------------ */
 /* Sidebar count pill (shopkeeper tokens, not consumer Badge)          */
 /* ------------------------------------------------------------------ */
@@ -386,7 +406,15 @@ export function ShopBottomTabBar({
     >
       <div className="flex items-stretch justify-around">
         {tabs.map((tab) => {
-          const isActive = isActivePath(activePath, tab.href);
+          // "More" is the catch-all: it is active on every /shop/* page
+          // that has no dedicated tab (Customers, Services, Reports,
+          // Staff, Billing, Payment setup, Print Jobs, walk-in, setup,
+          // QR poster, …) as well as on /shop/settings itself, so the
+          // bar never shows no active destination inside the portal.
+          const isActive =
+            tab.href === '/shop/settings'
+              ? activeShopBottomTab(activePath) === 'more'
+              : activeShopBottomTab(activePath) === tab.href;
           const Icon = tab.icon;
           return (
             <Link

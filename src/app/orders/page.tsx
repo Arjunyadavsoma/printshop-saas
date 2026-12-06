@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ConsumerPage } from '@/components/clear/consumer-page';
+import { StatusPill } from '@/components/clear/status-pill';
 import {
   readRecentOrders, forgetOrder, type RecentOrderSummary,
 } from '@/lib/customer/recent-orders';
@@ -10,15 +11,6 @@ import { mapToPill, statusLabel } from '@/lib/customer/order-status-mapping';
 import { useApiClient } from '@/components/portal/use-api-client';
 
 const OTP_ENABLED = process.env.NEXT_PUBLIC_OTP_ENABLED === 'true';
-
-/** Status chip class — maps pill status to the Clear chip colours */
-function chipFor(status: string): string {
-  const pill = mapToPill(status);
-  if (pill === 'ready' || pill === 'collected') return 'chip ok';
-  if (pill === 'error') return 'chip rd';
-  if (pill === 'pending' || pill === 'printing') return 'chip a';
-  return 'chip';
-}
 
 const cardClass = 'rounded-[22px] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-1';
 
@@ -103,7 +95,7 @@ export default function MyOrdersPage() {
               <span>{o.orderNumber ? `Order ${o.orderNumber}` : o.shopName}<small>{o.shopName}{o.totalPaise != null ? `, ₹${Math.round(o.totalPaise / 100)}` : ''}</small></span>
             </Link>
             <span className="v flex items-center gap-2">
-              <span className={chipFor(o.status)}>{statusLabel(o.status)}</span>
+              <StatusPill status={mapToPill(o.status)} label={statusLabel(o.status)} />
               <button type="button" onClick={() => onForget(o.token)} aria-label={`Remove ${o.orderNumber ?? 'this order'}`} className="text-[13px] font-semibold text-[var(--danger)]">Remove</button>
             </span>
           </div>
@@ -132,7 +124,7 @@ export default function MyOrdersPage() {
                     <span>{o.orderNumber ? `Order ${o.orderNumber}` : o.shopName}<small>{o.shopName}{o.totalAmountPaise != null ? `, ₹${Math.round(o.totalAmountPaise / 100)}` : ''}</small></span>
                   </Link>
                   <span className="v flex items-center gap-2">
-                    <span className={chipFor(o.status)}>{statusLabel(o.status)}</span>
+                    <StatusPill status={mapToPill(o.status)} label={statusLabel(o.status)} />
                   </span>
                 </div>
               ))}

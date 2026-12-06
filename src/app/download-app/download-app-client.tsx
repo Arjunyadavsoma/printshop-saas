@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
+import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
 import {
   Card,
   CardContent,
@@ -247,7 +248,7 @@ export function DownloadAppClient() {
         </div>
       </main>
       <footer className="border-t border-border bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-6 text-sm text-muted-foreground sm:px-6">
+        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-6 pb-[calc(88px+env(safe-area-inset-bottom))] text-sm text-muted-foreground sm:px-6 lg:pb-6">
           <Link href="/" className="hover:text-foreground">Find a shop</Link>
           <Link href="/how-it-works" className="hover:text-foreground">How it works</Link>
           <Link href="/pricing" className="hover:text-foreground">Pricing</Link>
@@ -259,6 +260,10 @@ export function DownloadAppClient() {
           <Link href="/refund-policy" className="hover:text-foreground">Refund policy</Link>
         </div>
       </footer>
+      {/* Mobile bottom navigation, same as every other public page. The
+          footer above carries 88px of bottom padding on mobile so its
+          links clear the 64px tab bar. */}
+      <ConsumerTabBar />
     </div>
   );
 }

@@ -10,8 +10,9 @@ import { Home, MapPin, QrCode, ReceiptText, User } from 'lucide-react';
  *
  *   Home · Near Me · Scan QR (raised centre action) · Orders · Profile
  *
- * Rendered by CustomerShell so shop landing, order tracking, orders,
- * scan, profile and the home page all share one navigation model. The
+ * Rendered by ConsumerPage (and InfoShell, find-a-shop, the homepage
+ * and download-app) so shop landing, order tracking, orders, scan,
+ * profile and the home page all share one navigation model. The
  * centre Scan tab is visually elevated (raised accent circle) per the
  * reference design.
  */
@@ -61,6 +62,7 @@ export function ConsumerTabBar() {
                 <Link
                   href={tab.href}
                   aria-label="Scan QR code"
+                  aria-current={isActive ? 'page' : undefined}
                   className="flex size-12 -translate-y-3 flex-col items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)] shadow-lg"
                 >
                   <QrCode className="size-6" strokeWidth={1.75} aria-hidden="true" />
