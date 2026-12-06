@@ -21,10 +21,77 @@
 #       DATABASE_URL='postgresql://postgres:PASS@db.PROJECT.supabase.co:5432/postgres' \
 #       bunx prisma migrate deploy
 #
+# CONNECTION HARDENING (2026-12-06, deploy dpl_8ASD): the auth-critical
+# ensure step failed with EMAXCONNSESSION — the session-mode pooler has
+# 15 slots, shared with live serverless functions. A retry 4 minutes
+# later succeeded, so this is transient contention. The build now:
+#   - prefers DIRECT_DATABASE_URL (direct db.<ref>.supabase.co:5432 URL,
+#     set as a Vercel env var) for ALL build-time DB access, bypassing
+#     the pooler entirely; falls back to DATABASE_URL when absent;
+#   - caps Prisma CLI commands at connection_limit=2 (default is
+#     2*CPUs+1 per command);
+#   - retries transient connect failures with exponential backoff +
+#     jitter, in the node tools (scripts/lib/pg-build-db.mjs) and in the
+#     shell loops below (backoff_sleep), instead of fixed 15s sleeps;
+#   - gives each ensure step a 90s shell timeout (the node client fails
+#     fast on its own via connect/statement/lock timeouts).
+# The auth-critical hard gate and the verify-auth-schema hard gate are
+# unchanged: they still FATAL when the schema genuinely can't be ensured.
+# Transaction-mode pooler was evaluated and NOT used: it would need a
+# Supabase dashboard change (out of scope — no pooler settings are
+# changed), and the direct connection achieves the same bypass with no
+# dashboard change. The ensure SQL is transaction-mode safe anyway (no
+# CONCURRENTLY / SET / LISTEN / temp tables / advisory locks), so a
+# future switch would not need SQL changes.
+#
 # This script is called by vercel.json's buildCommand.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."  # repo root
+
+# ── Build-time DB connection helpers (2026-12-06 hardening) ──
+# Deploy dpl_8ASD failed at the auth-critical ensure step with
+# EMAXCONNSESSION: Supabase's session-mode pooler has 15 slots and the
+# build's connections compete with live serverless functions holding
+# pooled connections. A retry 4 minutes later succeeded — transient
+# contention, not a broken schema. The build therefore (a) prefers
+# DIRECT_DATABASE_URL when set (a direct db.<ref>.supabase.co:5432 URL
+# that bypasses the pooler entirely), (b) caps Prisma CLI commands at
+# connection_limit=2 instead of Prisma's default 2*CPUs+1 pool, and
+# (c) retries with exponential backoff + jitter instead of fixed 15s
+# sleeps (fixed sleeps re-collide with the same busy period; jitter
+# desynchronizes retries from other deploys/traffic). The node-side
+# tools (run-sql-file.mjs, verify-auth-schema.mjs) add their own
+# connect retry + connect/statement/lock timeouts — see
+# scripts/lib/pg-build-db.mjs. Nothing here changes the production
+# DATABASE_URL value or any Supabase pooler setting.
+
+# Sleep with exponential backoff + jitter between DB retries.
+# ATTEMPT is 1-based: 5s, 10s, 20s (capped at 60s) + 0-4s jitter.
+backoff_sleep() {
+  local attempt="$1"
+  local base=$(( 5 * (1 << (attempt - 1)) ))
+  [ "$base" -gt 60 ] && base=60
+  local delay=$(( base + (RANDOM % 5) ))
+  echo "  … waiting ${delay}s before retry (backoff, attempt ${attempt})..."
+  sleep "$delay"
+}
+
+# Echo the URL with Prisma's connection_limit param set to LIMIT
+# (replaced when already present). The URL is never printed to the log
+# by any other command — this function's output goes only into a
+# variable via command substitution.
+with_connection_limit() {
+  local url="$1" limit="$2"
+  [ -z "$url" ] && return 0
+  if [[ "$url" =~ [?\&]connection_limit= ]]; then
+    echo "$url" | sed -E 's/([?&])connection_limit=[^&]*/\1connection_limit='"$limit"'/'
+  elif [[ "$url" == *\?* ]]; then
+    echo "${url}&connection_limit=${limit}"
+  else
+    echo "${url}?connection_limit=${limit}"
+  fi
+}
 
 echo "→ Vercel build starting..."
 URL_PROTOCOL=$(echo "${DATABASE_URL:-}" | sed -E 's/^([a-z]+):\/\/.*/\1/')
@@ -56,6 +123,22 @@ if [ "${VERCEL:-}" = "1" ] || [ "${CI:-}" = "1" ] || [ "${NODE_ENV:-}" = "produc
   fi
 fi
 
+# ── Build-time DB URL selection (2026-12-06 hardening) ──
+# DIRECT_DATABASE_URL (optional Vercel env var) is a DIRECT (non-pooled)
+# Postgres URL — same credentials, host db.duyharicyurufmsjyhgs.supabase.co,
+# port 5432. All build-time DB access uses it when present:
+# run-sql-file.mjs and verify-auth-schema.mjs resolve it themselves, and
+# the Prisma commands below get it via BUILD_DB_URL. When absent,
+# everything falls back to DATABASE_URL exactly as before. The runtime
+# app keeps using the pooled DATABASE_URL — this affects the build only.
+if [ -n "${DIRECT_DATABASE_URL:-}" ]; then
+  echo "  build DB: DIRECT_DATABASE_URL set — direct connection, bypasses the 15-slot pooler"
+  BUILD_DB_URL="${DIRECT_DATABASE_URL}"
+else
+  echo "  build DB: pooled DATABASE_URL (no DIRECT_DATABASE_URL — set it in Vercel to bypass the pooler)"
+  BUILD_DB_URL="${DATABASE_URL:-}"
+fi
+
 # ── 1. Generate Prisma client ──
 echo "→ Generating Prisma client..."
 bunx prisma generate 2>&1 | tail -3
@@ -68,17 +151,18 @@ echo "  ✓ Prisma client generated"
 # client that SELECTs User.isAdmin/isSuperAdmin/adminPermissions while both
 # schema-sync steps below failed silently — every login in production
 # returned 500 INTERNAL_ERROR (Prisma P2022) until this gate existed.
-if [ -n "${DATABASE_URL:-}" ]; then
+# Either URL suffices: run-sql-file.mjs resolves DIRECT_DATABASE_URL first.
+if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
   echo "→ Ensuring AUTH-CRITICAL schema (User admin columns + RefreshToken)..."
   AUTH_SQL_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-auth-critical.sql 2>&1 | tail -20; then
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-auth-critical.sql 2>&1 | tail -20; then
       echo "  ✓ Auth-critical schema present (attempt ${ATTEMPT})"
       AUTH_SQL_OK=1
       break
     fi
-    echo "  ⚠ auth-critical ensure attempt ${ATTEMPT} failed — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ auth-critical ensure attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   # NOT swallowed: without these objects EVERY login 500s. A build that
   # cannot guarantee them must fail loudly instead of shipping broken
@@ -96,9 +180,14 @@ fi
 # Validation errors hard-fail; connection/timeout failures are logged and
 # the build continues (idempotent migration SQL — see header).
 echo "→ Applying pending database migrations (30s timeout)..."
-if [ -n "${DATABASE_URL:-}" ]; then
+# Either URL suffices: the tools resolve DIRECT_DATABASE_URL first.
+if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
   MIGRATE_LOG=$(mktemp)
-  if timeout 30 bunx prisma migrate deploy >"${MIGRATE_LOG}" 2>&1; then
+  # Bounded to connection_limit=2 on BUILD_DB_URL (direct when set, else
+  # pooled): Prisma's default pool is 2*CPUs+1 connections per command,
+  # which on a Vercel builder competes with live traffic for the 15
+  # pooler slots. Migrate deploy runs strictly serially, so 2 is plenty.
+  if timeout 30 env DATABASE_URL="$(with_connection_limit "$BUILD_DB_URL" 2)" bunx prisma migrate deploy >"${MIGRATE_LOG}" 2>&1; then
     echo "  ✓ Migrations applied successfully"
   else
     EXIT_CODE=$?
@@ -126,13 +215,13 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Ensuring upload-session tables (idempotent SQL)..."
   SQL_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-upload-tables.sql 2>&1 | tail -20; then
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-upload-tables.sql 2>&1 | tail -20; then
       echo "  ✓ Upload-session tables present (attempt ${ATTEMPT})"
       SQL_OK=1
       break
     fi
-    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   if [ "$SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not create upload-session tables — uploads fall back to in-process storage."
@@ -149,13 +238,13 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Ensuring customer-account tables (idempotent SQL)..."
   CUSTOMER_SQL_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-customer-tables.sql 2>&1 | tail -20; then
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-customer-tables.sql 2>&1 | tail -20; then
       echo "  ✓ Customer-account tables present (attempt ${ATTEMPT})"
       CUSTOMER_SQL_OK=1
       break
     fi
-    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   if [ "$CUSTOMER_SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not create customer-account tables — customer Google sign-in will fail until they exist."
@@ -169,13 +258,13 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Ensuring refund + payment-idempotency tables (idempotent SQL)..."
   REFUND_SQL_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-refund-tables.sql 2>&1 | tail -20; then
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-refund-tables.sql 2>&1 | tail -20; then
       echo "  ✓ Refund + payment-idempotency tables present (attempt ${ATTEMPT})"
       REFUND_SQL_OK=1
       break
     fi
-    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   if [ "$REFUND_SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not create refund tables — refund flow will fail until they exist."
@@ -185,13 +274,13 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Ensuring Gmail + reconciliation tables (idempotent SQL)..."
   GMAIL_SQL_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-gmail-reconciliation-tables.sql 2>&1 | tail -20; then
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-gmail-reconciliation-tables.sql 2>&1 | tail -20; then
       echo "  ✓ Gmail + reconciliation tables present (attempt ${ATTEMPT})"
       GMAIL_SQL_OK=1
       break
     fi
-    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   if [ "$GMAIL_SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not create Gmail tables — Gmail reconciliation will fail until they exist."
@@ -206,13 +295,13 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Ensuring PrintAgent.machineId column + dedupe index (idempotent SQL)..."
   PRINTAGENT_SQL_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-printagent-machineid.sql 2>&1 | tail -20; then
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-printagent-machineid.sql 2>&1 | tail -20; then
       echo "  ✓ PrintAgent.machineId column + index present (attempt ${ATTEMPT})"
       PRINTAGENT_SQL_OK=1
       break
     fi
-    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   if [ "$PRINTAGENT_SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not add PrintAgent.machineId — device registration will fail until it exists."
@@ -229,13 +318,13 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Ensuring Phase B–G schema (sync outbox, printer config, catalogue, promotions, billing)..."
   PHASE_SQL_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 60 bun scripts/run-sql-file.mjs scripts/ensure-phase-bc-defg-tables.sql 2>&1 | tail -20; then
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-phase-bc-defg-tables.sql 2>&1 | tail -20; then
       echo "  ✓ Phase B–G schema present (attempt ${ATTEMPT})"
       PHASE_SQL_OK=1
       break
     fi
-    echo "  ⚠ Phase B–G ensure attempt ${ATTEMPT} failed — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ Phase B–G ensure attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   if [ "$PHASE_SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not ensure Phase B–G tables — sync/billing/subscription routes will fail until they exist."
@@ -248,13 +337,13 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Ensuring Order (shopId, customerToken) unique index..."
   ORDER_SQL_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 30 bun scripts/run-sql-file.mjs scripts/ensure-order-token-unique.sql 2>&1 | tail -20; then
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-order-token-unique.sql 2>&1 | tail -20; then
       echo "  ✓ Order unique-index ensure complete (attempt ${ATTEMPT})"
       ORDER_SQL_OK=1
       break
     fi
-    echo "  ⚠ Order unique-index ensure attempt ${ATTEMPT} failed — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ Order unique-index ensure attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   if [ "$ORDER_SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not ensure the Order unique index — db push will keep reporting drift."
@@ -273,13 +362,14 @@ if [ -n "${DATABASE_URL:-}" ]; then
   echo "→ Syncing Prisma schema (db push, additive, up to 3 attempts)..."
   PUSH_OK=0
   for ATTEMPT in 1 2 3; do
-    if timeout 60 bunx prisma db push --skip-generate 2>&1 | tail -6; then
+    # Same bounded connection as migrate deploy above (see comment there).
+    if timeout 60 env DATABASE_URL="$(with_connection_limit "$BUILD_DB_URL" 2)" bunx prisma db push --skip-generate 2>&1 | tail -6; then
       echo "  ✓ Schema in sync (attempt ${ATTEMPT})"
       PUSH_OK=1
       break
     fi
-    echo "  ⚠ db push attempt ${ATTEMPT} failed (data-loss refusal or connection issue) — retrying in 15s..."
-    sleep 15
+    echo "  ⚠ db push attempt ${ATTEMPT} failed (data-loss refusal or connection issue) — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
   done
   if [ "$PUSH_OK" -ne 1 ]; then
     echo "  ⚠ db push skipped — residual drift (see the warnings above; the ensure"
@@ -296,7 +386,7 @@ if [ -n "${DATABASE_URL:-}" ]; then
   # last line of defence — it exits 1 (fails the build) on any missing
   # object, even if an ensure step above wrongly reported success.
   echo "→ Verifying auth-path schema (HARD GATE)..."
-  if ! timeout 30 bun scripts/verify-auth-schema.mjs; then
+  if ! timeout 90 bun scripts/verify-auth-schema.mjs; then
     echo "  ✗ FATAL: auth-path schema verification FAILED — refusing to deploy broken auth."
     exit 1
   fi

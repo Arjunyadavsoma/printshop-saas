@@ -22,15 +22,19 @@
  *
  * Usage: bun scripts/verify-auth-schema.mjs
  *   exits 0 = schema present; exits 1 = missing objects (fails the build).
- *   Skipped (exit 0) when DATABASE_URL is unset so local/preview builds
- *   without a database still work — mirroring vercel-build.sh's gating.
+ *   Skipped (exit 0) when neither DIRECT_DATABASE_URL nor DATABASE_URL is
+ *   set so local/preview builds without a database still work — mirroring
+ *   vercel-build.sh's gating.
  */
-import pg from 'pg';
-import { isSslDisabled, withNoVerifySsl } from './lib/pg-tls.mjs';
+import {
+  connectWithRetry,
+  createBuildClient,
+  resolveBuildConnectionString,
+} from './lib/pg-build-db.mjs';
 
-const connectionString = process.env.DATABASE_URL;
+const { connectionString } = resolveBuildConnectionString();
 if (!connectionString) {
-  console.log('  (verify-auth-schema: DATABASE_URL not set — skipping gate)');
+  console.log('  (verify-auth-schema: neither DIRECT_DATABASE_URL nor DATABASE_URL is set — skipping gate)');
   process.exit(0);
 }
 
@@ -41,17 +45,35 @@ if (!connectionString) {
 // chain"). Prisma's engine doesn't trip on them, so this gate must not
 // either — otherwise the verification step itself would fail every build
 // the same way the ensure step did.
-const sslDisabled = isSslDisabled(connectionString);
-const client = new pg.Client({
-  connectionString: withNoVerifySsl(connectionString),
-  ...(sslDisabled ? {} : { ssl: { rejectUnauthorized: false } }),
-});
+//
+// Connection hardening (2026-12-06, dpl_8ASD EMAXCONNSESSION): connect
+// retries with exponential backoff + jitter on transient pool-exhaustion
+// errors, via scripts/lib/pg-build-db.mjs, and DIRECT_DATABASE_URL support
+// (direct connection bypassing the pooler when set). The HARD GATE is
+// unchanged: a successful connection that finds missing schema still
+// exits 1, and a connection that never establishes after retries also
+// exits 1 — only the *transient* failure mode is retried, never the
+// verdict. The pg client is created inside pg-build-db.mjs.
 
 const missing = [];
 
+let client;
 try {
-  await client.connect();
+  client = await connectWithRetry(() => createBuildClient(connectionString), {
+    onRetry: (attempt, err, delayMs) => {
+      console.error(
+        `  ⚠ verify-auth-schema: connect attempt ${attempt} failed (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delayMs / 1000)}s...`,
+      );
+    },
+  });
+} catch (err) {
+  console.error(
+    `  ✗ verify-auth-schema: database check failed: ${err instanceof Error ? err.message : String(err)}`,
+  );
+  process.exit(1);
+}
 
+try {
   // 1. The three Phase-D admin-permission columns on "User".
   const columns = await client.query(`
     SELECT column_name

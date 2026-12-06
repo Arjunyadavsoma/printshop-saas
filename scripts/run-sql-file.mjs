@@ -1,5 +1,6 @@
 /**
- * Minimal SQL file runner — executes a .sql file against DATABASE_URL.
+ * Minimal SQL file runner — executes a .sql file against the build-time
+ * database connection.
  *
  * Why not `prisma db execute`: the bunx-resolved Prisma CLI version varies
  * between environments (6.19.2 locally on Vercel, 8.x if bunx fetches
@@ -26,11 +27,24 @@
  * exiting, so a future failure is diagnosable from the build log instead
  * of a bare crash banner.
  *
+ * Connection hardening (2026-12-06, deploy dpl_8ASD failed with
+ * EMAXCONNSESSION — the 15-slot session-mode pooler was fully busy with
+ * live serverless connections): connection setup lives in
+ * scripts/lib/pg-build-db.mjs — a single client (never a pool) with
+ * connect/statement/lock timeouts, connect retries with exponential
+ * backoff + jitter on transient pool-exhaustion errors, and
+ * DIRECT_DATABASE_URL support (a direct db.<ref>.supabase.co:5432 URL
+ * bypasses the pooler entirely when set in Vercel env; falls back to
+ * DATABASE_URL when absent).
+ *
  * Usage: bun scripts/run-sql-file.mjs <file.sql>
  */
 import { readFileSync } from 'node:fs';
-import pg from 'pg';
-import { isSslDisabled, withNoVerifySsl } from './lib/pg-tls.mjs';
+import {
+  connectWithRetry,
+  createBuildClient,
+  resolveBuildConnectionString,
+} from './lib/pg-build-db.mjs';
 
 const file = process.argv[2];
 if (!file) {
@@ -39,18 +53,34 @@ if (!file) {
 }
 const sql = readFileSync(file, 'utf8');
 
-const rawConnectionString = process.env.DATABASE_URL;
-const sslDisabled = isSslDisabled(rawConnectionString);
-const client = new pg.Client({
-  // The URL must carry sslmode=no-verify itself: pg >= 8.14 lets the URL's
-  // sslmode override the config ssl below, so normalizing the URL is the
-  // only way to land on unverified TLS with current pg. The config ssl is
-  // kept for older pg where config-over-URL still holds.
-  connectionString: withNoVerifySsl(rawConnectionString),
-  ...(sslDisabled ? {} : { ssl: { rejectUnauthorized: false } }),
-});
+const { connectionString, source } = resolveBuildConnectionString();
+if (!connectionString) {
+  console.error('  ✗ failed: neither DIRECT_DATABASE_URL nor DATABASE_URL is set');
+  process.exit(1);
+}
+if (source === 'DIRECT_DATABASE_URL') {
+  console.log('  (build DB: direct connection — bypasses the pooler)');
+} else {
+  console.log('  (build DB: pooled DATABASE_URL — set DIRECT_DATABASE_URL in Vercel to bypass the pooler)');
+}
+
+let client;
 try {
-  await client.connect();
+  client = await connectWithRetry(() => createBuildClient(connectionString), {
+    onRetry: (attempt, err, delayMs) => {
+      console.error(
+        `  ⚠ connect attempt ${attempt} failed (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delayMs / 1000)}s...`,
+      );
+    },
+  });
+} catch (err) {
+  console.error(
+    `  ✗ failed ${file}: could not connect: ${err instanceof Error ? err.message : String(err)}`,
+  );
+  process.exit(1);
+}
+
+try {
   await client.query(sql);
   console.log(`  ✓ applied ${file}`);
 } catch (err) {
