@@ -7,8 +7,10 @@ import { activeShopBottomTab } from './shop-shell';
  * Bottom-nav active-state contracts (design-consistency workstream).
  *
  * Consumer tab bar: every consumer route maps to exactly one of the five
- * tabs, so the bar never shows no active destination — tracking and shop
- * pages count as Home, unknown public paths fall back to Home.
+ * tabs, so the bar never shows no active destination — tracking and order
+ * pages count as Orders (the Dec 2026 app-screen redesign lights up the
+ * Orders tab on /o/* and /track, matching the Track-order reference screen),
+ * shop pages fall back to Home, unknown public paths fall back to Home.
  *
  * Shopkeeper tab bar: the four dedicated tabs match their own section
  * (prefix match, so /shop/orders/123 still lights up Orders); every
@@ -18,16 +20,16 @@ import { activeShopBottomTab } from './shop-shell';
 describe('activeConsumerTab', () => {
   it('maps the five tab roots', () => {
     expect(activeConsumerTab('/')).toBe('home');
-    expect(activeConsumerTab('/find-a-shop')).toBe('near-me');
+    expect(activeConsumerTab('/find-a-shop')).toBe('shops');
     expect(activeConsumerTab('/scan')).toBe('scan');
     expect(activeConsumerTab('/orders')).toBe('orders');
-    expect(activeConsumerTab('/profile')).toBe('profile');
+    expect(activeConsumerTab('/profile')).toBe('account');
   });
 
-  it('counts tracking + shop pages as Home', () => {
-    expect(activeConsumerTab('/o/KJDNYN')).toBe('home');
-    expect(activeConsumerTab('/track')).toBe('home');
-    expect(activeConsumerTab('/track?token=KJDNYN')).toBe('home');
+  it('counts tracking + order pages as Orders', () => {
+    expect(activeConsumerTab('/o/KJDNYN')).toBe('orders');
+    expect(activeConsumerTab('/track')).toBe('orders');
+    expect(activeConsumerTab('/track?token=KJDNYN')).toBe('orders');
     expect(activeConsumerTab('/s/arjun-print-hub')).toBe('home');
   });
 

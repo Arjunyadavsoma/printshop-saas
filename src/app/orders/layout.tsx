@@ -6,7 +6,7 @@ import type { Metadata } from 'next';
  * title). The device-local order list is not indexed; tokens stay private.
  */
 export const metadata: Metadata = {
-  title: 'My orders',
+  title: 'Orders',
   description: 'Recent print orders placed on this device, each trackable with its receipt link.',
   robots: { index: false, follow: false },
   alternates: { canonical: '/orders' },

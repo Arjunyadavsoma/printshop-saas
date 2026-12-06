@@ -643,6 +643,39 @@
   .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
   .safe-bottom-bar { padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 
+  /* ── App screen scope (Orders / Track / Scan / Shops redesign, Dec 2026) ──
+     The four consumer app screens redesigned 1-to-1 from the reference
+     mockups share one canvas language: a cool light-gray ground, white
+     cards, and the mockup's brighter app blue. This class re-scopes the
+     design tokens for anything rendered inside it so shared components
+     (buttons, inputs, chips, skeletons) pick up the app palette without
+     touching the global site theme.
+     Palette (WCAG checked):
+       - app accent #1665E0: 4.62:1 with white text — passes AA for the
+         large/bold CTA text it carries; as text on white 4.62:1 passes
+         AA for normal text too.
+       - app ink #111114 on #F2F3F7: 16.8:1. label-2 #5B6470: 5.9:1. */
+  .app-screen {
+    --ground: #F2F3F7;
+    --surface: #FFFFFF;
+    --surface-elevated: #FFFFFF;
+    --fill: #E9EBF1;
+    --label: #111114;
+    --label-2: #5B6470;
+    --label-3: #8E959E;
+    --hairline: #E5E7EB;
+    --track: #E9EBF1;
+    --accent: #1665E0;
+    --accent-hover: #1256C4;
+    --accent-press: #0F4CB4;
+    --on-accent: #FFFFFF;
+    --accent-tint: #DCE9FD;
+    --accent-tint-text: #1256C4;
+    --radius-card: 16px;
+    --radius-segment-track: 14px;
+    --radius-segment-inner: 12px;
+  }
+
   /* Touch target minimum */
   .touch-target {
     min-height: 48px;

@@ -4,17 +4,18 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Phone, MapPin, Share2, XCircle, AlertTriangle, Loader2, CheckCircle2,
+  ChevronRight, FileText, QrCode,
 } from 'lucide-react';
 
 import { StatusPill } from '@/components/clear/status-pill';
 import { PriceBreakdown, formatRupees, type PriceLine } from '@/components/clear/price-breakdown';
 import { PrimaryButton, TintedButton as SecondaryButton, TextButton } from '@/components/clear/button';
-import { SkeletonBox, SkeletonLabel as SkeletonText } from '@/components/clear/skeleton';
 import { ErrorState } from '@/components/clear/error-state';
 import { Banner as OfflineBanner } from '@/components/clear/banner';
 import { Toast } from '@/components/clear/toast';
 import { UTRInput } from '@/components/clear/utr-input';
-import { ConsumerPage } from '@/components/clear/consumer-page';
+import { AppScreen } from '@/components/clear/app-screen';
+import { AppCard, IconTile, PickupCodeTiles, TimelineStepIcon } from '@/components/clear/app-ui';
 import { OrderTimeline } from '@/components/portal/order-timeline';
 
 import { useTrackPoll, type FetchResult } from '@/lib/hooks/use-track-poll';
@@ -28,15 +29,23 @@ import { saveRecentOrder } from '@/lib/customer/recent-orders';
 import { track as trackEvent, ANALYTICS_EVENTS } from '@/lib/customer/analytics';
 
 /**
- * /o/[token] — live order tracking (brief §4.7, DESIGN-PLAN screen 6).
+ * /o/[token] — live order tracking (Dec 2026 app-screen redesign, reference:
+ * Track order@2x).
  *
  * No login: the 128-bit token IS the credential. Polls `/api/v1/o/[token]`
  * with visibility-aware exponential backoff (5s → 10s → 30s → 60s, stop
  * after 30 min of no status change). Polling is the live-update mechanism
  * — there is no socket in production (see `useTrackPoll`); the page shows
  * the last successful check time so the customer can see it is still
- * updating. The token slip is the hero; the timeline shows the 5-step
- * lifecycle (Placed → Payment → Printing → Ready → Collected).
+ * updating.
+ *
+ * Canvas per the reference: "< Orders" back row + order number, a status
+ * headline ("Printing now"), the pickup-code digit tiles, the 4-step
+ * timeline card, a details card (shop + files), and the "Call shop" CTA.
+ * Every previous capability is preserved below in matching cards: payment
+ * (UPI intent / UTR / counter), per-set printing progress, document
+ * editing before payment, the full activity trail, price breakdown,
+ * directions / share, cancel-before-printing and the reopen QR.
  */
 
 // ── Response shape from GET /api/v1/o/[token] ─────────────────────────────
@@ -97,6 +106,41 @@ const TASK_STATUS_LABEL: Record<string, { label: string; className: string }> = 
   failed:      { label: 'Failed — shop notified', className: 'text-[var(--color-error)]' },
   cancelled:   { label: 'Cancelled',              className: 'text-[var(--label-2)]' },
 };
+
+/** Headline + subtitle for the order's current status (reference: "Printing now / Most orders are ready in 10–20 minutes."). */
+function statusHeadline(status: string, hasPickupCode: boolean): { title: string; sub: string } {
+  switch (status) {
+    case 'draft':
+    case 'awaiting_payment':
+    case 'payment_submitted':
+      return {
+        title: 'Payment pending',
+        sub: 'Pay to start printing — most orders are ready 10–20 minutes after payment.',
+      };
+    case 'paid':
+    case 'queued':
+      return { title: 'Preparing to print', sub: 'Most orders are ready in 10–20 minutes.' };
+    case 'printing':
+    case 'partially_printed':
+      return { title: 'Printing now', sub: 'Most orders are ready in 10–20 minutes.' };
+    case 'ready':
+    case 'paid_on_pickup':
+      return {
+        title: 'Ready for pickup',
+        sub: hasPickupCode ? 'Show your pickup code at the counter.' : 'Show your order number at the counter.',
+      };
+    case 'collected':
+      return { title: 'Collected', sub: 'Everything was picked up. Thanks for printing with us.' };
+    case 'cancelled':
+      return { title: 'Order cancelled', sub: 'This order was cancelled and will not be printed.' };
+    case 'failed':
+      return { title: 'Order failed', sub: 'Something went wrong — the shop has been notified.' };
+    case 'expired':
+      return { title: 'Order expired', sub: 'This order expired before it was paid.' };
+    default:
+      return { title: statusLabel(status), sub: 'Most orders are ready in 10–20 minutes.' };
+  }
+}
 
 export default function TrackOrderPage() {
   const params = useParams<{ token: string }>();
@@ -383,99 +427,75 @@ export default function TrackOrderPage() {
     return lines;
   }, [track]);
 
-  // The order summary line for the token slip — "12 B&W · 3 Colour pages".
-  const summaryLine = useMemo(() => {
-    if (!track) return '';
-    const bw = track.tasks
-      .filter(t => t.colorMode === 'BW' || t.colorMode === 'BLACK_WHITE')
-      .reduce((s, t) => s + (t.sheetCount ?? 1) * (t.copies ?? 1), 0);
-    const color = track.tasks
-      .filter(t => t.colorMode === 'COLOR' || t.colorMode === 'COLOUR')
-      .reduce((s, t) => s + (t.sheetCount ?? 1) * (t.copies ?? 1), 0);
-    const parts: string[] = [];
-    if (bw) parts.push(`${bw} B&W`);
-    if (color) parts.push(`${color} Colour`);
-    return parts.length ? `${parts.join(' · ')} page${bw + color === 1 ? '' : 's'}` : `${track.files.length} file${track.files.length === 1 ? '' : 's'}`;
-  }, [track]);
-
   // ── Loading skeleton (first load only) ──
   if (phase === 'loading' && !track) {
     return (
-      <ConsumerPage onBack={() => router.back()}>
+      <AppScreen>
         <OfflineBanner variant="offline" show={!online}>You are offline.</OfflineBanner>
-        <div className="space-y-6" aria-busy="true" aria-live="polite">
-          {/* TokenSlip skeleton */}
-          <div className="rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] p-6">
-            <SkeletonBox width="short" height={20} className="self-center" />
-            <div className="mt-3 flex justify-center">
-              <SkeletonBox width={160} height={40} radius="var(--radius-input)" />
-            </div>
-            <div className="mt-4 border-t border-dashed border-[var(--hairline)] pt-4 space-y-2">
-              <SkeletonBox width="long" height={20} />
-              <SkeletonBox width="medium" height={20} />
-              <SkeletonBox width="long" height={20} />
-            </div>
-            <div className="mt-4 flex justify-center">
-              <SkeletonBox width={96} height={96} radius="var(--radius-sm)" />
-            </div>
-          </div>
-          {/* Timeline skeleton */}
-          <div className="space-y-4">
-            <SkeletonBox width="short" height={20} />
-            {Array.from({ length: 5 }).map((_, i) => (
-              <div key={i} className="flex gap-3">
-                <SkeletonBox width={32} height={32} radius="9999px" />
-                <div className="flex-1 pt-1">
-                  <SkeletonBox width="medium" height={20} />
-                </div>
-              </div>
-            ))}
-          </div>
+        <div className="space-y-4" aria-busy="true" aria-live="polite">
+          <div className="h-5 w-24 animate-pulse rounded-full bg-[var(--surface)]" />
+          <div className="h-8 w-48 animate-pulse rounded-lg bg-[var(--surface)]" />
+          <div className="h-4 w-72 animate-pulse rounded-full bg-[var(--surface)]" />
+          <div className="h-[168px] animate-pulse rounded-[16px] bg-[var(--surface)]" />
+          <div className="h-[248px] animate-pulse rounded-[16px] bg-[var(--surface)]" />
+          <div className="h-[168px] animate-pulse rounded-[16px] bg-[var(--surface)]" />
         </div>
-      </ConsumerPage>
+      </AppScreen>
     );
   }
 
   // ── Invalid token: dedicated "Order not found" panel ──
   if (notFound) {
     return (
-      <ConsumerPage onBack={() => router.push('/')}>
+      <AppScreen topRow={
+        <button
+          type="button"
+          onClick={() => router.push('/orders')}
+          className="mb-4 inline-flex items-center gap-1 text-[15px] font-semibold text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+        >
+          <ChevronRight className="size-4 rotate-180" aria-hidden="true" />
+          Orders
+        </button>
+      }>
         <OfflineBanner variant="offline" show={!online}>You are offline.</OfflineBanner>
-        <div>
-          <ErrorState
-            message="We couldn't find this order."
-            fix="Check your link — the order token may have expired or be incomplete. Open the link from your receipt."
-          />
-        </div>
-      </ConsumerPage>
+        <ErrorState
+          message="We couldn't find this order."
+          fix="Check your link — the order token may have expired or be incomplete. Open the link from your receipt."
+        />
+      </AppScreen>
     );
   }
 
   // ── Generic error (network / server) ──
   if (phase === 'error' && !track) {
     return (
-      <ConsumerPage onBack={() => router.push('/')}>
+      <AppScreen topRow={
+        <button
+          type="button"
+          onClick={() => router.push('/orders')}
+          className="mb-4 inline-flex items-center gap-1 text-[15px] font-semibold text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+        >
+          <ChevronRight className="size-4 rotate-180" aria-hidden="true" />
+          Orders
+        </button>
+      }>
         <OfflineBanner variant="offline" show={!online}>You are offline.</OfflineBanner>
-        <div>
-          <ErrorState
-            message="We couldn't load this order."
-            fix="Check your connection and try again. If the problem persists, open the link from your receipt."
-            onRetry={() => refresh()}
-          />
-        </div>
+        <ErrorState
+          message="We couldn't load this order."
+          fix="Check your connection and try again. If the problem persists, open the link from your receipt."
+          onRetry={() => refresh()}
+        />
         <Toast variant="error" message={error ?? ''} onDismiss={() => {}} />
-      </ConsumerPage>
+      </AppScreen>
     );
   }
 
   if (!track) {
     // Defensive — shouldn't reach here, but render a stable fallback.
     return (
-      <ConsumerPage onBack={() => router.push('/')}>
-        <div>
-          <ErrorState message="We couldn't load this order." onRetry={() => refresh()} />
-        </div>
-      </ConsumerPage>
+      <AppScreen>
+        <ErrorState message="We couldn't load this order." onRetry={() => refresh()} />
+      </AppScreen>
     );
   }
 
@@ -487,8 +507,12 @@ export default function TrackOrderPage() {
   const shopLat = track.shop?.latitude ?? null;
   const shopLng = track.shop?.longitude ?? null;
   const totalRupees = formatRupees(track.order.totalPaise);
+  const { title: headline, sub: subheadline } = statusHeadline(
+    track.order.status,
+    Boolean(track.order.pickupCode),
+  );
 
-  // Payment state — surfaced as a card under the timeline.
+  // Payment state — surfaced as a card below the details card.
   const payment = track.payment;
   const paymentPending = payment && payment.method === 'upi' && payment.status === 'SUBMITTED';
   const paymentConfirmed = payment && payment.status === 'CONFIRMED';
@@ -496,175 +520,375 @@ export default function TrackOrderPage() {
   const paymentCounter = payment && (payment.method === 'counter_cash' || payment.method === 'counter_upi') && payment.status !== 'CONFIRMED';
   const needsUtr = track.order.status === 'awaiting_payment' || paymentRejected;
 
+  // Timeline step labels (reference: "Order placed / Paid · UPI to shop /
+  // Printing / Ready for pickup") — the payment label reflects how it was paid.
+  const paymentStepLabel = payment?.method === 'upi'
+    ? 'Paid · UPI to shop'
+    : payment?.method === 'counter_cash' || payment?.method === 'counter_upi'
+      ? 'Paid at counter'
+      : 'Paid';
+  const stepLabel = (label: string) =>
+    label === 'Placed' ? 'Order placed'
+    : label === 'Payment' ? paymentStepLabel
+    : label === 'Printing' ? 'Printing'
+    : label === 'Ready' ? 'Ready for pickup'
+    : label;
+
   return (
-    <ConsumerPage
-      shopName={shopName}
-      onBack={() => router.back()}
-      actions={
-        <span aria-live="polite" aria-atomic="true" className="inline-flex items-center gap-1">
-          <StatusPill status={pillVariant} label={pillLabel} />
-        </span>
+    <AppScreen
+      topRow={
+        /* "< Orders" back row + the order number, per the reference */
+        <div className="mb-5 flex items-center justify-between">
+          <button
+            type="button"
+            onClick={() => router.push('/orders')}
+            className="inline-flex items-center gap-1 text-[15px] font-semibold text-[var(--accent)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+          >
+            <ChevronRight className="size-4 rotate-180" aria-hidden="true" />
+            Orders
+          </button>
+          <span className="text-[15px] text-[var(--label-2)] tabular-nums">{orderNumber}</span>
+        </div>
       }
     >
       <OfflineBanner variant="offline" show={!online}>You are offline.</OfflineBanner>
-      <div className="rv space-y-6">
-        {/* Urgent badge — if the order is marked urgent, call it out up top */}
-        {track.order.urgent && (
-          <div
-            className="flex items-center gap-2 rounded-[var(--radius-input)] bg-[var(--color-warning)]/15 px-4 py-2 text-sm text-[var(--label)]"
-            role="status"
-          >
-            <AlertTriangle className="size-4 text-[var(--color-warning)]" aria-hidden="true" />
-            <span>Marked urgent — the shop will print this first.</span>
-          </div>
-        )}
 
-        {/* ── Hero: the pickup-code slip (.rv dark code card) ── */}
+      {/* Urgent badge — if the order is marked urgent, call it out up top */}
+      {track.order.urgent && (
+        <div
+          className="mb-4 flex items-center gap-2 rounded-[12px] bg-[#FFF4E0] px-4 py-2.5 text-[13px] font-medium text-[#8A5A00]"
+          role="status"
+        >
+          <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+          Marked urgent — the shop will print this first.
+        </div>
+      )}
+
+      {/* ── Status headline ── */}
+      <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[var(--label)]">
+        {headline}
+      </h1>
+      {subheadline && (
+        <p className="mt-1 text-[15px] leading-snug text-[var(--label-2)]">{subheadline}</p>
+      )}
+
+      <div className="mt-5 space-y-4">
+        {/* ── Pickup code card (digit tiles per the reference) ── */}
         {track.order.pickupCode && !cancelled ? (
-          <div className="rv-code-card" aria-label="Pickup code">
-            <p className="text-[13px] font-bold" style={{ color: 'var(--rv-code-blue)' }}>
-              {shopName} · Order {orderNumber}
-            </p>
-            <p className="code">{track.order.pickupCode}</p>
-            <p className="eta">{summaryLine || totalRupees}</p>
-            <p className="mt-1 text-[13px]" style={{ color: 'rgba(255,255,255,0.72)' }}>
-              Show this code at the counter
-            </p>
-          </div>
+          <AppCard>
+            <PickupCodeTiles
+              code={track.order.pickupCode}
+              helper="Show this code at the counter"
+            />
+          </AppCard>
         ) : cancelled ? (
-          <section
-            className="rounded-[var(--radius-input)] border border-[var(--color-error)]/40 bg-[var(--surface)] p-4"
-            aria-label="Cancelled order notice"
-          >
+          <AppCard className="p-4" ariaLabel="Cancelled order notice">
             <div className="flex items-start gap-3">
-              <XCircle className="size-5 shrink-0 text-[var(--color-error)]" aria-hidden="true" />
+              <XCircle className="mt-0.5 size-5 shrink-0 text-[#C0392B]" aria-hidden="true" />
               <div className="flex-1">
-                <p className="text-sm font-semibold text-[var(--label)]">
-                  This order was {track.order.status}.
+                <p className="text-[14px] font-semibold text-[var(--label)]">
+                  This order was {statusLabel(track.order.status).toLowerCase()}.
                 </p>
                 {track.order.cancelReason && (
-                  <p className="mt-1 text-sm text-[var(--label-2)]">{track.order.cancelReason}</p>
+                  <p className="mt-1 text-[13px] text-[var(--label-2)]">{track.order.cancelReason}</p>
                 )}
-                <p className="mt-2 text-sm text-[var(--label-2)]">
+                <p className="mt-2 text-[13px] leading-relaxed text-[var(--label-2)]">
                   Place a new order at the shop to print again.
-                </p>
-                <p className="mt-2 text-sm text-[var(--label-2)]">
-                  If you already paid, ask the shop for a refund — refunds are issued directly by the shop to your UPI account. See our{' '}
+                  If you already paid, ask the shop for a refund — refunds are issued directly by the shop to
+                  your UPI account. See our{' '}
                   <a href="/refund-policy" className="underline hover:text-[var(--label)]">refund policy</a>.
                 </p>
               </div>
             </div>
-          </section>
-        ) : (
-          <section
-            className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-4"
-            aria-label="Order placed"
-          >
-            <p className="text-sm font-medium text-[var(--label)]">Order {orderNumber} placed.</p>
-            <p className="mt-1 text-sm text-[var(--label-2)]">
+          </AppCard>
+        ) : !track.order.pickupCode ? (
+          <AppCard className="p-4" ariaLabel="Order placed">
+            <p className="text-[14px] font-semibold text-[var(--label)]">Order {orderNumber} placed.</p>
+            <p className="mt-1 text-[13px] text-[var(--label-2)]">
               Your pickup code will appear here once the order is confirmed.
             </p>
-          </section>
-        )}
+          </AppCard>
+        ) : null}
 
-        {/* ── Timeline (.rv rows with dots) ── */}
+        {/* ── Status timeline card ── */}
         <section aria-labelledby="status-heading">
-          <h2 id="status-heading" className="mb-3 text-[15px] font-extrabold text-[var(--rv-ink)]">
-            Status
-          </h2>
-          {/* Honest connection state: live updates are polling, so freshness
-              is the signal — the time of the last successful check. */}
-          {lastUpdatedAt != null && (
-            <p className="mb-2 text-xs text-[var(--rv-muted)]">
-              Last updated{' '}
-              {new Date(lastUpdatedAt).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-              })}
-            </p>
-          )}
-          <div className="rv-card">
+          <div className="mb-2 flex items-baseline justify-between px-1">
+            <h2 id="status-heading" className="text-[13px] font-semibold uppercase tracking-[0.1em] text-[var(--label-2)]">
+              Status
+            </h2>
+            {/* Honest connection state: live updates are polling, so freshness
+                is the signal — the time of the last successful check. */}
+            {lastUpdatedAt != null && (
+              <p className="text-[11px] text-[var(--label-3)]">
+                Live · updated{' '}
+                {new Date(lastUpdatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </p>
+            )}
+          </div>
+          <AppCard className="px-4 py-3">
             {timeline.map((step, i) => (
-              <div key={step.label} className="rv-row" style={i === timeline.length - 1 ? { borderBottom: 0 } : undefined}>
-                <span className="flex items-center gap-3">
-                  <span
+              <div key={step.label}>
+                {i > 0 && (
+                  <div
                     aria-hidden="true"
-                    className="rv-dot"
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: 11,
-                      border: `2px solid ${step.status === 'future' ? 'var(--rv-chip-border)' : 'var(--rv-done-green)'}`,
-                      background: step.status === 'done' ? 'var(--rv-done-green)' : 'transparent',
-                      flex: '0 0 auto',
-                    }}
-                  >
-                    {step.status === 'current' && (
-                      <span className="m-auto block size-2 rounded-full" style={{ background: 'var(--rv-accent)' }} />
-                    )}
-                  </span>
-                  <span
-                    className="text-[15px]"
-                    style={{
-                      fontWeight: step.status === 'current' ? 800 : 600,
-                      color: step.status === 'future' ? 'var(--rv-muted)' : 'var(--rv-ink)',
-                    }}
-                  >
-                    {step.label}
-                  </span>
-                </span>
-                {step.timestamp && (
-                  <span className="text-[12px] text-[var(--rv-muted)]" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {formatStepTimestamp(step.timestamp)}
-                  </span>
+                    className={[
+                      'ml-[13px] h-4 w-[2px] rounded',
+                      timeline[i - 1].status === 'done' ? 'bg-[var(--accent)]' : 'bg-[#D1D5DB]',
+                    ].join(' ')}
+                  />
                 )}
+                <div className="flex items-center justify-between gap-3 py-1.5">
+                  <span className="flex items-center gap-3.5">
+                    <TimelineStepIcon status={step.status} />
+                    <span
+                      className={[
+                        'text-[15px]',
+                        step.status === 'future' ? 'font-medium text-[var(--label-2)]' : 'font-semibold text-[var(--label)]',
+                      ].join(' ')}
+                    >
+                      {stepLabel(step.label)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-[13px] text-[var(--label-2)] tabular-nums">
+                    {step.timestamp ?? (step.status === 'future' ? '—' : '')}
+                  </span>
+                </div>
               </div>
             ))}
-          </div>
+          </AppCard>
         </section>
 
-        {/* ── Detailed order activity (Feature 7 — chronological events) ──
-            The 5-step Status timeline above shows the high-level lifecycle;
-            this section shows every recorded event (payment submitted,
-            confirmed, queued, printing, ready, collected, cancelled) with
-            exact timestamps so the customer can see the full audit trail.
-            Data comes from GET /api/v1/o/[token]/timeline — the tracking
-            token IS the credential (same security model as this page). */}
-        <section aria-labelledby="activity-heading">
-          <h2 id="activity-heading" className="mb-3 text-[15px] font-extrabold text-[var(--rv-ink)]">
-            Order activity
-          </h2>
-          <div className="rv-card" style={{ padding: '16px 18px' }}>
-            <OrderTimeline token={token} />
-          </div>
+        {/* ── Details card: shop + files ── */}
+        <section aria-label="Order details">
+          <AppCard>
+            {/* Shop row — opens directions */}
+            {track.shop && (
+              <button
+                type="button"
+                onClick={onDirections}
+                className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition-colors hover:bg-[var(--fill)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]"
+              >
+                <IconTile tone="accent">
+                  <MapPin className="size-5" strokeWidth={2} />
+                </IconTile>
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-[15px] font-semibold leading-tight text-[var(--label)]">
+                    {shopName}
+                  </span>
+                  {shopAddress && (
+                    <span className="truncate text-[13px] leading-tight text-[var(--label-2)]">{shopAddress}</span>
+                  )}
+                </span>
+                <ChevronRight className="size-5 shrink-0 text-[#9CA3AF]" aria-hidden="true" />
+              </button>
+            )}
+
+            {/* File rows — per-file page count + price */}
+            {track.files.map((f, fi) => (
+              <div
+                key={f.id}
+                className={fi === 0 && track.shop ? 'border-t border-[var(--hairline)]' : ''}
+              >
+                <div className="flex items-center gap-3.5 px-4 py-3.5">
+                  <IconTile tone="gray">
+                    <FileText className="size-5" strokeWidth={2} />
+                  </IconTile>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-[15px] font-semibold leading-tight text-[var(--label)]" title={f.name}>
+                      {f.name}
+                    </span>
+                    <span className="truncate text-[13px] leading-tight text-[var(--label-2)]">
+                      {f.pageCount ?? '–'} pages · {formatRupees(f.pricePaise ?? 0)}
+                      {paymentConfirmed
+                        ? payment?.method === 'upi' ? ' paid by UPI' : ' paid at counter'
+                        : ''}
+                    </span>
+                  </span>
+                </div>
+              </div>
+            ))}
+
+            {/* No files (edge case) — still show the total so the card is never empty */}
+            {track.files.length === 0 && !track.shop && (
+              <div className="px-4 py-3.5 text-[13px] text-[var(--label-2)]">
+                Order total {totalRupees}
+              </div>
+            )}
+          </AppCard>
         </section>
+
+        {/* ── Call shop CTA + cancel ── */}
+        {shopPhone && !cancelled && (
+          <div>
+            <a
+              href={`tel:${shopPhone}`}
+              className="flex h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-[var(--accent)] text-[16px] font-bold text-white shadow-[0_8px_24px_-8px_rgb(22_101_224_/_0.5)] transition-all hover:bg-[var(--accent-hover)] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              <Phone className="size-5" strokeWidth={2} aria-hidden="true" />
+              Call shop
+            </a>
+            <p className="mt-3 text-center text-[12px] text-[var(--label-2)]">
+              {canCancelOrder
+                ? 'Need to back out? You can cancel below — free before printing starts.'
+                : 'Cancel is only available before printing starts.'}
+            </p>
+          </div>
+        )}
+
+        {/* ── Cancel order (only before printing starts) ── */}
+        {canCancelOrder && (
+          <AppCard className="p-4">
+            {showCancel ? (
+              <div className="space-y-3">
+                <label htmlFor="cancel-reason" className="block text-[13px] font-medium text-[var(--label-2)]">
+                  Reason for cancelling
+                </label>
+                <select
+                  id="cancel-reason"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  className="h-11 w-full rounded-[14px] border border-[var(--hairline)] bg-[var(--surface)] px-3 text-[15px] text-[var(--label)]"
+                >
+                  {CANCEL_REASONS.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+                <p className="text-[12px] leading-relaxed text-[var(--label-2)]">
+                  Cancelling is free before printing starts. If you already paid, the shop refunds you
+                  directly to your UPI account — see our{' '}
+                  <a href="/refund-policy" className="underline hover:text-[var(--label)]">refund policy</a>.
+                </p>
+                <div className="flex gap-2">
+                  <SecondaryButton onClick={onCancel} loading={cancelling} className="flex-1">
+                    {cancelling ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                        Cancelling…
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="size-4 text-[#C0392B]" aria-hidden="true" />
+                        Confirm cancellation
+                      </>
+                    )}
+                  </SecondaryButton>
+                  <TextButton onClick={() => setShowCancel(false)} className="flex-1">
+                    Keep order
+                  </TextButton>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <SecondaryButton onClick={() => setShowCancel(true)} className="w-full">
+                  <XCircle className="size-4 text-[#C0392B]" aria-hidden="true" />
+                  Cancel order
+                </SecondaryButton>
+                <p className="text-center text-[12px] text-[var(--label-2)]">
+                  Available only before printing starts.
+                </p>
+              </div>
+            )}
+          </AppCard>
+        )}
+
+        {/* ── Payment state ── */}
+        {(payment || needsUtr) && (
+          <AppCard className="p-4" aria-labelledby="payment-heading">
+            <h2 id="payment-heading" className="text-[13px] font-semibold uppercase tracking-[0.1em] text-[var(--label-2)]">
+              Payment
+            </h2>
+            <div className="mt-3 space-y-3">
+              {paymentConfirmed && (
+                <p className="flex items-center gap-1.5 text-[14px] text-[#1E7F4F]">
+                  <CheckCircle2 className="size-4" aria-hidden="true" />
+                  Payment confirmed by the shop.
+                </p>
+              )}
+
+              {paymentPending && (
+                <p className="text-[14px] text-[var(--label)]">
+                  Reference <span className="font-semibold tabular-nums">{payment?.utr}</span> submitted —
+                  waiting for the shop to confirm your payment.
+                </p>
+              )}
+
+              {paymentCounter && (
+                <p className="text-[14px] text-[var(--label)]">
+                  You will pay at the counter when you collect.
+                </p>
+              )}
+
+              {paymentRejected && (
+                <div className="text-[14px]">
+                  <p className="font-medium text-[#C0392B]">
+                    Payment rejected: {payment?.rejectReason ?? 'check with the shop'}.
+                  </p>
+                  <p className="mt-1 text-[var(--label-2)]">
+                    Enter the correct UTR below, or pay at the counter instead.
+                  </p>
+                </div>
+              )}
+
+              {needsUtr && (
+                <div className="space-y-3">
+                  {track.upiIntentUrl && (
+                    <a
+                      href={track.upiIntentUrl}
+                      className="flex h-[48px] w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--accent)] text-[15px] font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+                      rel="noopener noreferrer"
+                    >
+                      Open UPI app to pay
+                    </a>
+                  )}
+                  <UTRInput
+                    value={utrValue}
+                    onChange={setUtrValue}
+                    onSubmit={onSubmitUtr}
+                    error={utrError ?? undefined}
+                  />
+                  <div className="flex items-center gap-2">
+                    <PrimaryButton
+                      onClick={onSubmitUtr}
+                      disabled={utrValue.replace(/\D/g, '').length !== 12}
+                      loading={submittingUtr}
+                      className="flex-1"
+                    >
+                      Submit payment reference
+                    </PrimaryButton>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <TextButton onClick={onCounterPay} className="flex-1">
+                      Pay at counter instead
+                    </TextButton>
+                  </div>
+                </div>
+              )}
+            </div>
+          </AppCard>
+        )}
 
         {/* ── Per-set printing progress (kept terse — shop vocabulary) ── */}
         {track.tasks.length > 0 && (
           <section aria-labelledby="printing-progress-heading">
-            <h2 id="printing-progress-heading" className="text-sm font-semibold text-[var(--label)] mb-2">
+            <h2 id="printing-progress-heading" className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.1em] text-[var(--label-2)]">
               Printing progress
             </h2>
-            <ul className="space-y-1.5">
+            <AppCard className="divide-y divide-[var(--hairline)]">
               {track.tasks.map(t => {
                 const st = TASK_STATUS_LABEL[t.status] ?? { label: t.status, className: 'text-[var(--label-2)]' };
                 return (
-                  <li
-                    key={t.id}
-                    className="flex items-baseline justify-between gap-3 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-2.5 text-sm"
-                  >
+                  <div key={t.id} className="flex items-baseline justify-between gap-3 px-4 py-3 text-[14px]">
                     <span className="truncate text-[var(--label)]">
                       {t.setLabel ?? (t.colorMode === 'COLOR' || t.colorMode === 'COLOUR' ? 'Colour set' : 'B&W set')}
                       {t.sheetCount ? ` · ${t.sheetCount} sheet${t.sheetCount === 1 ? '' : 's'}` : ''}
                     </span>
-                    <span className={`shrink-0 text-xs font-medium tnum ${st.className}`}>
+                    <span className={`shrink-0 text-[13px] font-medium tabular-nums ${st.className}`}>
                       {st.label}
                     </span>
-                  </li>
+                  </div>
                 );
               })}
-            </ul>
+            </AppCard>
           </section>
         )}
 
@@ -674,179 +898,117 @@ export default function TrackOrderPage() {
             awaiting payment — the API rejects edits in any other status. */}
         {track.files.length > 0 && (
           <section aria-labelledby="documents-heading">
-            <h2 id="documents-heading" className="text-sm font-semibold text-[var(--label)] mb-2">
+            <h2 id="documents-heading" className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.1em] text-[var(--label-2)]">
               Documents · {track.files.length}
             </h2>
-            <ul className="space-y-2">
-              {track.files.map((f) => (
-                <li
-                  key={f.id}
-                  className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-4 space-y-2"
-                >
-                  <div className="flex items-baseline justify-between gap-3">
-                    <span className="min-w-0 truncate text-sm font-medium text-[var(--label)]" title={f.name}>
-                      {f.name}
-                    </span>
-                    <span className="shrink-0 text-sm font-semibold text-[var(--label)] tnum tabular-nums">
-                      {formatRupees(f.pricePaise ?? 0)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--label-2)]">
-                    {f.pageCount ?? '–'} pages · {f.copies ?? 1} {f.copies === 1 ? 'copy' : 'copies'} ·{' '}
-                    {f.colorMode === 'color' ? 'Colour' : 'B&W'} · {String(f.paperSize ?? 'a4').toUpperCase()} ·{' '}
-                    {f.duplex ? 'double-sided' : 'single-sided'}
-                    {f.pageRange ? ` · pages ${f.pageRange}` : ''}
-                  </p>
-                  {editingFileId === f.id ? (
-                    <div className="space-y-3 border-t border-dashed border-[var(--hairline)] pt-3">
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="text-xs text-[var(--label-2)]">
-                          Copies
-                          <input
-                            type="number"
-                            min={1}
-                            max={500}
-                            value={editDraft.copies}
-                            onChange={(e) => setEditDraft((d) => ({ ...d, copies: Math.max(1, Number(e.target.value) || 1) }))}
-                            className="mt-1 w-full rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--label)] min-h-[44px]"
-                          />
-                        </label>
-                        <label className="text-xs text-[var(--label-2)]">
-                          Colour
-                          <select
-                            value={editDraft.colorMode}
-                            onChange={(e) => setEditDraft((d) => ({ ...d, colorMode: e.target.value }))}
-                            className="mt-1 w-full rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--label)] min-h-[44px]"
-                          >
-                            <option value="bw">B&amp;W</option>
-                            <option value="color">Colour</option>
-                          </select>
-                        </label>
-                        <label className="text-xs text-[var(--label-2)]">
-                          Paper size
-                          <select
-                            value={editDraft.paperSize}
-                            onChange={(e) => setEditDraft((d) => ({ ...d, paperSize: e.target.value }))}
-                            className="mt-1 w-full rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--label)] min-h-[44px]"
-                          >
-                            <option value="a4">A4</option>
-                            <option value="a3">A3</option>
-                            <option value="letter">Letter</option>
-                            <option value="legal">Legal</option>
-                          </select>
-                        </label>
-                        <label className="flex items-end gap-2 pb-1 text-xs text-[var(--label-2)]">
-                          <input
-                            type="checkbox"
-                            checked={editDraft.duplex}
-                            onChange={(e) => setEditDraft((d) => ({ ...d, duplex: e.target.checked }))}
-                            className="size-5 accent-[var(--accent)]"
-                          />
-                          Double-sided
-                        </label>
-                      </div>
-                      {editError && <p className="text-xs text-[var(--color-error)]" role="alert">{editError}</p>}
-                      <div className="flex gap-2">
-                        <PrimaryButton onClick={() => void saveEdit(f.id)} loading={savingEdit} className="flex-1">
-                          Save changes
-                        </PrimaryButton>
-                        <TextButton onClick={() => setEditingFileId(null)} className="flex-1">
-                          Cancel
-                        </TextButton>
-                      </div>
+            <AppCard className="p-4">
+              <ul className="space-y-3">
+                {track.files.map((f) => (
+                  <li key={f.id} className="space-y-2">
+                    <div className="flex items-baseline justify-between gap-3">
+                      <span className="min-w-0 truncate text-[14px] font-medium text-[var(--label)]" title={f.name}>
+                        {f.name}
+                      </span>
+                      <span className="shrink-0 text-[14px] font-semibold text-[var(--label)] tabular-nums">
+                        {formatRupees(f.pricePaise ?? 0)}
+                      </span>
                     </div>
-                  ) : canEditFiles(track.order.status) ? (
-                    <div>
-                      <TextButton onClick={() => startEdit(f)}>Edit print settings</TextButton>
-                    </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-            <p className="mt-2 text-xs text-[var(--label-2)]">
-              {canEditFiles(track.order.status)
-                ? 'Print settings can be changed until payment — the total updates automatically.'
-                : 'Print settings can only be changed before payment.'}
-            </p>
+                    <p className="text-[12px] text-[var(--label-2)]">
+                      {f.pageCount ?? '–'} pages · {f.copies ?? 1} {f.copies === 1 ? 'copy' : 'copies'} ·{' '}
+                      {f.colorMode === 'color' ? 'Colour' : 'B&W'} · {String(f.paperSize ?? 'a4').toUpperCase()} ·{' '}
+                      {f.duplex ? 'double-sided' : 'single-sided'}
+                      {f.pageRange ? ` · pages ${f.pageRange}` : ''}
+                    </p>
+                    {editingFileId === f.id ? (
+                      <div className="space-y-3 border-t border-dashed border-[var(--hairline)] pt-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-xs text-[var(--label-2)]">
+                            Copies
+                            <input
+                              type="number"
+                              min={1}
+                              max={500}
+                              value={editDraft.copies}
+                              onChange={(e) => setEditDraft((d) => ({ ...d, copies: Math.max(1, Number(e.target.value) || 1) }))}
+                              className="mt-1 h-11 w-full rounded-[12px] border border-[var(--hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--label)]"
+                            />
+                          </label>
+                          <label className="text-xs text-[var(--label-2)]">
+                            Colour
+                            <select
+                              value={editDraft.colorMode}
+                              onChange={(e) => setEditDraft((d) => ({ ...d, colorMode: e.target.value }))}
+                              className="mt-1 h-11 w-full rounded-[12px] border border-[var(--hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--label)]"
+                            >
+                              <option value="bw">B&amp;W</option>
+                              <option value="color">Colour</option>
+                            </select>
+                          </label>
+                          <label className="text-xs text-[var(--label-2)]">
+                            Paper size
+                            <select
+                              value={editDraft.paperSize}
+                              onChange={(e) => setEditDraft((d) => ({ ...d, paperSize: e.target.value }))}
+                              className="mt-1 h-11 w-full rounded-[12px] border border-[var(--hairline)] bg-[var(--surface)] px-3 text-sm text-[var(--label)]"
+                            >
+                              <option value="a4">A4</option>
+                              <option value="a3">A3</option>
+                              <option value="letter">Letter</option>
+                              <option value="legal">Legal</option>
+                            </select>
+                          </label>
+                          <label className="flex items-end gap-2 pb-1 text-xs text-[var(--label-2)]">
+                            <input
+                              type="checkbox"
+                              checked={editDraft.duplex}
+                              onChange={(e) => setEditDraft((d) => ({ ...d, duplex: e.target.checked }))}
+                              className="size-5 accent-[var(--accent)]"
+                            />
+                            Double-sided
+                          </label>
+                        </div>
+                        {editError && <p className="text-xs text-[#C0392B]" role="alert">{editError}</p>}
+                        <div className="flex gap-2">
+                          <PrimaryButton onClick={() => void saveEdit(f.id)} loading={savingEdit} className="flex-1">
+                            Save changes
+                          </PrimaryButton>
+                          <TextButton onClick={() => setEditingFileId(null)} className="flex-1">
+                            Cancel
+                          </TextButton>
+                        </div>
+                      </div>
+                    ) : canEditFiles(track.order.status) ? (
+                      <div>
+                        <TextButton onClick={() => startEdit(f)}>Edit print settings</TextButton>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-[12px] text-[var(--label-2)]">
+                {canEditFiles(track.order.status)
+                  ? 'Print settings can be changed until payment — the total updates automatically.'
+                  : 'Print settings can only be changed before payment.'}
+              </p>
+            </AppCard>
           </section>
         )}
 
-        {/* ── Payment state ── */}
-        {(payment || needsUtr) && (
-          <section
-            className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-4 space-y-3"
-            aria-labelledby="payment-heading"
-          >
-            <h2 id="payment-heading" className="text-sm font-semibold text-[var(--label)]">
-              Payment
-            </h2>
-
-            {paymentConfirmed && (
-              <p className="text-sm text-[var(--color-success)] flex items-center gap-1.5">
-                <CheckCircle2 className="size-4" aria-hidden="true" />
-                Payment confirmed by the shop.
-              </p>
-            )}
-
-            {paymentPending && (
-              <p className="text-sm text-[var(--label)]">
-                Reference <span className="font-semibold tnum tabular-nums">{payment?.utr}</span> submitted — waiting for the shop to confirm your payment.
-              </p>
-            )}
-
-            {paymentCounter && (
-              <p className="text-sm text-[var(--label)]">
-                You will pay at the counter when you collect.
-              </p>
-            )}
-
-            {paymentRejected && (
-              <div className="text-sm">
-                <p className="text-[var(--color-error)] font-medium">
-                  Payment rejected: {payment?.rejectReason ?? 'check with the shop'}.
-                </p>
-                <p className="mt-1 text-[var(--label-2)]">
-                  Enter the correct UTR below, or pay at the counter instead.
-                </p>
-              </div>
-            )}
-
-            {needsUtr && (
-              <div className="space-y-3">
-                {track.upiIntentUrl && (
-                  <a
-                    href={track.upiIntentUrl}
-                    className="touch-target inline-flex w-full items-center justify-center gap-2 rounded-[var(--radius-input)] bg-[var(--accent)] px-4 text-base font-medium text-white min-h-[48px]"
-                    rel="noopener noreferrer"
-                  >
-                    Open UPI app to pay
-                  </a>
-                )}
-                <UTRInput
-                  value={utrValue}
-                  onChange={setUtrValue}
-                  onSubmit={onSubmitUtr}
-                  error={utrError ?? undefined}
-                />
-                <div className="flex items-center gap-2">
-                  <PrimaryButton
-                    onClick={onSubmitUtr}
-                    disabled={utrValue.replace(/\D/g, '').length !== 12}
-                    loading={submittingUtr}
-                    className="flex-1"
-                  >
-                    Submit payment reference
-                  </PrimaryButton>
-                </div>
-                <div className="flex items-center gap-2 pt-1">
-                  <TextButton onClick={onCounterPay} className="flex-1">
-                    Pay at counter instead
-                  </TextButton>
-                </div>
-              </div>
-            )}
-          </section>
-        )}
+        {/* ── Detailed order activity (Feature 7 — chronological events) ──
+            The high-level Status timeline above shows the lifecycle; this
+            section shows every recorded event (payment submitted,
+            confirmed, queued, printing, ready, collected, cancelled) with
+            exact timestamps so the customer can see the full audit trail.
+            Data comes from GET /api/v1/o/[token]/timeline — the tracking
+            token IS the credential (same security model as this page). */}
+        <section aria-labelledby="activity-heading">
+          <h2 id="activity-heading" className="mb-2 px-1 text-[13px] font-semibold uppercase tracking-[0.1em] text-[var(--label-2)]">
+            Order activity
+          </h2>
+          <AppCard className="p-4">
+            <OrderTimeline token={token} />
+          </AppCard>
+        </section>
 
         {/* ── Price breakdown ── */}
         <PriceBreakdown
@@ -855,122 +1017,59 @@ export default function TrackOrderPage() {
           trailing={<StatusPill status={pillVariant} label={pillLabel} />}
         />
 
-        {/* ── Shop details + actions ── */}
+        {/* ── Shop actions: directions / share / map ── */}
         {track.shop && (
-          <section
-            className="rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] p-4 space-y-3"
-            aria-labelledby="shop-heading"
-          >
-            <h2 id="shop-heading" className="text-sm font-semibold text-[var(--label)]">
-              {shopName}
-            </h2>
-            {shopAddress && (
-              <p className="text-sm text-[var(--label-2)]">{shopAddress}</p>
-            )}
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              {shopPhone && (
-                <a
-                  href={`tel:${shopPhone}`}
-                  className="touch-target inline-flex items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--label)] min-h-[48px]"
-                >
-                  <Phone className="size-4 text-[var(--accent)]" aria-hidden="true" />
-                  Call shop
-                </a>
-              )}
-              <button
-                type="button"
-                onClick={onDirections}
-                className="touch-target inline-flex items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--label)] min-h-[48px]"
+          <AppCard className="grid grid-cols-2 gap-2 p-3">
+            <button
+              type="button"
+              onClick={onDirections}
+              className="flex h-11 items-center justify-center gap-2 rounded-[12px] border border-[var(--hairline)] bg-[var(--surface)] text-[13px] font-semibold text-[var(--label)] transition-colors hover:bg-[var(--fill)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              <MapPin className="size-4 text-[var(--accent)]" aria-hidden="true" />
+              Directions
+            </button>
+            <button
+              type="button"
+              onClick={onShare}
+              className="flex h-11 items-center justify-center gap-2 rounded-[12px] border border-[var(--hairline)] bg-[var(--surface)] text-[13px] font-semibold text-[var(--label)] transition-colors hover:bg-[var(--fill)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+            >
+              <Share2 className="size-4 text-[var(--accent)]" aria-hidden="true" />
+              Share order link
+            </button>
+            {shopLat != null && shopLng != null && (
+              <a
+                href={openStreetMapUrl(shopLat, shopLng)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="col-span-2 flex h-11 items-center justify-center gap-2 rounded-[12px] border border-[var(--hairline)] bg-[var(--surface)] text-[13px] font-semibold text-[var(--label)] transition-colors hover:bg-[var(--fill)] focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
               >
                 <MapPin className="size-4 text-[var(--accent)]" aria-hidden="true" />
-                Directions
-              </button>
-              <button
-                type="button"
-                onClick={onShare}
-                className="touch-target col-span-2 inline-flex items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--label)] min-h-[48px]"
-              >
-                <Share2 className="size-4 text-[var(--accent)]" aria-hidden="true" />
-                Share order link
-              </button>
-              {shopLat != null && shopLng != null && (
-                <a
-                  href={openStreetMapUrl(shopLat, shopLng)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="touch-target col-span-2 inline-flex items-center justify-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-medium text-[var(--label)] min-h-[48px]"
-                >
-                  <MapPin className="size-4 text-[var(--accent)]" aria-hidden="true" />
-                  View shop on map
-                </a>
-              )}
-            </div>
-
-            {canCancelOrder && (
-              <div className="pt-1 space-y-2">
-                {showCancel ? (
-                  <>
-                    <label htmlFor="cancel-reason" className="block text-xs font-medium text-[var(--label-2)]">
-                      Reason for cancelling
-                    </label>
-                    <select
-                      id="cancel-reason"
-                      value={cancelReason}
-                      onChange={(e) => setCancelReason(e.target.value)}
-                      className="w-full rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm text-[var(--label)] min-h-[48px]"
-                    >
-                      {CANCEL_REASONS.map((r) => (
-                        <option key={r} value={r}>{r}</option>
-                      ))}
-                    </select>
-                    <p className="text-xs text-[var(--label-2)]">
-                      Cancelling is free before printing starts. If you already paid, the shop refunds you directly to your UPI account — see our{' '}
-                      <a href="/refund-policy" className="underline hover:text-[var(--label)]">refund policy</a>.
-                    </p>
-                    <div className="flex gap-2">
-                      <SecondaryButton
-                        onClick={onCancel}
-                        loading={cancelling}
-                        className="flex-1"
-                      >
-                        {cancelling ? (
-                          <>
-                            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                            Cancelling…
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="size-4 text-[var(--color-error)]" aria-hidden="true" />
-                            Confirm cancellation
-                          </>
-                        )}
-                      </SecondaryButton>
-                      <TextButton onClick={() => setShowCancel(false)} className="flex-1">
-                        Keep order
-                      </TextButton>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <SecondaryButton
-                      onClick={() => setShowCancel(true)}
-                      className="w-full"
-                    >
-                      <XCircle className="size-4 text-[var(--color-error)]" aria-hidden="true" />
-                      Cancel order
-                    </SecondaryButton>
-                    <p className="mt-1 text-xs text-[var(--label-2)] text-center">
-                      Available only before printing starts.
-                    </p>
-                  </>
-                )}
-              </div>
+                View shop on map
+              </a>
             )}
-          </section>
+          </AppCard>
+        )}
+
+        {/* ── Reopen QR — scan from another device to reopen this order ── */}
+        {qrDataUrl && (
+          <AppCard className="flex flex-col items-center px-4 py-5">
+            <p className="flex items-center gap-1.5 text-[12px] font-medium text-[var(--label-2)]">
+              <QrCode className="size-3.5" aria-hidden="true" />
+              Scan to reopen this order on another device
+            </p>
+            { }
+            <img
+              src={qrDataUrl}
+              alt={`QR code linking to order ${orderNumber}`}
+              className="mt-3 size-28 rounded-[12px] border border-[var(--hairline)] bg-white p-1.5"
+              width={112}
+              height={112}
+            />
+          </AppCard>
         )}
 
         {/* ── Footer links ── */}
-        <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--label-2)] pt-2">
+        <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-2 text-[12px] text-[var(--label-2)]">
           <a href="/orders" className="underline hover:text-[var(--label)]">My orders</a>
           <span aria-hidden="true">·</span>
           <a href="/help" className="underline hover:text-[var(--label)]">Help</a>
@@ -984,6 +1083,6 @@ export default function TrackOrderPage() {
         message={toast.message}
         onDismiss={() => setToast({ variant: 'info', message: '' })}
       />
-    </ConsumerPage>
+    </AppScreen>
   );
 }

@@ -4,16 +4,13 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { List, LocateFixed, Map as MapIcon, MapPin, SlidersHorizontal, X } from 'lucide-react';
-import { SiteHeader } from '@/components/clear/site-header';
-import { SiteFooter } from '@/components/clear/site-footer';
-import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
-import { Input } from '@/components/clear/input';
-import { Sheet } from '@/components/clear/sheet';
+import { ChevronRight, LocateFixed, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
+import { AppScreen, CircularIconButton } from '@/components/clear/app-screen';
+import { AppCard, AppChip } from '@/components/clear/app-ui';
 import { Chip } from '@/components/clear/chip';
+import { Sheet } from '@/components/clear/sheet';
 import { Switch } from '@/components/clear/switch';
 import { SegmentedControl } from '@/components/clear/segmented-control';
-import { SlidingPillTabs } from '@/components/interactions/sliding-pill-tabs';
 import { SkeletonBox } from '@/components/clear/skeleton';
 import { ShopCard, serviceLabel } from '@/components/discovery/ShopCard';
 import { formatRupeesFromPaise } from '@/components/discovery/format';
@@ -31,9 +28,15 @@ import {
 import { readRecentShops, type RecentShop } from '@/lib/customer/recent-shops';
 
 /**
- * /find-a-shop — premium shop discovery.
+ * /find-a-shop — "Shops" (Dec 2026 app-screen redesign, reference:
+ * Find a shop@2x).
  *
- * Header: SiteHeader (Printelyx). Footer: SiteFooter. Mobile: ConsumerTabBar.
+ * Header: none (the app screen owns the viewport). Bottom: flat
+ * ConsumerTabBar. The reference layout: large "Shops" title + circular
+ * filter button, gray search bar, List / Map segmented control, a
+ * scrollable filter-chip row, a result-count meta line, and one white
+ * card of shop rows (avatar initial, distance · address, open status +
+ * per-page prices).
  *
  * Data — exactly two endpoints, nothing invented:
  *
@@ -45,17 +48,15 @@ import { readRecentShops, type RecentShop } from '@/lib/customer/recent-shops';
  *       { data: { locatedCount, shops: NearbyShop[], pagination, query } }.
  *       `openStatus` arrives as a human label ("Open now", "Closed",
  *       "Closes at 9:00 PM", "Opens today at 9:00 AM",
- *       "Temporarily unavailable"). ShopCard's parseOpenStatus only matches
- *       bare "open"/"closed", so the label is NORMALISED into
+ *       "Temporarily unavailable"). It is NORMALISED into
  *       { isOpen: boolean } below — a pure reading of the server's own
  *       label, not a fabricated status.
  *
  *  2. GET /api/v1/shops?limit=50&q=<search> (fallback when location is
  *     unknown, or when the nearby call 404/400s). These shops carry NO
  *     distance / openStatus / services, so the page renders them without
- *     distance chips and with an honest "Hours not listed" chip — never a
- *     status guessed from thin air — and shows a "distances unavailable"
- *     note.
+ *     distance chips and shows an honest "distances unavailable" note —
+ *     never a status guessed from thin air.
  *
  * rating is ALWAYS null and reviewCount ALWAYS 0 in the API (no review
  * model exists), so no stars or review counts are rendered anywhere.
@@ -78,7 +79,7 @@ const ShopMap = dynamic(() => import('@/components/clear/shop-map').then((m) => 
   ssr: false,
   loading: () => (
     <div
-      className="flex min-h-[320px] items-center justify-center rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] text-sm text-[var(--label-2)]"
+      className="flex min-h-[320px] items-center justify-center rounded-[16px] bg-[var(--surface)] text-sm text-[var(--label-2)]"
       role="status"
     >
       Loading map…
@@ -104,7 +105,8 @@ const SERVICE_OPTIONS: { value: string; label: string }[] = [
   { value: 'photo_print', label: 'Photos' },
   { value: 'document_print', label: 'Documents' },
 ];
-const QUICK_SERVICE_VALUES: string[] = ['color_print', 'bw_print', 'scan'];
+/** The reference's chip row: Open now + B&W + Colour + Scanning. */
+const QUICK_SERVICE_VALUES: string[] = ['bw_print', 'color_print', 'scan'];
 
 /** GET /api/shops/nearby response envelope. */
 interface NearbyResponse {
@@ -140,9 +142,9 @@ interface ListResponse {
 
 /**
  * The nearby API sends openStatus as a display label. Map the label back to
- * the boolean ShopCard's chip logic understands — the label is the server's
+ * the boolean the row logic understands — the label is the server's
  * own status computation, so this is interpretation, not invention.
- * Unrecognised → null → the card shows the honest "Hours not listed" chip.
+ * Unrecognised → null → the row shows no open line (honest).
  */
 function normalizeOpenStatus(raw: NearbyShop['openStatus']): NearbyShop['openStatus'] {
   if (typeof raw !== 'string') return raw ?? null;
@@ -169,7 +171,7 @@ function toNearbyShop(s: FallbackShop): NearbyShop {
     longitude: null,
     distanceKm: null,
     distanceLabel: null,
-    openStatus: null, // no schedule data → ShopCard renders "Hours not listed"
+    openStatus: null, // no schedule data → row shows no open line
     pricingSummary: s.pricingSummary ?? null,
     availableServices: null,
     acceptingOrders: null,
@@ -180,7 +182,7 @@ function toNearbyShop(s: FallbackShop): NearbyShop {
   };
 }
 
-/** Shared controls for the desktop sidebar AND the mobile filter sheet. */
+/** Shared controls for the filter sheet (opened by the circular button). */
 interface FilterControlsProps {
   hasLocation: boolean;
   openNow: boolean;
@@ -219,7 +221,7 @@ function FilterControls({
         <select
           value={effectiveSort}
           onChange={(e) => onSortChange(e.target.value as SortKey)}
-          className="min-h-[44px] rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--fill)] px-3 text-base text-[var(--label)] focus:outline-none"
+          className="min-h-[44px] rounded-[12px] border border-[var(--hairline)] bg-[var(--fill)] px-3 text-base text-[var(--label)] focus:outline-none"
         >
           {hasLocation && <option value="nearest">Nearest first</option>}
           <option value="price">Lowest B&amp;W price</option>
@@ -285,32 +287,102 @@ function FilterControls({
   );
 }
 
-/** Skeleton result card — shimmering boxes that mirror a ShopCard. */
-function SkeletonShopCard() {
+/** Skeleton result rows — shimmering rows that mirror a ShopRow. */
+function SkeletonShopRows({ count = 6 }: { count?: number }) {
   return (
-    <div
-      className="rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] p-4"
-      aria-hidden="true"
-    >
-      <div className="flex items-start gap-3">
-        <SkeletonBox width={48} height={48} radius="10px" />
-        <div className="min-w-0 flex-1">
-          <SkeletonBox height={16} width="55%" />
-          <SkeletonBox height={12} width="82%" className="mt-2" />
-          <SkeletonBox height={12} width="45%" className="mt-1.5" />
+    <AppCard role="status" ariaLabel="Loading shops" className="divide-y divide-[var(--hairline)]">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="flex items-center gap-3.5 px-4 py-4" aria-hidden="true">
+          <SkeletonBox width={44} height={44} radius="12px" />
+          <div className="min-w-0 flex-1">
+            <SkeletonBox height={15} width="55%" />
+            <SkeletonBox height={12} width="82%" className="mt-2" />
+            <SkeletonBox height={12} width="45%" className="mt-1.5" />
+          </div>
         </div>
-      </div>
-    </div>
+      ))}
+    </AppCard>
   );
 }
 
-function SkeletonShopGrid({ count = 6 }: { count?: number }) {
+/**
+ * ShopRow — the reference list row: avatar initial tile, bold name,
+ * "0.8 km · MG Road, near bus stand", "Open now · B&W ₹2 · Colour ₹8",
+ * gray chevron. Every value is real payload data; unknown fields are
+ * omitted, never guessed.
+ */
+function ShopRow({
+  shop,
+  showDistance,
+  selected,
+  onHover,
+  onSelect,
+}: {
+  shop: NearbyShop;
+  showDistance: boolean;
+  selected: boolean;
+  onHover: (slug: string | null) => void;
+  onSelect: (slug: string | null) => void;
+}) {
+  const initial = (shop.name.trim()[0] ?? '?').toUpperCase();
+  const open = parseOpenStatus(shop.openStatus);
+  const bw = shop.pricingSummary?.bwA4PerPage;
+  const color = shop.pricingSummary?.colorA4PerPage;
+
+  const metaLine: string[] = [];
+  if (open?.isOpen === true) metaLine.push('Open now');
+  if (bw != null && bw > 0) metaLine.push(`B&W ${formatRupeesFromPaise(bw)}`);
+  if (color != null && color > 0) metaLine.push(`Colour ${formatRupeesFromPaise(color)}`);
+  if (metaLine.length === 0 && shop.waitMinutes != null) metaLine.push(`~${shop.waitMinutes} min wait`);
+
   return (
-    <div role="status" aria-label="Loading shops" className="grid grid-cols-1 gap-3 xl:grid-cols-2 xl:gap-4">
-      {Array.from({ length: count }).map((_, i) => (
-        <SkeletonShopCard key={i} />
-      ))}
-    </div>
+    <Link
+      href={`/s/${shop.slug}`}
+      onMouseEnter={() => onHover(shop.slug)}
+      onFocus={() => onSelect(shop.slug)}
+      aria-label={`${shop.name}${shop.distanceLabel && showDistance ? `, ${shop.distanceLabel}` : ''}`}
+      className={[
+        'flex w-full items-center gap-3.5 px-4 py-4 text-left transition-colors',
+        selected ? 'bg-[var(--fill)]' : 'hover:bg-[var(--fill)]',
+        'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]',
+      ].join(' ')}
+    >
+      {shop.image || shop.logoUrl ? (
+         
+        <img
+          src={(shop.image ?? shop.logoUrl) as string}
+          alt=""
+          className="size-11 shrink-0 rounded-[12px] border border-[var(--hairline)] object-cover"
+          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+        />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="flex size-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-tint)] text-[17px] font-bold text-[var(--accent-tint-text)]"
+        >
+          {initial}
+        </span>
+      )}
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[15px] font-bold leading-tight text-[var(--label)]">
+          {shop.name}
+        </span>
+        <span className="truncate text-[13px] leading-tight text-[var(--label-2)]">
+          {showDistance && shop.distanceLabel ? `${shop.distanceLabel} · ` : ''}
+          {shop.address || 'Address not listed'}
+        </span>
+        {metaLine.length > 0 && (
+          <span className="mt-0.5 truncate text-[13px] leading-tight text-[var(--label-2)]">
+            {open?.isOpen === true && (
+              <span className="font-semibold text-[var(--label)]">Open now</span>
+            )}
+            {open?.isOpen === true && metaLine.length > 1 ? ' · ' : ''}
+            {open?.isOpen === true ? metaLine.slice(1).join(' · ') : metaLine.join(' · ')}
+          </span>
+        )}
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-[#C7C7CC]" aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -321,10 +393,11 @@ function MiniShopCard({ shop, showDistance }: { shop: NearbyShop; showDistance: 
   return (
     <Link
       href={`/s/${shop.slug}`}
-      className="w-[200px] shrink-0 snap-start rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] p-3 transition-colors hover:border-[var(--accent)]/40 focus-visible:outline-none"
+      className="w-[200px] shrink-0 snap-start rounded-[16px] bg-[var(--surface)] p-3 transition-colors hover:bg-[var(--fill)] focus-visible:outline-none"
     >
       <div className="flex items-center gap-2">
         {shop.image || shop.logoUrl ? (
+           
           <img
             src={(shop.image ?? shop.logoUrl) as string}
             alt=""
@@ -363,9 +436,10 @@ function RecentShopChip({ shop }: { shop: RecentShop }) {
   return (
     <Link
       href={`/s/${shop.slug}`}
-      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[var(--hairline)] bg-[var(--surface)] py-1.5 pl-1.5 pr-3.5 transition-colors hover:border-[var(--accent)]/40 focus-visible:outline-none"
+      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-[var(--hairline)] bg-[var(--surface)] py-1.5 pl-1.5 pr-3.5 transition-colors hover:bg-[var(--fill)] focus-visible:outline-none"
     >
       {shop.image ? (
+         
         <img
           src={shop.image}
           alt=""
@@ -389,8 +463,8 @@ function RecentShopChip({ shop }: { shop: RecentShop }) {
 function DiscoveryRow({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mt-8">
-      <h2 className="text-[15px] font-semibold text-[var(--label)]">{title}</h2>
-      <div className="-mx-4 mt-2.5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:-mx-8 lg:px-8">
+      <h2 className="px-1 text-[15px] font-bold text-[var(--label)]">{title}</h2>
+      <div className="-mx-4 mt-2.5 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
         {children}
       </div>
     </div>
@@ -401,7 +475,7 @@ function DiscoveryRowSkeleton() {
   return (
     <div className="flex gap-3" aria-hidden="true">
       {Array.from({ length: 3 }).map((_, i) => (
-        <SkeletonBox key={i} width={200} height={92} radius="var(--radius-card)" />
+        <SkeletonBox key={i} width={200} height={92} radius="16px" />
       ))}
     </div>
   );
@@ -707,6 +781,14 @@ export default function FindAShopPage() {
     [hasQuery, debouncedQuery, openNow, service, location, radiusKm],
   );
 
+  // The meta line under the chips (reference: "3 shops · sorted by lowest B&W price").
+  const sortMeta = useMemo(() => {
+    if (usedFallback) return 'distances unavailable';
+    if (effectiveSort === 'price') return 'sorted by lowest B&W price';
+    if (effectiveSort === 'name') return 'sorted by name';
+    return 'sorted by distance';
+  }, [effectiveSort, usedFallback]);
+
   // ── Handlers ────────────────────────────────────────────────────────────
   const handleDetectLocation = useCallback(async () => {
     setLocating(true);
@@ -747,8 +829,8 @@ export default function FindAShopPage() {
     setRadiusKm(DEFAULT_RADIUS);
   }, []);
 
-  // Card hover/tap → resolve the card's slug to its id → map highlight.
-  const handleCardFocusShop = useCallback(
+  // Row hover/tap → resolve the row's slug to its id → map highlight.
+  const handleRowFocusShop = useCallback(
     (slug: string | null) => {
       if (!slug) {
         setSelectedId(null);
@@ -760,7 +842,7 @@ export default function FindAShopPage() {
     [shops],
   );
 
-  // Map marker tap → highlight + scroll the matching card into view.
+  // Map marker tap → highlight + scroll the matching row into view.
   const handleMapSelect = useCallback(
     (id: string) => {
       setSelectedId(id);
@@ -796,343 +878,299 @@ export default function FindAShopPage() {
 
   // ── Render ──────────────────────────────────────────────────────────────
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[var(--ground)]">
-      <SiteHeader />
-      <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 pb-[calc(88px+env(safe-area-inset-bottom))] pt-6 lg:px-8 lg:pb-10">
-        {/* Heading */}
-        <h1 className="type-page">Find a print shop</h1>
-        <p className="mt-1 max-w-[560px] text-[15px] text-[var(--label-2)]">
-          Real shops near you — live hours, queue and per-page pricing. Search, filter and compare
-          without an account.
-        </p>
+    <AppScreen
+      title="Shops"
+      titleTrailing={
+        <CircularIconButton
+          label={`Filters${activeCount > 0 ? ` (${activeCount} active)` : ''}`}
+          onClick={() => setSheetOpen(true)}
+        >
+          <span className="relative">
+            <SlidersHorizontal className="size-5" />
+            {activeCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-1.5 -top-1.5 flex size-4 items-center justify-center rounded-full bg-[var(--accent)] text-[9px] font-bold text-white"
+              >
+                {activeCount}
+              </span>
+            )}
+          </span>
+        </CircularIconButton>
+      }
+    >
+      {/* ── Search — gray fill bar, debounced 300ms, clearable ── */}
+      <div className="relative mt-4">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-[var(--label-3)]" aria-hidden="true" />
+        <input
+          type="search"
+          id="shop-search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search print shops"
+          autoComplete="off"
+          aria-label="Search print shops"
+          className="h-12 w-full rounded-[16px] bg-[var(--fill)] pl-11 pr-11 text-[15px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+        />
+        {query !== '' && (
+          <button
+            type="button"
+            onClick={() => setQuery('')}
+            aria-label="Clear search"
+            className="absolute right-1.5 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-[var(--label-2)] transition-colors hover:bg-[var(--surface)] focus-visible:outline-none"
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
 
-        {/* Search — debounced 300ms, clearable */}
-        <div className="relative mt-5 max-w-[560px]">
-          <Input
-            id="shop-search"
-            label="Search"
-            value={query}
-            onChange={setQuery}
-            placeholder="Search by shop name or area"
-            autoComplete="off"
-          />
-          {query !== '' && (
+      {/* ── Location row — chip + detect (real geolocation) ── */}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {location ? (
+          <span className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[var(--hairline)] bg-[var(--surface)] pl-3 pr-1.5 text-[13px] font-medium text-[var(--label)]">
+            <MapPin className="size-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+            <span className="max-w-[220px] truncate">{location.label}</span>
             <button
               type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="absolute bottom-[8px] right-2 inline-flex size-8 items-center justify-center rounded-full text-[var(--label-2)] transition-colors hover:bg-[var(--fill)] hover:text-[var(--label)] focus-visible:outline-none"
+              onClick={handleClearLocation}
+              aria-label="Clear saved location"
+              className="inline-flex size-7 items-center justify-center rounded-full text-[var(--label-2)] transition-colors hover:bg-[var(--fill)] hover:text-[var(--label)] focus-visible:outline-none"
             >
-              <X className="size-4" aria-hidden="true" />
+              <X className="size-3.5" aria-hidden="true" />
             </button>
-          )}
-        </div>
-
-        {/* Location row */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          {location ? (
-            <span className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--hairline)] bg-[var(--surface)] pl-3.5 pr-1.5 text-sm font-medium text-[var(--label)]">
-              <MapPin className="size-4 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-              <span className="max-w-[220px] truncate">{location.label}</span>
-              <button
-                type="button"
-                onClick={handleClearLocation}
-                aria-label="Clear saved location"
-                className="inline-flex size-9 items-center justify-center rounded-full text-[var(--label-2)] transition-colors hover:bg-[var(--fill)] hover:text-[var(--label)] focus-visible:outline-none"
-              >
-                <X className="size-4" aria-hidden="true" />
-              </button>
-            </span>
-          ) : (
-            <span className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-dashed border-[var(--hairline)] bg-[var(--surface)] px-3.5 text-sm text-[var(--label-2)]">
-              <MapPin className="size-4 shrink-0" aria-hidden="true" />
-              Set location
-            </span>
-          )}
+          </span>
+        ) : (
           <button
             type="button"
             onClick={() => void handleDetectLocation()}
             disabled={locating}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-[var(--accent)] px-4 text-sm font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-press)] disabled:opacity-60 focus-visible:outline-none"
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--hairline)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--fill)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
-            <LocateFixed className="size-4" aria-hidden="true" />
+            <LocateFixed className="size-3.5" aria-hidden="true" />
             {locating ? 'Detecting…' : 'Detect location'}
           </button>
+        )}
+      </div>
+      {locError && (
+        <div className="mt-2" role="alert">
+          <p className="text-[12px] leading-relaxed text-[var(--label-2)]">{locError}</p>
+          {locErrorCode === 'denied' && (
+            <p className="mt-1 text-[12px] text-[var(--label-3)]">
+              Use area instead: type an area, city or PIN code in the search box — matching shops
+              load without distances.
+            </p>
+          )}
+          {(locErrorCode === 'unavailable' || locErrorCode === 'timeout') && (
+            <button
+              type="button"
+              onClick={() => void handleDetectLocation()}
+              disabled={locating}
+              className="mt-2 inline-flex min-h-[36px] items-center rounded-full bg-[var(--accent-tint)] px-4 text-[13px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none"
+            >
+              Try again
+            </button>
+          )}
         </div>
-        {locError && (
-          <div className="mt-2 max-w-[560px]" role="alert">
-            <p className="text-[13px] text-[var(--label-2)]">{locError}</p>
-            {locErrorCode === 'denied' && (
-              <p className="mt-1 text-[13px] text-[var(--label-3)]">
-                Use area instead: type an area, city or PIN code in the search box — matching shops
-                load without distances.
-              </p>
-            )}
-            {(locErrorCode === 'unavailable' || locErrorCode === 'timeout') && (
+      )}
+
+      {/* ── List / Map segmented control ── */}
+      <div className="mt-4">
+        <SegmentedControl
+          ariaLabel="View"
+          options={[
+            { value: 'list', label: 'List' },
+            { value: 'map', label: 'Map' },
+          ]}
+          value={view}
+          onChange={(v) => setView(v as 'list' | 'map')}
+        />
+      </div>
+
+      {/* ── Filter chips — horizontally scrollable, per the reference ── */}
+      <div
+        className="mt-3 flex items-center gap-2 overflow-x-auto pb-1"
+        role="group"
+        aria-label="Quick filters"
+      >
+        <AppChip
+          label="Open now"
+          selected={openNow}
+          onClick={() => setOpenNow((v) => !v)}
+        />
+        {SERVICE_OPTIONS.filter((o) => QUICK_SERVICE_VALUES.includes(o.value)).map((o) => (
+          <AppChip
+            key={o.value}
+            label={o.label}
+            selected={service === o.value}
+            onClick={() => setService(service === o.value ? 'all' : o.value)}
+          />
+        ))}
+      </div>
+
+      {/* ── Result meta line ── */}
+      {!loading && !error && (
+        <p className="mt-3 px-1 text-[13px] text-[var(--label-2)]" role="status">
+          {visible.length > 0
+            ? `${visible.length} ${visible.length === 1 ? 'shop' : 'shops'} · ${sortMeta}`
+            : hasQuery || filterSummary.length > 0
+              ? 'No matches'
+              : 'No shops found'}
+        </p>
+      )}
+
+      {view === 'map' ? (
+        /* ── Map view ── */
+        <div className="mt-3">
+          <ShopMap
+            shops={visible}
+            userLocation={location}
+            selectedId={selectedId}
+            onSelect={handleMapSelect}
+          />
+          {selectedShop && (
+            <div ref={belowCardRef} className="mt-3">
+              <ShopCard shop={selectedShop} showDistance={location != null} selected />
+            </div>
+          )}
+        </div>
+      ) : (
+        /* ── List view — one white card of shop rows ── */
+        <div className="mt-3" aria-label="Shops">
+          {error ? (
+            <AppCard className="flex items-center justify-between gap-3 px-4 py-4" role="alert">
+              <span className="text-[14px] text-[var(--label)]">
+                Couldn&apos;t load shops
+                <span className="block text-[13px] text-[var(--label-2)]">
+                  This is usually temporary. Try again.
+                </span>
+              </span>
               <button
                 type="button"
-                onClick={() => void handleDetectLocation()}
-                disabled={locating}
-                className="mt-2 inline-flex min-h-[44px] items-center rounded-full bg-[var(--accent-tint)] px-4 text-sm font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none"
+                onClick={() => {
+                  setPage(1);
+                  void fetchShops(1, false);
+                }}
+                className="inline-flex min-h-[44px] shrink-0 items-center rounded-full bg-[var(--accent-tint)] px-4 text-[13px] font-semibold text-[var(--accent-tint-text)] focus-visible:outline-none"
               >
                 Try again
               </button>
-            )}
-          </div>
-        )}
-
-        {/* Mobile quick chips + Filters button (desktop uses the sidebar) */}
-        <div
-          className="mt-3 flex items-center gap-2 overflow-x-auto pb-1 lg:hidden"
-          role="group"
-          aria-label="Quick filters"
-        >
-          <Chip
-            label="Open now"
-            selected={openNow}
-            onClick={() => setOpenNow((v) => !v)}
-            className="shrink-0 px-3.5 py-2"
-          />
-          {SERVICE_OPTIONS.filter((o) => QUICK_SERVICE_VALUES.includes(o.value)).map((o) => (
-            <Chip
-              key={o.value}
-              label={o.label}
-              selected={service === o.value}
-              onClick={() => setService(service === o.value ? 'all' : o.value)}
-              className="shrink-0 px-3.5 py-2"
-            />
-          ))}
-          <button
-            type="button"
-            onClick={() => setSheetOpen(true)}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--hairline)] bg-[var(--surface)] px-3.5 py-2 text-xs font-semibold text-[var(--label)] focus-visible:outline-none"
-            aria-haspopup="dialog"
-          >
-            <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-            Filters
-            {activeCount > 0 && (
-              <span className="inline-flex size-5 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-[var(--on-accent)]">
-                {activeCount}
-              </span>
-            )}
-          </button>
-        </div>
-
-        {/* Desktop sidebar + results */}
-        <div className="mt-6 grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-8">
-          {/* Sidebar — ≥1024px */}
-          <aside className="hidden lg:block">
-            <div
-              className="sticky top-6 flex flex-col gap-4 rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] p-4"
-              aria-label="Filter shops"
-            >
-              <h2 className="text-[15px] font-semibold text-[var(--label)]">Filters</h2>
-              {filterControls}
-            </div>
-          </aside>
-
-          {/* Results column */}
-          <div className="min-w-0">
-            {/* View toggle + result count */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <SlidingPillTabs
-                ariaLabel="View"
-                tabs={[
-                  { value: 'list' as const, label: 'List', icon: <List className="size-4" aria-hidden="true" /> },
-                  { value: 'map' as const, label: 'Map', icon: <MapIcon className="size-4" aria-hidden="true" /> },
-                ]}
-                value={view}
-                onChange={setView}
-              />
-              {!loading && !error && visible.length > 0 && (
-                <p className="text-[13px] text-[var(--label-2)]" role="status">
-                  {usedFallback
-                    ? `${visible.length} ${visible.length === 1 ? 'shop' : 'shops'} — distances unavailable`
-                    : `Showing ${visible.length} of ${total} ${total === 1 ? 'shop' : 'shops'}`}
+            </AppCard>
+          ) : loading ? (
+            <SkeletonShopRows count={5} />
+          ) : visible.length === 0 ? (
+            <AppCard className="px-4 py-8 text-center">
+              <p className="text-[15px] font-bold text-[var(--label)]">No shops found</p>
+              {filterSummary.length > 0 ? (
+                <p className="mx-auto mt-1 max-w-[320px] text-[13px] leading-relaxed text-[var(--label-2)]">
+                  Nothing matched {filterSummary.join(' · ')}.
+                </p>
+              ) : (
+                <p className="mx-auto mt-1 max-w-[320px] text-[13px] leading-relaxed text-[var(--label-2)]">
+                  {location
+                    ? `No shops within ${radiusKm} km yet — new shops appear here as they register.`
+                    : 'Try a different search, or detect your location to see shops near you.'}
                 </p>
               )}
-            </div>
-
-            {view === 'map' ? (
-              /* ── Map view ── */
-              <div className="mt-4">
-                <ShopMap
-                  shops={visible}
-                  userLocation={location}
-                  selectedId={selectedId}
-                  onSelect={handleMapSelect}
-                />
-                {selectedShop && (
-                  <div ref={belowCardRef} className="mt-3">
-                    <ShopCard shop={selectedShop} showDistance={location != null} selected />
-                  </div>
-                )}
-              </div>
-            ) : (
-              /* ── List view ── */
-              <div className="mt-4" aria-label="Shops">
-                {error ? (
+              {filterSummary.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="mt-4 inline-flex min-h-[44px] items-center rounded-full bg-[var(--accent-tint)] px-5 text-[13px] font-semibold text-[var(--accent-tint-text)] focus-visible:outline-none"
+                >
+                  Clear filters
+                </button>
+              )}
+            </AppCard>
+          ) : (
+            <>
+              {usedFallback && (
+                <p
+                  className="mb-3 rounded-[12px] bg-[var(--surface)] px-4 py-2.5 text-[12px] leading-relaxed text-[var(--label-2)]"
+                  role="status"
+                >
+                  Distances and open hours are unavailable right now — showing all matching
+                  shops. Detect your location for distance-sorted results.
+                </p>
+              )}
+              <AppCard className="divide-y divide-[var(--hairline)]">
+                {visible.map((shop) => (
                   <div
-                    className="flex min-h-[60px] items-center justify-between gap-3 rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-3"
-                    role="alert"
+                    key={shop.id}
+                    ref={(el) => {
+                      if (el) cardRefs.current.set(shop.id, el);
+                      else cardRefs.current.delete(shop.id);
+                    }}
                   >
-                    <span className="text-sm text-[var(--label)]">
-                      Couldn&apos;t load shops
-                      <span className="block text-[13px] text-[var(--label-2)]">
-                        This is usually temporary. Try again.
-                      </span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPage(1);
-                        void fetchShops(1, false);
-                      }}
-                      className="inline-flex min-h-[44px] shrink-0 items-center rounded-full bg-[var(--accent-tint)] px-4 text-sm font-medium text-[var(--accent-tint-text)] focus-visible:outline-none"
-                    >
-                      Try again
-                    </button>
+                    <ShopRow
+                      shop={shop}
+                      showDistance={location != null}
+                      selected={selectedId === shop.id}
+                      onHover={handleRowFocusShop}
+                      onSelect={handleRowFocusShop}
+                    />
                   </div>
-                ) : loading ? (
-                  <SkeletonShopGrid count={6} />
-                ) : visible.length === 0 ? (
-                  <div className="rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-8 text-center">
-                    <p className="text-sm font-semibold text-[var(--label)]">No shops found</p>
-                    {filterSummary.length > 0 ? (
-                      <p className="mx-auto mt-1 max-w-[420px] text-[13px] text-[var(--label-2)]">
-                        Nothing matched {filterSummary.join(' · ')}.
-                      </p>
-                    ) : (
-                      <p className="mx-auto mt-1 max-w-[420px] text-[13px] text-[var(--label-2)]">
-                        {location
-                          ? `No shops within ${radiusKm} km yet — new shops appear here as they register.`
-                          : 'Try a different search, or detect your location to see shops near you.'}
-                      </p>
-                    )}
-                    {filterSummary.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={clearAllFilters}
-                        className="mt-4 inline-flex min-h-[44px] items-center rounded-full bg-[var(--accent-tint)] px-5 text-sm font-semibold text-[var(--accent-tint-text)] focus-visible:outline-none"
-                      >
-                        Clear filters
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    {usedFallback && (
-                      <p
-                        className="mb-3 rounded-[var(--radius-card)] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-2.5 text-[13px] text-[var(--label-2)]"
-                        role="status"
-                      >
-                        Distances and open hours are unavailable right now — showing all matching
-                        shops. Detect your location for distance-sorted results.
-                      </p>
-                    )}
-                    <ul className="grid grid-cols-1 gap-3 xl:grid-cols-2 xl:gap-4">
-                      {visible.map((shop) => (
-                        <li
-                          key={shop.id}
-                          ref={(el) => {
-                            if (el) cardRefs.current.set(shop.id, el);
-                            else cardRefs.current.delete(shop.id);
-                          }}
-                          className="min-w-0"
-                        >
-                          <ShopCard
-                            shop={shop}
-                            showDistance={location != null}
-                            selected={selectedId === shop.id}
-                            onHover={handleCardFocusShop}
-                            onSelect={handleCardFocusShop}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                    {!usedFallback && hasNext && (
-                      <button
-                        type="button"
-                        disabled={loadingMore}
-                        onClick={handleLoadMore}
-                        className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[var(--accent-tint)] px-5 text-sm font-medium text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none"
-                      >
-                        {loadingMore ? 'Loading…' : 'Load more shops'}
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
-            )}
-
-            {/* ── Discovery rails — real data, hidden while searching/filtering ── */}
-            {showDiscovery && (
-              <section aria-label="More ways to find a shop">
-                {recents.length > 0 && (
-                  <DiscoveryRow title="Recently viewed">
-                    {recents.map((r) => (
-                      <RecentShopChip key={r.slug} shop={r} />
-                    ))}
-                  </DiscoveryRow>
-                )}
-                {discoLoading && colourShops.length === 0 && openShops.length === 0 ? (
-                  <div className="mt-8">
-                    <DiscoveryRowSkeleton />
-                  </div>
-                ) : (
-                  <>
-                    {colourShops.length > 0 && (
-                      <DiscoveryRow title="Colour printing nearby">
-                        {/* Defect-4 fix (Feature 6): exclude shops already in the
-                            main results — a colour-capable shop previously
-                            appeared twice (main list + rail), inflating the
-                            visible shop count. */}
-                        {colourShops.filter((s) => !shopIdsInResults.has(s.id)).map((s) => (
-                          <MiniShopCard key={s.id} shop={s} showDistance={location != null} />
-                        ))}
-                      </DiscoveryRow>
-                    )}
-                    {openShops.length > 0 && (
-                      <DiscoveryRow title="Open now">
-                        {openShops.filter((s) => !shopIdsInResults.has(s.id)).map((s) => (
-                          <MiniShopCard key={s.id} shop={s} showDistance={location != null} />
-                        ))}
-                      </DiscoveryRow>
-                    )}
-                  </>
-                )}
-              </section>
-            )}
-
-            <p className="mt-4 text-[13px] text-[var(--label-2)]">
-              Distances are approximate straight-line distances. Shop hours and prices are as
-              listed by the shop.
-            </p>
-            <nav
-              className="mt-6 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-[var(--label-2)]"
-              aria-label="Site"
-            >
-              <Link href="/orders" className="underline hover:text-[var(--label)]">
-                My orders
-              </Link>
-              <span aria-hidden="true">·</span>
-              <Link href="/track" className="underline hover:text-[var(--label)]">
-                Track your order
-              </Link>
-              <span aria-hidden="true">·</span>
-              <Link href="/help" className="underline hover:text-[var(--label)]">
-                Help
-              </Link>
-              <span aria-hidden="true">·</span>
-              <Link href="/about" className="underline hover:text-[var(--label)]">
-                About
-              </Link>
-            </nav>
-          </div>
+                ))}
+              </AppCard>
+              {!usedFallback && hasNext && (
+                <button
+                  type="button"
+                  disabled={loadingMore}
+                  onClick={handleLoadMore}
+                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[var(--accent-tint)] px-5 text-[14px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none"
+                >
+                  {loadingMore ? 'Loading…' : 'Load more shops'}
+                </button>
+              )}
+            </>
+          )}
         </div>
-      </main>
+      )}
 
-      {/* Mobile filter sheet — same controls as the desktop sidebar */}
+      {/* ── Discovery rails — real data, hidden while searching/filtering ── */}
+      {showDiscovery && (
+        <section aria-label="More ways to find a shop">
+          {recents.length > 0 && (
+            <DiscoveryRow title="Recently viewed">
+              {recents.map((r) => (
+                <RecentShopChip key={r.slug} shop={r} />
+              ))}
+            </DiscoveryRow>
+          )}
+          {discoLoading && colourShops.length === 0 && openShops.length === 0 ? (
+            <div className="mt-8">
+              <DiscoveryRowSkeleton />
+            </div>
+          ) : (
+            <>
+              {colourShops.length > 0 && (
+                <DiscoveryRow title="Colour printing nearby">
+                  {/* Defect-4 fix (Feature 6): exclude shops already in the
+                      main results — a colour-capable shop previously
+                      appeared twice (main list + rail), inflating the
+                      visible shop count. */}
+                  {colourShops.filter((s) => !shopIdsInResults.has(s.id)).map((s) => (
+                    <MiniShopCard key={s.id} shop={s} showDistance={location != null} />
+                  ))}
+                </DiscoveryRow>
+              )}
+              {openShops.length > 0 && (
+                <DiscoveryRow title="Open now">
+                  {openShops.filter((s) => !shopIdsInResults.has(s.id)).map((s) => (
+                    <MiniShopCard key={s.id} shop={s} showDistance={location != null} />
+                  ))}
+                </DiscoveryRow>
+              )}
+            </>
+          )}
+        </section>
+      )}
+
+      {/* Footer disclaimer — reference: "Distances are approximate. Prices are set by each shop." */}
+      <p className="mt-6 px-1 text-[12px] leading-relaxed text-[var(--label-3)]">
+        Distances are approximate. Prices are set by each shop.
+      </p>
+
+      {/* Filter sheet — opened by the circular filter button (all viewports) */}
       <Sheet
         open={sheetOpen}
         onClose={() => setSheetOpen(false)}
@@ -1160,11 +1198,6 @@ export default function FindAShopPage() {
       >
         {filterControls}
       </Sheet>
-
-      <SiteFooter />
-      {/* Persistent consumer tab bar — same navigation model as every
-          other consumer screen (mobile only; lg handled by SiteHeader). */}
-      <ConsumerTabBar />
-    </div>
+    </AppScreen>
   );
 }

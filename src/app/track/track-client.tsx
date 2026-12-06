@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { ChevronRight, HelpCircle, ReceiptText } from 'lucide-react';
 import { extractOrderToken } from '@/lib/scan-tokens';
-import { ConsumerPage } from '@/components/clear/consumer-page';
-import { Input } from '@/components/clear/input';
-import { PrimaryButton } from '@/components/clear/button';
+import { AppScreen } from '@/components/clear/app-screen';
+import { AppCard, ChevronRow, IconTile } from '@/components/clear/app-ui';
 
 /**
- * /track — order lookup by tracking link, tracking token, or order number.
+ * /track — order lookup by tracking link, tracking token, or order number
+ * (Dec 2026 app-screen redesign; the entry point to the Track-order screen).
  *
  * Defect-11 fix (Feature 6): the copy always claimed "or your order
  * number", but the handler only accepted /o/<token> URLs and 32+ hex
@@ -98,43 +99,88 @@ export function TrackPageClient() {
   };
 
   return (
-    <ConsumerPage>
-      <h1 className="type-hero">Track your order</h1>
-      <p className="type-sub mt-2">Paste your tracking link from your receipt, or enter your order number with the phone you used.</p>
-
-      <form onSubmit={handleSubmit} className="mt-6">
-        <div className="space-y-4 rounded-[22px] border border-[var(--hairline)] bg-[var(--surface)] p-4">
-          <Input
-            id="track-input"
-            label="Tracking link or order number"
-            placeholder="https://printelyx.cc.cd/o/…  or  4123"
-            value={value}
-            onChange={handleValueChange}
-            autoComplete="off"
-            error={error ?? undefined}
-          />
-          {mode === 'number' && (
-            <Input
-              id="track-phone"
-              label="Your mobile number (verifies the order is yours)"
-              placeholder="98765 43210"
-              value={phone}
-              onChange={(v) => { setPhone(v.replace(/\D/g, '').slice(0, 10)); setError(null); }}
-              inputMode="numeric"
-              autoComplete="tel"
-              hint="The 10-digit number you entered at checkout"
+    <AppScreen
+      title="Track order"
+      subtitle="Paste your tracking link from your receipt, or enter your order number with the phone you used."
+    >
+      <AppCard className="mt-5 p-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <label htmlFor="track-input" className="block text-[13px] font-medium text-[var(--label-2)]">
+              Tracking link or order number
+            </label>
+            <input
+              id="track-input"
+              type="text"
+              value={value}
+              onChange={(e) => handleValueChange(e.target.value)}
+              placeholder="https://printelyx.cc.cd/o/…  or  4123"
+              autoComplete="off"
+              aria-invalid={error ? true : undefined}
+              className="h-11 w-full rounded-[14px] border border-transparent bg-[var(--fill)] px-4 text-[15px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-tint)]"
             />
+          </div>
+          {mode === 'number' && (
+            <div className="space-y-1.5">
+              <label htmlFor="track-phone" className="block text-[13px] font-medium text-[var(--label-2)]">
+                Your mobile number (verifies the order is yours)
+              </label>
+              <input
+                id="track-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => { setPhone(e.target.value.replace(/\D/g, '').slice(0, 10)); setError(null); }}
+                placeholder="98765 43210"
+                inputMode="numeric"
+                autoComplete="tel"
+                aria-describedby="track-phone-hint"
+                className="h-11 w-full rounded-[14px] border border-transparent bg-[var(--fill)] px-4 text-[15px] text-[var(--label)] placeholder:text-[var(--label-3)] focus:border-[var(--accent)] focus:outline-none focus:ring-2 focus:ring-[var(--accent-tint)]"
+              />
+              <p id="track-phone-hint" className="text-[12px] text-[var(--label-2)]">
+                The 10-digit number you entered at checkout
+              </p>
+            </div>
           )}
-          <PrimaryButton type="submit" className="w-full" loading={busy}>
+          {error && (
+            <p className="text-[13px] leading-relaxed text-[#C0392B]" role="alert">{error}</p>
+          )}
+          <button
+            type="submit"
+            disabled={busy}
+            className="flex h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-[var(--accent)] text-[16px] font-bold text-white shadow-[0_8px_24px_-8px_rgb(22_101_224_/_0.5)] transition-all hover:bg-[var(--accent-hover)] active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60"
+          >
+            {busy && <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden="true" />}
             {busy ? 'Looking up…' : mode === 'number' ? 'Find my order' : 'Track order'}
-          </PrimaryButton>
-        </div>
-      </form>
+          </button>
+        </form>
+      </AppCard>
 
-      <div className="mt-4 rounded-[22px] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-1">
-        <Link href="/orders" className="r"><span>My orders</span><span className="v">›</span></Link>
-        <Link href="/help" className="r"><span>Help</span><span className="v">›</span></Link>
+      <div className="mt-4 space-y-4">
+        <AppCard>
+          <ChevronRow
+            href="/orders"
+            tile={
+              <IconTile tone="accent">
+                <ReceiptText className="size-5" strokeWidth={2} />
+              </IconTile>
+            }
+            title="My orders"
+            subtitle="Orders placed on this device"
+          />
+        </AppCard>
+        <AppCard>
+          <ChevronRow
+            href="/help"
+            tile={
+              <IconTile tone="gray">
+                <HelpCircle className="size-5" strokeWidth={2} />
+              </IconTile>
+            }
+            title="Help"
+            subtitle="Order problems, payments and refunds"
+          />
+        </AppCard>
       </div>
-    </ConsumerPage>
+    </AppScreen>
   );
 }
