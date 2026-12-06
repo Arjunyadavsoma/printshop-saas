@@ -1,4 +1,5 @@
 import type { Shop, ShopPricingConfig, PaymentProvider, SubscriptionTier } from '@platform/core/domain';
+import { createDefaultPricingConfig } from '@platform/core/domain';
 import { BaseRepository } from './base.repository';
 import { NotFoundError } from '@platform/core/errors';
 import { encryptCredentials, decryptCredentials } from '@/lib/crypto/credential-encryption';
@@ -78,7 +79,14 @@ function toDomain(row: ShopRow): Shop {
     upiId: row.upiId,
     paymentProvider: row.paymentProvider as PaymentProvider,
     paymentCredentials,
-    pricingConfig: JSON.parse(row.pricingConfig || '{}') as ShopPricingConfig,
+    // '{}' (never customised) or a partial legacy config falls back to
+    // the platform defaults field-by-field, so every rate is always a
+    // number. Without this merge the walk-in estimate multiplied by
+    // undefined → NaN → the page crashed on file select.
+    pricingConfig: {
+      ...createDefaultPricingConfig(),
+      ...(JSON.parse(row.pricingConfig || '{}') as Partial<ShopPricingConfig>),
+    },
     address: row.address,
     phone: row.phone,
     timezone: row.timezone,

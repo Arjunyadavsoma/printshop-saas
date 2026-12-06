@@ -82,8 +82,9 @@ export function orderStatusLabel(s: OrderStatus): string {
       return 'Refunded';
     default: {
       // Never leak the raw snake_case enum into the UI — humanize it
-      // ("partially_printed" → "partially printed").
-      return String(s).replace(/_/g, ' ');
+      // ("partially_printed" → "Partially printed").
+      const words = String(s).replace(/_/g, ' ');
+      return words.charAt(0).toUpperCase() + words.slice(1);
     }
   }
 }

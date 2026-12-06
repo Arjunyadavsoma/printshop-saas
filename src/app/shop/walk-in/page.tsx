@@ -149,12 +149,15 @@ export default function ShopWalkInPage() {
     void loadSetup();
   }, [loadSetup]);
 
-  // Live estimate from the price list (single-sided A4 rates).
+  // Live estimate from the price list (single-sided A4 rates). The rate
+  // guard keeps the estimate at '—' (never NaN) if a shop's config is
+  // ever missing a field — the server quote after upload is the real price.
   const estimatePaise = useMemo(() => {
     if (!shop) return null;
     const n = Math.max(0, parseInt(pages, 10) || 0);
     const rate =
       colour === 'color' ? shop.pricingConfig.color_a4_per_page : shop.pricingConfig.bw_a4_per_page;
+    if (typeof rate !== 'number' || !Number.isFinite(rate)) return null;
     return n * copies * rate;
   }, [shop, pages, copies, colour]);
 

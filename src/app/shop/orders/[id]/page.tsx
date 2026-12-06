@@ -86,7 +86,9 @@ interface OrderDetail {
 
 type Busy = 'confirm' | 'reject' | 'start' | 'ready' | 'complete' | null;
 
-function formatMB(bytes: number): string {
+/** Human file size — KB under 1 MB (a 555-byte PDF read "0.0 MB"). */
+function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -419,7 +421,7 @@ export default function ShopOrderDetailPage() {
                         <span className="block text-sm text-[var(--label-2)]">
                           {f.pageCount ?? 0} pages · {f.copies} {f.copies === 1 ? 'copy' : 'copies'} ·{' '}
                           {f.duplex ? 'double-sided' : 'single-sided'} · {f.paperSize.toUpperCase()} ·{' '}
-                          {formatMB(f.sizeBytes)}
+                          {formatSize(f.sizeBytes)}
                         </span>
                       </span>
                       <span className="shrink-0 rounded-full bg-[var(--accent-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-tint-text)]">

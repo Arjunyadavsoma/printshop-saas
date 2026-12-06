@@ -112,7 +112,17 @@ async function seedShop(opts: {
       upiPayeeName: opts.payee,
       paymentProvider: 'manual-upi',
       paymentCredentials: '{}',
-      pricingConfig: '{}',
+      // Full platform-default rate sheet (₹2/BW-A4, ₹6/colour-A4) — an
+      // empty '{}' previously left the shop with NO rates until the owner
+      // visited Services, and crashed the walk-in estimate (NaN paise).
+      pricingConfig: JSON.stringify({
+        bw_a4_per_page: 200, color_a4_per_page: 600,
+        bw_a3_per_page: 400, color_a3_per_page: 1200,
+        bw_letter_per_page: 200, color_letter_per_page: 600,
+        bw_legal_per_page: 250, color_legal_per_page: 700,
+        duplex_discount: 10, bulk_threshold: 100, bulk_discount_pct: 5,
+        min_order_value: 500,
+      }),
       address: opts.address,
       phone: '900000000' + (opts.slug === 'sai-xerox' ? '1' : '2'),
       isOpen: opts.open,
