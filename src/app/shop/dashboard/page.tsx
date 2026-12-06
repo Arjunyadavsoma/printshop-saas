@@ -38,6 +38,7 @@ import {
   Switch,
   StatusPill,
   TintedButton,
+  PrimaryButton,
   EmptyState,
   ShopPageHeader,
   SkeletonBox,
@@ -285,8 +286,8 @@ export default function ShopDashboardPage() {
       <Wifi className="size-3" aria-hidden="true" /> Connecting
     </span>
   ) : (
-    <span className="inline-flex items-center gap-1 align-middle text-[11px] font-medium text-[var(--label-3)]" title="Live updates disconnected — data refreshes when you reload" aria-label="Live updates offline">
-      <WifiOff className="size-3" aria-hidden="true" /> Offline
+    <span className="inline-flex items-center gap-1.5 align-middle text-[11px] font-semibold text-[var(--label-2)]" title="Live updates disconnected — data refreshes when you reload" aria-label="Live updates offline">
+      <WifiOff className="size-3 text-[var(--warning-text)]" aria-hidden="true" /> Offline
     </span>
   );
 
@@ -340,9 +341,9 @@ const todaysOrders = useMemo(
           </>
         }
         actions={
-          <TintedButton onClick={() => router.push('/shop/walk-in')}>
+          <PrimaryButton onClick={() => router.push('/shop/walk-in')}>
             <Plus className="size-4" aria-hidden="true" /> Add walk-in
-          </TintedButton>
+          </PrimaryButton>
         }
       />
 
@@ -370,7 +371,7 @@ const todaysOrders = useMemo(
               <ClipboardList className="size-4" strokeWidth={1.75} />
             </span>
           </div>
-          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+          <p className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={todaysOrders.length} />}
           </p>
         </Group>
@@ -381,7 +382,7 @@ const todaysOrders = useMemo(
               <IndianRupee className="size-4" strokeWidth={1.75} />
             </span>
           </div>
-          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+          <p className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? <SkeletonBox width={88} height={28} /> : formatINRFromPaise(collectedTodayPaise)}
           </p>
         </Group>
@@ -392,7 +393,7 @@ const todaysOrders = useMemo(
               <Contrast className="size-4" strokeWidth={1.75} />
             </span>
           </div>
-          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+          <p className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? <SkeletonBox width={64} height={28} /> : analytics?.popular?.bw == null ? <span className="text-[var(--label-3)]">—</span> : <CountUp value={analytics.popular.bw} />}
           </p>
         </Group>
@@ -403,7 +404,7 @@ const todaysOrders = useMemo(
               <Palette className="size-4" strokeWidth={1.75} />
             </span>
           </div>
-          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+          <p className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? <SkeletonBox width={64} height={28} /> : analytics?.popular?.color == null ? <span className="text-[var(--label-3)]">—</span> : <CountUp value={analytics.popular.color} />}
           </p>
         </Group>

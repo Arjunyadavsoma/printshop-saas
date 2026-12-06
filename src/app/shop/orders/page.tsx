@@ -29,6 +29,7 @@ import {
   SegmentedControl,
   StatusPill,
   TintedButton,
+  PrimaryButton,
   EmptyState,
   Input,
   ShopPageHeader,
@@ -234,9 +235,9 @@ export default function ShopOrdersPage() {
         actions={
           /* onClick + router.push — a <Link> wrapping a <button> is invalid
              nested-interactive HTML (double tab stop, double activation). */
-          <TintedButton onClick={() => router.push('/shop/walk-in')}>
+          <PrimaryButton onClick={() => router.push('/shop/walk-in')}>
             <Plus className="size-4" aria-hidden="true" /> Add walk-in
-          </TintedButton>
+          </PrimaryButton>
         }
       />
 
