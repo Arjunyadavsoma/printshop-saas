@@ -9,6 +9,7 @@ import { TrustStrip } from '@/components/homepage/trust-strip';
 import { FAQSection } from '@/components/homepage/faq';
 import { FinalCTA } from '@/components/homepage/final-cta';
 import { SiteFooter } from '@/components/clear/site-footer';
+import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
 
 /**
  * Printelyx public marketing homepage.
@@ -17,7 +18,8 @@ import { SiteFooter } from '@/components/clear/site-footer';
  * client JS). Section order per the homepage specification:
  *   header → hero → how it works → benefits (#why-printelyx) →
  *   product showcase → shopkeeper (#for-shops) → trust → FAQ →
- *   final CTA → footer (the shared SiteFooter used by every public page).
+ *   final CTA → footer (the shared SiteFooter used by every public page)
+ *   → ConsumerTabBar on mobile, like every other consumer page.
  *
  * Every CTA targets a real, verified route:
  *   /find-a-shop  /shop/register  /shop/login  /auth/login
@@ -118,6 +120,10 @@ export default function HomePage() {
       </main>
 
       <SiteFooter />
+      {/* Mobile bottom navigation, same as every other consumer page.
+          The footer already carries 84px of bottom padding on mobile,
+          so it clears the 64px tab bar. */}
+      <ConsumerTabBar />
     </div>
   );
 }
