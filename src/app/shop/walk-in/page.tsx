@@ -12,7 +12,12 @@
  *   2. PUT /api/v1/s/{slug}/specs (copies, sides, colour pages).
  *   3. POST /api/v1/s/{slug}/quote → server total.
  *   4. POST /api/v1/s/{slug}/orders → the order (awaiting payment).
- *   5. POST /api/v1/shops/me/orders/{id}/confirm-payment
+ *   5. POST /api/v1/o/{orderToken}/payment
+ *      { method: 'counter_cash', declaredAmountPaise } → payment_submitted
+ *      (the same customer-pipeline call the tracking page's "pay at
+ *      counter" makes — it creates the Payment record the confirm below
+ *      verifies; skipping it 404s with "No payment for this order").
+ *   6. POST /api/v1/shops/me/orders/{id}/confirm-payment
  *      { action: 'confirm', method: 'counter_cash' } → paid, queued.
  *   Then redirect to the order detail page.
  *
@@ -331,7 +336,31 @@ export default function ShopWalkInPage() {
       const placed = (await orderRes.json()) as { error?: { message?: string } };
       if (!orderRes.ok) throw new Error(placed?.error?.message ?? 'Could not place the order');
 
+      // 7b. Submit the counter payment through the SAME public pipeline
+      // the customer flow uses (POST /o/{token}/payment). This creates the
+      // Payment record and moves the order to payment_submitted — without
+      // it, the confirm-payment call below 404s with "No payment for this
+      // order" (the shopkeeper confirm requires a submitted payment to
+      // verify; counter_cash declares the order total, exactly like a
+      // customer choosing "pay at the counter" on the tracking page).
       setPhase('confirming');
+      const submitR = await fetch(`/api/v1/o/${orderToken}/payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          method: 'counter_cash',
+          declaredAmountPaise: totalPaise,
+        }),
+      });
+      const submitted = (await submitR.json()) as { error?: { message?: string } };
+      if (!submitR.ok) {
+        throw new Error(
+          submitted?.error?.message ??
+            'Order placed but the counter payment could not be submitted — open it from Orders to confirm.',
+        );
+      }
+
+      // 7c. Confirm it (shopkeeper side): payment_submitted → paid.
       const confirmR = await api.request<{ error?: { message?: string } }>(
         'POST',
         `/api/v1/shops/me/orders/${orderId}/confirm-payment`,

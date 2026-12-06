@@ -12,7 +12,8 @@ import { ShopShell } from '@/components/clear/shop-shell';
  * `ref-shop` system is deleted. Rationale:
  *   - `ShopShell` mounts `{children}` exactly ONCE. The previous layout
  *     mounted Mobile + Tablet + Desktop shells, each with its own copy of
- *     the children, so every page-level effect/fetch ran 3x.
+ *     the children, so every page-level effect/fetch ran 3x. (Those three
+ *     shell files were deleted in the Dec 2026 dead-code cleanup.)
  *   - `ShopShell` is breakpoint-correct by construction: the sidebar is
  *     `hidden lg:flex` and the mobile top bar + bottom tab bar are
  *     `lg:hidden`, so the 768–1023px tablet/desktop overlap (icon rail +
@@ -31,10 +32,9 @@ import { ShopShell } from '@/components/clear/shop-shell';
  *   - No tablet icon rail and no counter mode (tablet gets mobile chrome).
  *   - No "Open for orders" switch in the sidebar — the toggles live on
  *     /shop/dashboard (spec screen 21), which is where the PDF puts them.
- *   - No sign-out button in the chrome — sign-out lives on /shop/settings.
- *   - The desktop sidebar has no Customers entry (spec lists one) — use
- *     More → Customers on mobile, or /shop/customers directly, until the
- *     shell gains it.
+ *
+ * (Two earlier gaps have since been closed: the sidebar now has a Sign
+ * out button and a Customers entry.)
  *
  * Login / register / password-reset pages render bare (no sidebar, no
  * auth gate) — every other page expects an authenticated owner.

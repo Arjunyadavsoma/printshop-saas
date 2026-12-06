@@ -20,6 +20,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
+import { timeAgoShort } from '@/components/portal/order-format';
 import {
   Group,
   SegmentedControl,
@@ -56,21 +57,6 @@ function isReviewStatus(s: string): boolean {
 }
 
 type Filter = 'needs_review' | 'all';
-
-function timeAgoShort(iso: string | null): string {
-  if (!iso) return '—';
-  try {
-    const diff = Math.max(0, Date.now() - new Date(iso).getTime());
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    return `${Math.floor(hrs / 24)}d ago`;
-  } catch {
-    return '';
-  }
-}
 
 /* Complete TaskStatus coverage (12 backend states) + safe fallback so an
  * unknown value can never render an empty/uncoloured pill. Status Trinity:

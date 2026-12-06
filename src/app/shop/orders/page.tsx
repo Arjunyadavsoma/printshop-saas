@@ -27,6 +27,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
+import { orderPillStatus, orderStatusLabel, timeAgoShort } from '@/components/portal/order-format';
 import {
   Group,
   SegmentedControl,
@@ -76,69 +77,6 @@ function bucketFor(status: OrderRow['status']): Column | null {
       return null;
   }
 }
-
-function timeAgoShort(iso: string): string {
-  try {
-    const diff = Math.max(0, Date.now() - new Date(iso).getTime());
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    return `${Math.floor(hrs / 24)}d ago`;
-  } catch {
-    return '';
-  }
-}
-
-function pillStatus(
-  s: OrderRow['status'],
-): 'pending' | 'printing' | 'ready' | 'collected' | 'error' {
-  switch (s) {
-    case 'awaiting_payment':
-      return 'pending';
-    // Phase 10 fix (issue: red status for paid orders): paid = money received
-    // and queued for print — the sky in-flight pill, never red.
-    case 'paid':
-      return 'printing';
-    case 'printing':
-      return 'printing';
-    case 'ready':
-      return 'ready';
-    case 'collected':
-      return 'collected';
-    default:
-      return 'error';
-  }
-}
-
-function statusLabel(s: OrderRow['status']): string {
-  switch (s) {
-    case 'awaiting_payment':
-      return 'To confirm';
-    case 'paid':
-      return 'Queued';
-    case 'printing':
-      return 'Printing';
-    case 'ready':
-      return 'Ready';
-    case 'collected':
-      return 'Collected';
-    case 'cancelled':
-      return 'Cancelled';
-    case 'refunded':
-      return 'Refunded';
-    default:
-      return s;
-  }
-}
-
-const COLUMN_DEFS: Array<{ key: Column; label: string }> = [
-  { key: 'awaiting', label: 'Awaiting payment' },
-  { key: 'queued', label: 'Queued' },
-  { key: 'printing', label: 'Printing' },
-  { key: 'ready', label: 'Ready' },
-];
 
 export default function ShopOrdersPage() {
   const api = useApiClient();
@@ -409,7 +347,7 @@ export default function ShopOrdersPage() {
                     Order {o.tokenNumber ?? o.customerToken} · {timeAgoShort(o.createdAt)}
                   </span>
                 </span>
-                <StatusPill status={pillStatus(o.status)} label={statusLabel(o.status)} />
+                <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
               </Link>
             ))
           )}
@@ -490,7 +428,7 @@ export default function ShopOrdersPage() {
                         </td>
                         <td className="py-3 pr-2 text-sm text-[var(--label-2)]">—</td>
                         <td className="py-3 pr-2">
-                          <StatusPill status={pillStatus(o.status)} label={statusLabel(o.status)} />
+                          <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
                         </td>
                         <td className="py-3 text-sm text-[var(--label-2)]">
                           {timeAgoShort(o.createdAt)}
@@ -541,7 +479,7 @@ export default function ShopOrdersPage() {
                             Order {o.tokenNumber ?? o.customerToken} · {timeAgoShort(o.createdAt)}
                           </span>
                           <span className="mt-2 block">
-                            <StatusPill status={pillStatus(o.status)} label={statusLabel(o.status)} />
+                            <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
                           </span>
                         </Link>
                       ))

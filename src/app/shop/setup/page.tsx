@@ -25,8 +25,7 @@ import { createDefaultPricingConfig } from '@platform/core/domain';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { Group, TintedButton, PrimaryButton } from '@/components/clear';
 import { Check, ChevronRight } from 'lucide-react';
-
-const QR_DONE_KEY = 'printshop:qr-poster-done';
+import { QR_POSTER_DONE_KEY } from '@/lib/setup-keys';
 
 interface ShopInfo {
   id: string;
@@ -60,7 +59,7 @@ export default function ShopSetupPage() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    setQrDone(window.localStorage.getItem(QR_DONE_KEY) === '1');
+    setQrDone(window.localStorage.getItem(QR_POSTER_DONE_KEY) === '1');
   }, []);
 
   const load = useCallback(async () => {

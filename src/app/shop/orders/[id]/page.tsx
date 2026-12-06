@@ -30,6 +30,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
+import { orderPillStatus, orderStatusLabel } from '@/components/portal/order-format';
 import {
   Group,
   StatusPill,
@@ -82,48 +83,6 @@ interface OrderDetail {
 }
 
 type Busy = 'confirm' | 'reject' | 'start' | 'ready' | 'complete' | null;
-
-function pillStatus(
-  s: OrderDetail['status'],
-): 'pending' | 'printing' | 'ready' | 'collected' | 'error' {
-  switch (s) {
-    case 'awaiting_payment':
-      return 'pending';
-    // Phase 10 fix (issue: red status for paid orders): paid = money received
-    // and queued for print — the sky in-flight pill, never red.
-    case 'paid':
-      return 'printing';
-    case 'printing':
-      return 'printing';
-    case 'ready':
-      return 'ready';
-    case 'collected':
-      return 'collected';
-    default:
-      return 'error';
-  }
-}
-
-function statusLabel(s: OrderDetail['status']): string {
-  switch (s) {
-    case 'awaiting_payment':
-      return 'To confirm';
-    case 'paid':
-      return 'Paid — queued';
-    case 'printing':
-      return 'Printing';
-    case 'ready':
-      return 'Ready';
-    case 'collected':
-      return 'Collected';
-    case 'cancelled':
-      return 'Cancelled';
-    case 'refunded':
-      return 'Refunded';
-    default:
-      return s;
-  }
-}
 
 function formatMB(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -353,7 +312,7 @@ export default function ShopOrderDetailPage() {
           <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">
             Order {orderNumber}
           </h1>
-          <StatusPill status={pillStatus(order.status)} label={statusLabel(order.status)} />
+          <StatusPill status={orderPillStatus(order.status)} label={orderStatusLabel(order.status)} />
         </div>
         <p className="text-sm text-[var(--label-2)]">
           {customerName}, {order.customerPhone ?? 'no phone on file'}

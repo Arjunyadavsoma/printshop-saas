@@ -1,10 +1,10 @@
 'use client';
 
 /**
- * /shop/payment-verification — shopkeeper payment verification setup.
+ * /shop/payment-verification — shopkeeper payment setup.
  *
  * ONE page where the shopkeeper controls how customers pay and how payments
- * get verified. Four real sections, all wired to live APIs (no mock data):
+ * get verified. Three real sections, all wired to live APIs (no mock data):
  *
  *   1. How customers pay — acceptance mode (UPI QR / Cash / UPI+Cash /
  *      Razorpay) + the UPI ID the QR is built from. Saves via
@@ -16,8 +16,12 @@
  *      payment-confirmation emails are read automatically and UTRs are
  *      matched to orders (GET /gmail/status, GET /gmail/connect redirect,
  *      POST /gmail/disconnect).
- *   4. Verification events — the shared PaymentEventAudit feed
- *      (every confirm/auto-match/reject with actor + time).
+ *
+ * The verification EVENT FEED (PaymentEventAudit) intentionally lives only
+ * on /shop/payments, next to the actual confirm/reject actions — this page
+ * previously rendered a second copy of the same feed, which duplicated its
+ * search/filters/pagination and split the audit trail across two places.
+ * Verifying individual payments also happens on /shop/payments.
  *
  * Layout: desktop-first (mode selector full width, integrations side by
  * side at xl), single column on mobile. Shared Clear tokens + shop shell.
@@ -26,7 +30,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { PaymentEventAudit } from '@/components/portal/payment-event-audit';
 import { GoogleMark } from '@/components/clear/provider-marks';
 import {
   QrCode,
@@ -702,13 +705,6 @@ export default function PaymentVerificationPage() {
           )}
         </SectionCard>
       </div>
-
-      <SectionCard
-        title="Verification events"
-        description="Every payment confirmation — manual, gateway webhook, or automatic Gmail match — with who verified it and when."
-      >
-        <PaymentEventAudit />
-      </SectionCard>
     </div>
   );
 }

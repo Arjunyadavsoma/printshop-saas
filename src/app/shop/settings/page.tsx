@@ -115,17 +115,6 @@ interface QrResponse {
   shopName?: string;
 }
 
-const PRICING_ROWS: { key: keyof ShopPricingConfig; label: string }[] = [
-  { key: 'bw_a4_per_page', label: 'B&W · A4 per page' },
-  { key: 'color_a4_per_page', label: 'Colour · A4 per page' },
-  { key: 'bw_a3_per_page', label: 'B&W · A3 per page' },
-  { key: 'color_a3_per_page', label: 'Colour · A3 per page' },
-  { key: 'bw_letter_per_page', label: 'B&W · Letter per page' },
-  { key: 'color_letter_per_page', label: 'Colour · Letter per page' },
-  { key: 'bw_legal_per_page', label: 'B&W · Legal per page' },
-  { key: 'color_legal_per_page', label: 'Colour · Legal per page' },
-];
-
 const DAYS: { key: string; label: string }[] = [
   { key: 'mon', label: 'Monday' },
   { key: 'tue', label: 'Tuesday' },
@@ -277,12 +266,6 @@ export default function ShopSettingsPage() {
     (latitude.trim() === '' && longitude.trim() === '') ||
     (parsedLat !== null && parsedLng !== null);
 
-  // ── Pricing (editable) ──
-  const [pricingDraft, setPricingDraft] = useState<ShopPricingConfig | null>(null);
-  const [savingPricing, setSavingPricing] = useState(false);
-  const [pricingSaved, setPricingSaved] = useState(false);
-  const [pricingError, setPricingError] = useState<string | null>(null);
-
   // ── Business hours ──
   const [hours, setHours] = useState<BusinessHours>(() => parseHours(null));
   const [savingHours, setSavingHours] = useState(false);
@@ -327,7 +310,6 @@ export default function ShopSettingsPage() {
         setPaymentInstructions(s.paymentInstructions ?? '');
         setCashOnPickup(s.cashOnPickup);
         setUpiQrHasImage(Boolean(s.upiQrStorageKey));
-        setPricingDraft(s.pricingConfig);
         setFullAddress(s.fullAddress ?? s.address ?? '');
         setCity(s.city ?? '');
         setLocState(s.state ?? '');
@@ -546,42 +528,6 @@ export default function ShopSettingsPage() {
       setHoursError(err instanceof Error ? err.message : 'Network error');
     } finally {
       setSavingHours(false);
-    }
-  };
-
-  // ── Save pricing (shopkeeper-controlled per-shop prices) ──
-  // Calls PATCH /api/v1/shops/me with the updated pricingConfig. The server
-  // validates via ShopPricingConfigSchema (Zod) — all values must be
-  // non-negative integers (paise). The PATCH route is withAuth(['owner'])
-  // + shop-scoped (repos.shops.getByOwner) — a shopkeeper can only update
-  // their own shop's prices.
-  const savePricing = async () => {
-    if (!pricingDraft) return;
-    setSavingPricing(true);
-    setPricingError(null);
-    setPricingSaved(false);
-    try {
-      const r = await api.request<{ data?: ShopInfo; error?: { message?: string } }>(
-        'PATCH',
-        '/api/v1/shops/me',
-        { body: { pricingConfig: pricingDraft } },
-      );
-      if (r.status !== 200) {
-        setPricingError(r.data?.error?.message ?? `Update failed (HTTP ${r.status}).`);
-        return;
-      }
-      // Update the shop state with the saved pricing (so the UI reflects
-      // what the server actually persisted, not just what the client sent).
-      if (r.data?.data?.pricingConfig) {
-        setPricingDraft(r.data.data.pricingConfig);
-        setShop((prev) => prev ? { ...prev, pricingConfig: r.data!.data!.pricingConfig } : prev);
-      }
-      setPricingSaved(true);
-      setTimeout(() => setPricingSaved(false), 3000);
-    } catch (err) {
-      setPricingError(err instanceof Error ? err.message : 'Network error');
-    } finally {
-      setSavingPricing(false);
     }
   };
 
@@ -1182,140 +1128,30 @@ export default function ShopSettingsPage() {
             </CardFooter>
           </Card>
 
-          {/* Pricing — editable per-shop prices (shopkeeper-controlled) */}
-          <Card className="mt-4 bg-surface">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base font-semibold">
-                <CreditCard className="size-4 text-brand" aria-hidden="true" /> Pricing & Print Services
-              </CardTitle>
-              <CardDescription className="text-sm text-muted-foreground">
-                Set your per-page prices. Customers see these exact prices when ordering. Prices are in paise (1 rupee = 100 paise) — enter the price in rupees and the system converts automatically.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {pricingDraft ? (
-                <>
-                  <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
-                    {PRICING_ROWS.map(({ key, label }) => {
-                      const valuePaise = pricingDraft[key] as number;
-                      const valueRupees = (valuePaise / 100).toFixed(2);
-                      return (
-                        <div key={String(key)} className="flex flex-col gap-1 rounded-md border border-border bg-surface px-3 py-2">
-                          <span className="text-sm font-medium text-muted-foreground">{label}</span>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-medium text-muted-foreground tabular-nums">₹</span>
-                            <Input
-                              type="number"
-                              step="0.50"
-                              min="0"
-                              value={valueRupees}
-                              onChange={(e) => {
-                                const rupees = parseFloat(e.target.value);
-                                const paise = isNaN(rupees) || rupees < 0 ? 0 : Math.round(rupees * 100);
-                                setPricingDraft((prev) => prev ? { ...prev, [key]: paise } : prev);
-                              }}
-                              className="h-11 text-base tabular-nums sm:h-9"
-                              disabled={savingPricing}
-                            />
-                            <span className="text-xs text-muted-foreground">/ page</span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Duplex discount + bulk discount + min order */}
-                  <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
-                    <div className="flex flex-col gap-1 rounded-md border border-border bg-surface px-3 py-2">
-                      <span className="text-sm font-medium text-muted-foreground">Duplex discount (%)</span>
-                      <Input
-                        type="number"
-                        step="1"
-                        min="0"
-                        max="100"
-                        value={pricingDraft.duplex_discount}
-                        onChange={(e) => {
-                          const v = parseInt(e.target.value) || 0;
-                          setPricingDraft((prev) => prev ? { ...prev, duplex_discount: Math.max(0, Math.min(100, v)) } : prev);
-                        }}
-                        className="h-11 text-base tabular-nums sm:h-9"
-                        disabled={savingPricing}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1 rounded-md border border-border bg-surface px-3 py-2">
-                      <span className="text-sm font-medium text-muted-foreground">Bulk threshold (pages)</span>
-                      <Input
-                        type="number"
-                        step="1"
-                        min="0"
-                        value={pricingDraft.bulk_threshold}
-                        onChange={(e) => {
-                          const v = parseInt(e.target.value) || 0;
-                          setPricingDraft((prev) => prev ? { ...prev, bulk_threshold: Math.max(0, v) } : prev);
-                        }}
-                        className="h-11 text-base tabular-nums sm:h-9"
-                        disabled={savingPricing}
-                      />
-                    </div>
-                    <div className="flex flex-col gap-1 rounded-md border border-border bg-surface px-3 py-2">
-                      <span className="text-sm font-medium text-muted-foreground">Bulk discount (%)</span>
-                      <Input
-                        type="number"
-                        step="1"
-                        min="0"
-                        max="100"
-                        value={pricingDraft.bulk_discount_pct}
-                        onChange={(e) => {
-                          const v = parseInt(e.target.value) || 0;
-                          setPricingDraft((prev) => prev ? { ...prev, bulk_discount_pct: Math.max(0, Math.min(100, v)) } : prev);
-                        }}
-                        className="h-11 text-base tabular-nums sm:h-9"
-                        disabled={savingPricing}
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between rounded-md border border-success/30 bg-success-soft px-3 py-2 text-sm">
-                    <span className="text-success">Minimum order value</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-medium text-success tabular-nums">₹</span>
-                      <Input
-                        type="number"
-                        step="1"
-                        min="0"
-                        value={(pricingDraft.min_order_value / 100).toFixed(2)}
-                        onChange={(e) => {
-                          const rupees = parseFloat(e.target.value);
-                          const paise = isNaN(rupees) || rupees < 0 ? 0 : Math.round(rupees * 100);
-                          setPricingDraft((prev) => prev ? { ...prev, min_order_value: paise } : prev);
-                        }}
-                        className="h-11 w-20 text-base tabular-nums sm:h-9"
-                        disabled={savingPricing}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Save + feedback */}
-                  <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center sm:gap-3">
-                    <Button onClick={savePricing} disabled={savingPricing} size="sm" className="w-full min-h-[44px] gap-1.5 bg-brand text-brand-foreground hover:bg-brand/90 sm:w-auto">
-                      {savingPricing ? <Loader2 className="size-3.5 animate-spin" /> : <CheckCircle2 className="size-3.5" />}
-                      {savingPricing ? 'Saving…' : 'Save prices'}
-                    </Button>
-                    {pricingSaved && (
-                      <span className="text-xs font-medium text-success">✓ Prices saved — customers see the new prices immediately.</span>
-                    )}
-                    {pricingError && (
-                      <span className="text-xs font-medium text-danger">✗ {pricingError}</span>
-                    )}
-                  </div>
-                </>
-              ) : (
-                <div className="flex items-center justify-center py-4 text-sm text-muted-foreground">
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Loading pricing configuration…
-                </div>
-              )}
-            </CardContent>
-          </Card>
+          {/* Pricing — managed on the Services page (single source of
+              truth). This used to be a second editable pricing form
+              here, which duplicated /shop/services (same fields, same
+              PATCH endpoint) without its price calculator, bulk-rate
+              preview or unsaved-changes guard — two editors on one
+              dataset invite drift and confusion. The link card below
+              keeps Settings a valid starting point for pricing edits. */}
+          <Link
+            href="/shop/services"
+            className="mt-4 flex min-h-[64px] items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 transition-colors hover:border-brand/40 hover:bg-brand/5"
+          >
+            <span className="flex items-center gap-3">
+              <CreditCard className="size-4 text-brand" aria-hidden="true" />
+              <span>
+                <span className="block text-sm font-semibold text-foreground">Pricing & print services</span>
+                <span className="block text-xs text-muted-foreground">
+                  Per-page rates, duplex and bulk discounts, minimum order value
+                </span>
+              </span>
+            </span>
+            <span className="flex items-center gap-1 text-sm font-medium text-brand">
+              Manage <ChevronRight className="size-4" aria-hidden="true" />
+            </span>
+          </Link>
         </TabsContent>
 
         {/* ── Business hours tab ── */}

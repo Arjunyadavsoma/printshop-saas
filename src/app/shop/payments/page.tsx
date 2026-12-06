@@ -28,6 +28,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
+import { timeAgoShort } from '@/components/portal/order-format';
 import { PaymentEventAudit } from '@/components/portal/payment-event-audit';
 import {
   Group,
@@ -77,20 +78,6 @@ function isToday(iso: string): boolean {
     );
   } catch {
     return false;
-  }
-}
-
-function timeAgoShort(iso: string): string {
-  try {
-    const diff = Math.max(0, Date.now() - new Date(iso).getTime());
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    return `${Math.floor(hrs / 24)}d ago`;
-  } catch {
-    return '';
   }
 }
 

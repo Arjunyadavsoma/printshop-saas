@@ -26,6 +26,7 @@ import { useRouter } from 'next/navigation';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { useShopRealtime } from '@/lib/hooks/use-shop-realtime';
+import { orderPillStatus, orderStatusLabel, timeAgoShort } from '@/components/portal/order-format';
 import { CountUp } from '@/components/interactions/count-up';
 // Phase I.4: subscription surfaces on the dashboard — a compact plan+status
 // strip linking to /shop/billing, and the offer-frequency-disciplined
@@ -93,64 +94,6 @@ function isToday(iso: string, tz: string = 'Asia/Kolkata'): boolean {
 return fmt.format(new Date(iso)) === fmt.format(new Date());
   } catch {
     return false;
-  }
-}
-
-function timeAgoShort(iso: string): string {
-  try {
-    const diff = Math.max(0, Date.now() - new Date(iso).getTime());
-    const mins = Math.floor(diff / 60000);
-    if (mins < 1) return 'just now';
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    return `${Math.floor(hrs / 24)}d ago`;
-  } catch {
-    return '';
-  }
-}
-
-function statusPillStatus(
-  s: OrderRow['status'],
-): 'pending' | 'printing' | 'ready' | 'collected' | 'error' {
-  switch (s) {
-    case 'awaiting_payment':
-      return 'pending';
-    // Phase 10 fix (issue: red status for paid orders): a PAID order is
-    // money-received and queued for print — the sky "in flight" accent
-    // pill, NEVER the red error pill. The missing case previously fell
-    // through to default: 'error'.
-    case 'paid':
-      return 'printing';
-    case 'printing':
-      return 'printing';
-    case 'ready':
-      return 'ready';
-    case 'collected':
-      return 'collected';
-    default:
-      return 'error';
-  }
-}
-
-function statusLabel(s: OrderRow['status']): string {
-  switch (s) {
-    case 'awaiting_payment':
-      return 'To confirm';
-    case 'paid':
-      return 'Queued';
-    case 'printing':
-      return 'Printing';
-    case 'ready':
-      return 'Ready';
-    case 'collected':
-      return 'Collected';
-    case 'cancelled':
-      return 'Cancelled';
-    case 'refunded':
-      return 'Refunded';
-    default:
-      return s;
   }
 }
 
@@ -380,11 +323,12 @@ const todaysOrders = useMemo(
             {shop ? shop.name : 'Your shop'} · Manage orders, payments and printers. {realtimeBadge}
           </p>
         </div>
-        <Link href="/shop/walk-in">
-          <TintedButton>
-            <Plus className="size-4" aria-hidden="true" /> Add walk-in
-          </TintedButton>
-        </Link>
+        {/* onClick + router.push (not a Link-wrapped button) to avoid
+            invalid nested-interactive HTML (double tab stop, double
+            activation) — matches the Add walk-in button on /shop/orders. */}
+        <TintedButton onClick={() => router.push('/shop/walk-in')}>
+          <Plus className="size-4" aria-hidden="true" /> Add walk-in
+        </TintedButton>
       </div>
 
       {error ? (
@@ -501,8 +445,11 @@ const todaysOrders = useMemo(
             )}
             {stuckPrinting.map((o) => (
               <li key={o.id}>
+                {/* Links to Print Jobs — that page owns the
+                    "it printed / it did not print" resolution workflow
+                    for jobs whose physical outcome is unknown. */}
                 <Link
-                  href={`/shop/orders/${o.id}`}
+                  href="/shop/print-jobs"
                   className="flex min-h-[48px] items-center justify-between gap-3 py-1 text-[15px] text-[var(--label)]"
                 >
                   <span className="flex items-center gap-2">
@@ -510,7 +457,7 @@ const todaysOrders = useMemo(
                     Order {o.tokenNumber ?? o.customerToken} did not print
                   </span>
                   <span className="rounded-full bg-[var(--danger-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-text)]">
-                    Reprint
+                    Fix
                   </span>
                 </Link>
               </li>
@@ -628,7 +575,7 @@ const todaysOrders = useMemo(
                       {formatINRFromPaise(o.totalAmountPaise)}
                     </td>
                     <td className="py-3 pr-2">
-                      <StatusPill status={statusPillStatus(o.status)} label={statusLabel(o.status)} />
+                      <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
                     </td>
                     <td className="py-3 text-sm text-[var(--label-2)]">{timeAgoShort(o.createdAt)}</td>
                   </tr>

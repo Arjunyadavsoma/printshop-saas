@@ -18,8 +18,7 @@ import { toast } from 'sonner';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { Group, TintedButton, PrimaryButton } from '@/components/clear';
 import { Download, Printer, QrCode, Copy, Check } from 'lucide-react';
-
-const QR_DONE_KEY = 'printshop:qr-poster-done';
+import { QR_POSTER_DONE_KEY } from '@/lib/setup-keys';
 
 interface QrResponse {
   pngDataUrl?: string;
@@ -44,7 +43,7 @@ export default function ShopQrPosterPage() {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     try {
-      window.localStorage.setItem(QR_DONE_KEY, '1');
+      window.localStorage.setItem(QR_POSTER_DONE_KEY, '1');
     } catch {
       /* ignore */
     }

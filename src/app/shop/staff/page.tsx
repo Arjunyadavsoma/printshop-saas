@@ -284,7 +284,9 @@ export default function ShopStaffPage() {
               size="sm"
               className="mt-3 min-h-[44px] gap-1.5 bg-brand text-brand-foreground hover:bg-brand/90"
             >
-              <Link href="/shop/settings">
+              {/* Billing is where the plan catalogue + upgrade checkout
+                  actually live (Settings only shows a tier badge). */}
+              <Link href="/shop/billing">
                 View plans &amp; upgrade
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Link>
