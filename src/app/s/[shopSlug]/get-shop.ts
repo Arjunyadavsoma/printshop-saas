@@ -1,5 +1,19 @@
 import { cache } from 'react';
 import { getContainer } from '@/lib/container';
+import { repos } from '@/lib/repositories';
+
+/**
+ * Seed slug for `generateStaticParams` when the shop list cannot be read
+ * at build time (no DATABASE_URL in the build environment, or the DB is
+ * briefly unreachable). Returning at least one param is what registers
+ * this dynamic route in the prerender manifest (`dynamicRoutes`); without
+ * that entry Next.js treats every request as non-SSG and hard-codes
+ * `Cache-Control: private, no-cache` (revalidate 0) — see page.tsx.
+ * The seed is only a build-time registration device: at runtime, unknown
+ * slugs still render on demand (`dynamicParams` defaults to true) and are
+ * then cached for `revalidate` seconds like any other shop.
+ */
+export const SHOP_STATIC_PARAMS_SEED_SLUG = 'arjun-print-hub';
 
 /**
  * Shared, per-request cached shop lookup.
@@ -40,3 +54,28 @@ export const getShopBySlug = cache(async (shopSlug: string): Promise<ShopRow | n
     return null;
   }
 });
+
+/**
+ * Shop slugs for `generateStaticParams` (page.tsx).
+ *
+ * Reads every shop slug from the DB (up to 100 — new shops beyond that
+ * still render on demand via `dynamicParams`, so the cap only bounds the
+ * build-time prerender list, not what customers can open).
+ *
+ * On ANY failure — no DATABASE_URL at build time, connection blip, empty
+ * table — returns the seed slug instead of throwing. Throwing here would
+ * fail `next build` outright; an empty list would leave the route out of
+ * the prerender manifest and silently re-break ISR (see page.tsx).
+ */
+export async function listShopSlugsForStaticParams(): Promise<string[]> {
+  try {
+    const shops = await repos.shops.listAll(100);
+    const slugs = shops
+      .map((s) => s.slug)
+      .filter((slug): slug is string => typeof slug === 'string' && slug.length > 0);
+    if (slugs.length > 0) return slugs;
+  } catch (cause) {
+    console.error('[shop-landing] generateStaticParams: shop list failed:', cause instanceof Error ? cause.message : String(cause));
+  }
+  return [SHOP_STATIC_PARAMS_SEED_SLUG];
+}

@@ -8,7 +8,7 @@ import {
   type DayKey,
 } from '@/lib/location/opening-hours';
 import { ShopOrderPage, type PricingBoardGroup } from './ShopOrderPage';
-import { getShopBySlug } from './get-shop';
+import { getShopBySlug, listShopSlugsForStaticParams } from './get-shop';
 
 /**
  * /s/[shopSlug] — the QR landing. Server Component.
@@ -35,7 +35,8 @@ import { getShopBySlug } from './get-shop';
  * generateMetadata (in layout.tsx) and this page don't issue two
  * identical queries — a real perf win on cold serverless starts.
  *
- * ISR (fix for production 504 Gateway Timeout):
+ * ISR (fix for production 504 Gateway Timeout AND for the shop page
+ * never being cached at all):
  * Vercel serverless functions have a 10s execution limit. A Neon
  * free-tier cold start (~500ms–2s per connection) + 4 Prisma queries
  * (shop + printers + queue + priceRules) could exceed that limit on a
@@ -46,8 +47,33 @@ import { getShopBySlug } from './get-shop';
  * minute (background revalidation), eliminating the 504 entirely.
  * Trade-off: the wait estimate / open-status label can be up to 60s
  * stale — acceptable for a landing page ("about X min wait").
+ *
+ * CRITICAL: `revalidate = 60` alone does NOT enable that cache. Next.js
+ * only honours it for routes registered in the prerender manifest, and a
+ * dynamic route is only registered when `generateStaticParams` exists.
+ * Without it, the app-page route module treats the route as non-SSG and
+ * hard-codes `Cache-Control: private, no-cache` (revalidate 0) on every
+ * response — verified Dec 2026: the live page returned
+ * `private, no-cache` + MISS on every hit despite `revalidate = 60`,
+ * and the sandbox repro showed the same header with ClerkProvider
+ * removed entirely (Clerk was exonerated — it reads no cookies/headers
+ * in the default server component). `generateStaticParams` below is
+ * what makes the 60s cache real; unknown slugs (shops created after
+ * the build) still render on demand (`dynamicParams` defaults to true)
+ * and are then cached for 60s like any other shop.
  */
 export const revalidate = 60;
+
+/**
+ * Registers `/s/[shopSlug]` in the prerender manifest so `revalidate`
+ * is honoured (see above). Slugs come from the DB at build time; when
+ * the DB is unreachable at build time the seed fallback in
+ * `listShopSlugsForStaticParams` still registers the route.
+ */
+export async function generateStaticParams(): Promise<{ shopSlug: string }[]> {
+  const slugs = await listShopSlugsForStaticParams();
+  return slugs.map((shopSlug) => ({ shopSlug }));
+}
 
 export default async function ShopLanding({ params }: { params: Promise<{ shopSlug: string }> }) {
   const { shopSlug } = await params;
