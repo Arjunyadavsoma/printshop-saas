@@ -7,6 +7,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * order tracking page (`/o/[token]`). Implements the P0 fixes from the
  * Phase 0 audit:
  *
+ * Polling IS the live-update design here, not a fallback: the old Socket.IO
+ * attempt (`OrderRealtimeClient`, `useOrderRealtime`) was removed
+ * 2026-12-06 because it could never deliver an event in production — the
+ * `/?XTransformPort=3003` gateway exists only in local dev (Vercel has no
+ * Caddy relay), and no server code anywhere publishes `order:status` /
+ * `order:task` to `order:<token>` rooms, so a connected socket would have
+ * sat idle. Polling works for every token shape the app issues (including
+ * 6-char short tokens) and surfaces a status change within 5s while the
+ * order is fresh. A future Supabase Realtime push would need publish call
+ * sites at every status transition first — the transport alone is not the
+ * missing piece.
+ *
  *  1. **Pause when `document.hidden`** — never fire a request while the tab
  *     is in the background (battery + server-quota friendly). The moment the
  *     tab becomes visible again, a tick fires immediately so stale UI never
@@ -54,6 +66,8 @@ export interface UseTrackPollResult<T> {
   error: string | null;
   /** True when the fetcher reported a 404 (vs a network/server error). */
   notFound: boolean;
+  /** Timestamp (ms since epoch) of the last successful fetch, or null before the first one. The host renders this as the honest connection state ("Updated 14:32:10") — polling has no live socket, so freshness is the signal. */
+  lastUpdatedAt: number | null;
   /** Manually re-run the fetcher + reset the backoff cadence. */
   refresh: () => void;
 }
@@ -73,6 +87,7 @@ export function useTrackPoll<T>(
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<number | null>(null);
 
   // Refs hold the latest mutable polling state — they don't trigger renders.
   const fetcherRef = useRef(fetcher);
@@ -80,6 +95,14 @@ export function useTrackPoll<T>(
   const lastChangeAtRef = useRef<number>(Date.now()); // when status last changed
   const intervalRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stoppedRef = useRef(false);
+  // Whether a successful fetch has ever landed for the current deps. A ref,
+  // not the `data` state: the timer callback runs the `runTick` closure from
+  // when the timer was scheduled, so `data` there can be stale (null) even
+  // after a successful load — and a transient failure on the second tick
+  // would then wrongly flip the page to the error state despite good data
+  // on screen. (Found by the "keeps last-good data" test, 2026-12-06.)
+
+  const hasDataRef = useRef(false);
 
   useEffect(() => {
     fetcherRef.current = fetcher;
@@ -112,7 +135,7 @@ export function useTrackPoll<T>(
       // Only flip to error on the FIRST load (no prior data); subsequent
       // failures keep the last-good data on screen so the customer isn't
       // booted out of the page mid-flow.
-      if (data === null) {
+      if (!hasDataRef.current) {
         setPhase('error');
         setError(message);
       }
@@ -127,7 +150,7 @@ export function useTrackPoll<T>(
         stoppedRef.current = true; // no point polling a non-existent order
         return;
       }
-      if (data === null) {
+      if (!hasDataRef.current) {
         setPhase('error');
         setError(result.message ?? 'Could not load this order');
       }
@@ -136,6 +159,7 @@ export function useTrackPoll<T>(
 
     const next = result.data;
     if (next) {
+      hasDataRef.current = true;
       // Detect status change for backoff purposes. The host should expose the
       // status as a stable string key on the payload — we read it generically.
       const nextStatus = readStatus(next);
@@ -145,6 +169,7 @@ export function useTrackPoll<T>(
       }
       lastStatusRef.current = nextStatus;
       setData(next);
+      setLastUpdatedAt(Date.now());
       setError(null);
       setPhase('ready');
 
@@ -153,7 +178,10 @@ export function useTrackPoll<T>(
         stoppedRef.current = true;
       }
     }
-  }, [data]);
+  // `runTick` reads only refs + stable setters, so its identity is stable —
+  // the timer callback always runs the latest logic (see the hasDataRef note
+  // above for why the `data` state must not be read here).
+  }, []);
 
   // `scheduleNext` needs to reference itself (the timer callback reschedules
   // the next tick). Use a ref so the inner closure calls the latest version
@@ -174,8 +202,7 @@ export function useTrackPoll<T>(
     intervalRef.current = setTimeout(async () => {
       await runTick();
       // Re-read the latest scheduleNext via the ref so we always use the
-      // current closure (runTick's deps include `data`, so the callback
-      // identity changes when data updates).
+      // current closure.
       scheduleNextRef.current();
     }, ms);
   }, [computeInterval, runTick]);
@@ -190,9 +217,11 @@ export function useTrackPoll<T>(
     stoppedRef.current = false;
     lastStatusRef.current = null;
     lastChangeAtRef.current = Date.now();
+    hasDataRef.current = false;
     setPhase('loading');
     setError(null);
     setNotFound(false);
+    setLastUpdatedAt(null);
 
     void runTick();
     scheduleNext();
@@ -236,10 +265,11 @@ export function useTrackPoll<T>(
     setPhase('loading');
     setError(null);
     setNotFound(false);
+    setLastUpdatedAt(null);
     void runTick().then(() => scheduleNext());
   }, [runTick, scheduleNext]);
 
-  return { phase, data, error, notFound, refresh };
+  return { phase, data, error, notFound, lastUpdatedAt, refresh };
 }
 
 /**

@@ -18,7 +18,6 @@ import { ConsumerPage } from '@/components/clear/consumer-page';
 import { OrderTimeline } from '@/components/portal/order-timeline';
 
 import { useTrackPoll, type FetchResult } from '@/lib/hooks/use-track-poll';
-import { useOrderRealtime } from '@/lib/hooks/use-order-realtime';
 import { useOnline, useShare } from '@/lib/hooks/use-online';
 import {
   mapToPill, buildTimeline, formatStepTimestamp, statusLabel,
@@ -33,9 +32,11 @@ import { track as trackEvent, ANALYTICS_EVENTS } from '@/lib/customer/analytics'
  *
  * No login: the 128-bit token IS the credential. Polls `/api/v1/o/[token]`
  * with visibility-aware exponential backoff (5s → 10s → 30s → 60s, stop
- * after 30 min of no status change). The token slip is the hero; the
- * timeline shows the 5-step lifecycle (Placed → Payment → Printing → Ready
- * → Collected).
+ * after 30 min of no status change). Polling is the live-update mechanism
+ * — there is no socket in production (see `useTrackPoll`); the page shows
+ * the last successful check time so the customer can see it is still
+ * updating. The token slip is the hero; the timeline shows the 5-step
+ * lifecycle (Placed → Payment → Printing → Ready → Collected).
  */
 
 // ── Response shape from GET /api/v1/o/[token] ─────────────────────────────
@@ -123,21 +124,7 @@ export default function TrackOrderPage() {
     }
   }, [token]);
 
-  const { phase, data, error, notFound, refresh } = useTrackPoll<Track>(fetcher, [token]);
-
-  // ── Realtime layer (P8.5): a Socket.IO client joins room `order:<token>`
-  //    and pushes instant status changes. When the socket is down, the hook
-  //    falls back to polling internally; when it reconnects, it stops polling
-  //    + does a full state sync. Here we just consume its `status` to trigger
-  //    an immediate `refresh()` of the data-polling hook — the realtime
-  //    status arrives faster than the 5-second poll cadence, so the pill +
-  //    timeline jump the moment the shop advances the order.
-  const realtime = useOrderRealtime(token);
-  useEffect(() => {
-    if (!realtime.status) return;
-    if (data?.order.status === realtime.status) return; // already in sync
-    refresh();
-  }, [realtime.status, data?.order.status, refresh]);
+  const { phase, data, error, notFound, lastUpdatedAt, refresh } = useTrackPoll<Track>(fetcher, [token]);
 
   // Persist the order into the device-local recent-orders list so /orders
   // can list it. Skip on the very first load (no data yet) and only update
@@ -585,6 +572,18 @@ export default function TrackOrderPage() {
           <h2 id="status-heading" className="mb-3 text-[15px] font-extrabold text-[var(--rv-ink)]">
             Status
           </h2>
+          {/* Honest connection state: live updates are polling, so freshness
+              is the signal — the time of the last successful check. */}
+          {lastUpdatedAt != null && (
+            <p className="mb-2 text-xs text-[var(--rv-muted)]">
+              Last updated{' '}
+              {new Date(lastUpdatedAt).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+              })}
+            </p>
+          )}
           <div className="rv-card">
             {timeline.map((step, i) => (
               <div key={step.label} className="rv-row" style={i === timeline.length - 1 ? { borderBottom: 0 } : undefined}>
