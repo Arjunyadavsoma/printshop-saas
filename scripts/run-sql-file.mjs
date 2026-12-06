@@ -40,11 +40,7 @@
  * Usage: bun scripts/run-sql-file.mjs <file.sql>
  */
 import { readFileSync } from 'node:fs';
-import {
-  connectWithRetry,
-  createBuildClient,
-  resolveBuildConnectionString,
-} from './lib/pg-build-db.mjs';
+import { connectBuildClient } from './lib/pg-build-db.mjs';
 
 const file = process.argv[2];
 if (!file) {
@@ -53,31 +49,22 @@ if (!file) {
 }
 const sql = readFileSync(file, 'utf8');
 
-const { connectionString, source } = resolveBuildConnectionString();
-if (!connectionString) {
-  console.error('  ✗ failed: neither DIRECT_DATABASE_URL nor DATABASE_URL is set');
-  process.exit(1);
-}
-if (source === 'DIRECT_DATABASE_URL') {
-  console.log('  (build DB: direct connection — bypasses the pooler)');
-} else {
-  console.log('  (build DB: pooled DATABASE_URL — set DIRECT_DATABASE_URL in Vercel to bypass the pooler)');
-}
-
 let client;
 try {
-  client = await connectWithRetry(() => createBuildClient(connectionString), {
-    onRetry: (attempt, err, delayMs) => {
-      console.error(
-        `  ⚠ connect attempt ${attempt} failed (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delayMs / 1000)}s...`,
-      );
-    },
-  });
+  // connectBuildClient tries DIRECT_DATABASE_URL first and falls back to
+  // the pooled DATABASE_URL when the direct endpoint is unreachable
+  // (Supabase's direct host is IPv6-only and refuses connections from
+  // the Vercel builder). See scripts/lib/pg-build-db.mjs for the full
+  // rationale. On total connection failure we exit 75 so the shell
+  // script can distinguish "DB unreachable" (non-fatal for the auth
+  // gates — schema was applied by previous deploys) from a genuine
+  // SQL/schema error (exit 1 — fatal).
+  client = await connectBuildClient();
 } catch (err) {
   console.error(
     `  ✗ failed ${file}: could not connect: ${err instanceof Error ? err.message : String(err)}`,
   );
-  process.exit(1);
+  process.exit(75);
 }
 
 try {

@@ -38,16 +38,14 @@ import { lookup } from 'node:dns/promises';
 import pg from 'pg';
 import { isSslDisabled, withNoVerifySsl } from './pg-tls.mjs';
 
-// Force IPv4-first DNS resolution for the whole build process.
-// Supabase's direct host (db.<ref>.supabase.co) publishes both A (IPv4)
-// and AAAA (IPv6) records. The Vercel build machine's resolver returns
-// the IPv6 address first, and Supabase's direct endpoint REFUSES IPv6
-// connections (ECONNREFUSED 2406:da18:...:5432) — so every build-time
-// pg.Client connect failed across all retries (deploy of 29669f6, build
-// log 2026-12-06 18:46). `ipv4first` makes dns.lookup() — used by both
-// net.Socket.connect and tls.connect — return the IPv4 address first,
-// so the connection lands on the working IPv4 endpoint. This is the
-// documented Node.js remedy for "IPv6 resolves first but is refused".
+// Prefer IPv4 DNS resolution when the host publishes both A and AAAA
+// records. NOTE: Supabase's DIRECT host (db.<ref>.supabase.co) is
+// IPv6-ONLY — it has no A record (dns.resolve4 returns ENOTFOUND), so
+// this preference has no effect for the direct endpoint. The real fix
+// for the direct host is connectBuildClient()'s fallback to the pooled
+// DATABASE_URL (a different host that serves IPv4). This setting is
+// kept as a belt-and-braces for any host that IS dual-stack, and is
+// harmless when there is no IPv4 to prefer.
 setDefaultResultOrder('ipv4first');
 
 /** How long a single connect() may take before it fails fast. */
@@ -252,4 +250,71 @@ export function withConnectionLimit(rawUrl, limit = 2) {
     return rawUrl.replace(/([?&])connection_limit=[^&]*/i, `$1connection_limit=${limit}`);
   }
   return rawUrl + (rawUrl.includes('?') ? '&' : '?') + `connection_limit=${limit}`;
+}
+
+/**
+ * Connect a build-time pg.Client, trying DIRECT_DATABASE_URL first and
+ * falling back to DATABASE_URL (pooled) if the direct connection is
+ * unreachable. Each URL gets connectWithRetry's full retry budget.
+ *
+ * WHY THE FALLBACK (2026-12-06, deploy of c4602cc): Supabase's DIRECT
+ * host (db.<ref>.supabase.co) resolves to IPv6-ONLY — it has no A
+ * (IPv4) record, so neither setDefaultResultOrder('ipv4first') nor
+ * resolveIpv4Host() can produce an IPv4 address. The IPv6 endpoint
+ * refuses connections from the Vercel builder (ECONNREFUSED
+ * 2406:da18:...:5432) on every retry. The POOLED host
+ * (aws-0-<region>.pooler.supabase.com) is a different host on AWS that
+ * serves IPv4, so the fallback connection succeeds. The pooled URL was
+ * the original build-time connection before DIRECT_DATABASE_URL was
+ * introduced (for pool-exhaustion avoidance); this restores it as a
+ * fallback when the direct endpoint is unreachable.
+ *
+ * Returns the connected pg.Client. Throws the last error if every
+ * candidate URL is unreachable or neither env var is set. Callers
+ * should catch and exit with a "connection unreachable" exit code (75)
+ * so the shell script can distinguish a connectivity failure (non-fatal
+ * for the auth gates — the schema was applied by previous deploys) from
+ * a genuine schema/SQL failure (fatal).
+ *
+ * `options` is forwarded to each connectWithRetry call (maxAttempts,
+ * sleep, etc.). The onRetry callback is set per-URL with the URL label
+ * so the build log shows which connection is retrying.
+ */
+export async function connectBuildClient(options = {}) {
+  const direct = process.env.DIRECT_DATABASE_URL;
+  const pooled = process.env.DATABASE_URL;
+  const candidates = [];
+  if (direct) candidates.push({ url: direct, label: 'DIRECT_DATABASE_URL' });
+  if (pooled && pooled !== direct) candidates.push({ url: pooled, label: 'DATABASE_URL (pooled)' });
+
+  if (candidates.length === 0) {
+    const err = new Error('neither DIRECT_DATABASE_URL nor DATABASE_URL is set');
+    err.code = 'ENODATABASEURL';
+    throw err;
+  }
+
+  let lastError;
+  for (let i = 0; i < candidates.length; i++) {
+    const { url, label } = candidates[i];
+    try {
+      const client = await connectWithRetry(() => createBuildClient(url), {
+        ...options,
+        onRetry: (attempt, err, delayMs) => {
+          console.error(
+            `  ⚠ ${label}: connect attempt ${attempt} failed (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delayMs / 1000)}s...`,
+          );
+        },
+      });
+      if (i > 0) {
+        console.log(`  ✓ fell back to ${label} (direct connection unreachable)`);
+      }
+      return client;
+    } catch (err) {
+      lastError = err;
+      if (i < candidates.length - 1) {
+        console.error(`  ⚠ ${label} unreachable — falling back to pooled DATABASE_URL...`);
+      }
+    }
+  }
+  throw lastError;
 }

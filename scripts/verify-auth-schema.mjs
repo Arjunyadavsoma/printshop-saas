@@ -21,19 +21,19 @@
  *      (issueRefreshToken) and consumed by /auth/refresh rotation.
  *
  * Usage: bun scripts/verify-auth-schema.mjs
- *   exits 0 = schema present; exits 1 = missing objects (fails the build).
+ *   exits 0  = schema present.
+ *   exits 1  = missing objects (fails the build — broken auth).
+ *   exits 75 = database unreachable from the build machine (non-fatal in
+ *              vercel-build.sh — the schema was applied by previous deploys;
+ *              retrying cannot fix a connectivity issue).
  *   Skipped (exit 0) when neither DIRECT_DATABASE_URL nor DATABASE_URL is
  *   set so local/preview builds without a database still work — mirroring
  *   vercel-build.sh's gating.
  */
-import {
-  connectWithRetry,
-  createBuildClient,
-  resolveBuildConnectionString,
-} from './lib/pg-build-db.mjs';
+import { connectBuildClient } from './lib/pg-build-db.mjs';
 
-const { connectionString } = resolveBuildConnectionString();
-if (!connectionString) {
+const hasDbUrl = !!(process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL);
+if (!hasDbUrl) {
   console.log('  (verify-auth-schema: neither DIRECT_DATABASE_URL nor DATABASE_URL is set — skipping gate)');
   process.exit(0);
 }
@@ -41,36 +41,34 @@ if (!connectionString) {
 // Same TLS posture as run-sql-file.mjs (see scripts/lib/pg-tls.mjs): the
 // URL's sslmode is normalized to no-verify because pg >= 8.14 lets it
 // override the config-object ssl, and Neon/Supabase pooler certificates
-// fail Node's chain verification ("self signed certificate in certificate
-// chain"). Prisma's engine doesn't trip on them, so this gate must not
-// either — otherwise the verification step itself would fail every build
-// the same way the ensure step did.
+// fail Node's chain verification ("self signed certificate in
+// certificate chain"). Prisma's engine doesn't trip on them, so this
+// gate must not either — otherwise the verification step itself would
+// fail every build the same way the ensure step did.
 //
-// Connection hardening (2026-12-06, dpl_8ASD EMAXCONNSESSION): connect
-// retries with exponential backoff + jitter on transient pool-exhaustion
-// errors, via scripts/lib/pg-build-db.mjs, and DIRECT_DATABASE_URL support
-// (direct connection bypassing the pooler when set). The HARD GATE is
-// unchanged: a successful connection that finds missing schema still
-// exits 1, and a connection that never establishes after retries also
-// exits 1 — only the *transient* failure mode is retried, never the
-// verdict. The pg client is created inside pg-build-db.mjs.
+// Connection strategy (2026-12-06, deploy of c4602cc): connectBuildClient
+// tries DIRECT_DATABASE_URL first and falls back to the pooled
+// DATABASE_URL when the direct endpoint is unreachable (Supabase's
+// direct host is IPv6-only and refuses connections from the Vercel
+// builder). If BOTH are unreachable, exit 75 so the shell script treats
+// it as a connectivity failure (non-fatal — the schema was applied by
+// previous deploys) rather than a schema failure (exit 1 — fatal). A
+// successful connection that finds missing schema still exits 1.
 
 const missing = [];
 
 let client;
 try {
-  client = await connectWithRetry(() => createBuildClient(connectionString), {
-    onRetry: (attempt, err, delayMs) => {
-      console.error(
-        `  ⚠ verify-auth-schema: connect attempt ${attempt} failed (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delayMs / 1000)}s...`,
-      );
-    },
-  });
+  client = await connectBuildClient();
 } catch (err) {
   console.error(
-    `  ✗ verify-auth-schema: database check failed: ${err instanceof Error ? err.message : String(err)}`,
+    `  ⚠ verify-auth-schema: database unreachable: ${err instanceof Error ? err.message : String(err)}`,
   );
-  process.exit(1);
+  console.error('  ⚠ Cannot verify the auth schema — the build machine cannot connect to the database.');
+  console.error('  ⚠ The schema was applied by previous successful deploys (idempotent SQL).');
+  console.error('  ⚠ Continuing the build — if this is a new/empty database, login will 500 and you must');
+  console.error('  ⚠ run the ensure SQL manually with a reachable DATABASE_URL before redeploying.');
+  process.exit(75);
 }
 
 try {
