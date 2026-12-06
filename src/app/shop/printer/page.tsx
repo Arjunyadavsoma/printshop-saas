@@ -1,6 +1,7 @@
 'use client';
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { Loader2 } from 'lucide-react';
 
 /**
  * M22 fix: this route is kept as a safety-net redirect for any stale
@@ -16,5 +17,12 @@ import { useRouter } from 'next/navigation';
 export default function PrinterRedirect() {
   const router = useRouter();
   useEffect(() => { router.replace('/shop/devices'); }, [router]);
-  return null;
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center" role="status">
+      <div className="flex flex-col items-center gap-3">
+        <Loader2 className="size-8 animate-spin text-brand" aria-hidden="true" />
+        <p className="text-sm text-muted-foreground">Opening devices…</p>
+      </div>
+    </div>
+  );
 }

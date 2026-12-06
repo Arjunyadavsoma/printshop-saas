@@ -32,6 +32,12 @@ import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { GoogleMark } from '@/components/clear/provider-marks';
 import {
+  Group,
+  TintedButton,
+  ShopPageHeader,
+  SkeletonSecondary,
+} from '@/components/clear';
+import {
   QrCode,
   Banknote,
   Layers,
@@ -329,11 +335,20 @@ export default function PaymentVerificationPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-live="polite">
-        <div className="flex flex-col items-center gap-2 text-[var(--label-2)]">
-          <Loader2 className="size-5 animate-spin" aria-hidden="true" />
-          <span className="text-sm">Loading payment settings…</span>
-        </div>
+      <div className="flex flex-col gap-4" role="status">
+        <ShopPageHeader title="Payment verification" description="Choose how customers pay, connect gateways, and let Gmail verify payments for you." />
+        <Group>
+          <SkeletonSecondary lines={2} />
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <SkeletonSecondary lines={3} />
+            <div className="hidden sm:block"><SkeletonSecondary lines={3} /></div>
+            <div className="hidden xl:block"><SkeletonSecondary lines={3} /></div>
+            <div className="hidden xl:block"><SkeletonSecondary lines={3} /></div>
+          </div>
+        </Group>
+        <Group>
+          <SkeletonSecondary lines={4} />
+        </Group>
       </div>
     );
   }
@@ -341,8 +356,13 @@ export default function PaymentVerificationPage() {
   if (loadError) {
     return (
       <div className="flex flex-col gap-4">
-        <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Payment verification</h1>
+        <ShopPageHeader title="Payment verification" description="Choose how customers pay, connect gateways, and let Gmail verify payments for you." />
         <InlineNote tone="error">{loadError}</InlineNote>
+        {/* FIX: the error state was a dead end — a retry now recovers
+            without a full page reload. */}
+        <div>
+          <TintedButton onClick={() => void load()}>Try again</TintedButton>
+        </div>
       </div>
     );
   }
@@ -375,22 +395,20 @@ export default function PaymentVerificationPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Payment verification</h1>
-          <p className="mt-1 text-sm text-[var(--label-2)]">
-            Choose how customers pay, connect gateways, and let Gmail verify payments for you.
-          </p>
-        </div>
-        <Link
-          href="/shop/payments"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-[10px] border border-[var(--hairline)] bg-[var(--surface)] px-4 text-[13px] font-semibold text-[var(--label)] transition-colors hover:bg-[var(--fill)]"
-        >
-          Verify pending payments
-          <ExternalLink className="size-3.5" aria-hidden="true" />
-        </Link>
-      </div>
+    <div className="flex flex-col gap-4">
+      <ShopPageHeader
+        title="Payment verification"
+        description="Choose how customers pay, connect gateways, and let Gmail verify payments for you."
+        actions={
+          <Link
+            href="/shop/payments"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-[var(--radius-input)] border border-[var(--hairline)] bg-[var(--surface)] px-4 text-[13px] font-semibold text-[var(--label)] transition-colors hover:bg-[var(--fill)]"
+          >
+            Verify pending payments
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+          </Link>
+        }
+      />
 
       <SectionCard
         title="How customers pay you"
@@ -409,14 +427,14 @@ export default function PaymentVerificationPage() {
                 disabled={savingMode}
                 className={`flex min-h-[44px] flex-col items-start gap-2 rounded-[14px] border p-4 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-60 ${
                   selected
-                    ? 'border-[var(--accent)] bg-[var(--accent-tint)] shadow-[var(--shadow-sky-active)]'
+                    ? 'border-[var(--accent)] bg-[var(--accent-tint)] shadow-[var(--shadow-accent-active)]'
                     : 'border-[var(--hairline)] bg-[var(--surface)] hover:border-[var(--accent)]/50 hover:bg-[var(--fill)]'
                 }`}
               >
                 <span className="flex w-full items-center justify-between">
                   <Icon className={`size-5 ${selected ? 'text-[var(--accent)]' : 'text-[var(--label-3)]'}`} aria-hidden="true" />
                   {selected && (
-                    <span className="flex size-5 items-center justify-center rounded-full bg-[var(--accent)] text-white">
+                    <span className="flex size-5 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]">
                       {savingMode ? (
                         <Loader2 className="size-3 animate-spin" aria-hidden="true" />
                       ) : (
@@ -463,7 +481,7 @@ export default function PaymentVerificationPage() {
                 type="button"
                 onClick={() => void saveUpiId()}
                 disabled={savingUpi || upiIdDraft.trim() === upiId || !upiIdDraft.trim()}
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[var(--accent-press)] disabled:opacity-50"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-press)] disabled:opacity-50"
               >
                 {savingUpi && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                 {upiId && upiIdDraft.trim() === upiId ? 'Saved' : 'Save UPI ID'}
@@ -479,7 +497,7 @@ export default function PaymentVerificationPage() {
         )}
       </SectionCard>
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <SectionCard
           title="Razorpay gateway"
           description="Automatic verification — card, UPI and wallet payments are confirmed by Razorpay webhooks with no manual checking."
@@ -535,7 +553,7 @@ export default function PaymentVerificationPage() {
               <button
                 type="button"
                 onClick={() => setRzpFormOpen((o) => !o)}
-                className="inline-flex min-h-[44px] w-fit items-center gap-2 rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[var(--accent-press)]"
+                className="inline-flex min-h-[44px] w-fit items-center gap-2 rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-press)]"
               >
                 <Plug className="size-4" aria-hidden="true" />
                 {rzpFormOpen ? 'Close' : 'Connect Razorpay'}
@@ -620,7 +638,7 @@ export default function PaymentVerificationPage() {
               <button
                 type="submit"
                 disabled={rzpSaving}
-                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-white transition-colors hover:bg-[var(--accent-press)] disabled:opacity-50"
+                className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-[var(--accent)] px-4 text-[13px] font-semibold text-[var(--on-accent)] transition-colors hover:bg-[var(--accent-press)] disabled:opacity-50"
               >
                 {rzpSaving && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                 Save keys

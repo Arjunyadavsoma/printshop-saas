@@ -40,6 +40,8 @@ import {
   SegmentedControl,
   Input,
   RadioRowGroup,
+  ShopPageHeader,
+  SkeletonSecondary,
 } from '@/components/clear';
 import {
   Receipt,
@@ -644,7 +646,8 @@ export default function ShopBillingPage() {
           subscription_id: payload.checkout.subscriptionId,
           name: 'Printelyx',
           description: `${selectedPlan.name} — ${periodLabel(quote.billingPeriod)} subscription`,
-          theme: { color: '#3B82F6' },
+          // Printelyx violet — the checkout modal carries the shop identity.
+          theme: { color: '#5B4BC4' },
           // The handler response is NEVER trusted for activation — it only
           // starts the poll; the ACTIVE state arrives via the provider
           // event (webhook) processed server-side.
@@ -777,17 +780,14 @@ export default function ShopBillingPage() {
   return (
     <div className="flex flex-col gap-4">
       {/* ── Header ── */}
-      <div>
-        <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Billing</h1>
-        <p className="text-sm text-[var(--label-2)]">
-          Your plan, invoices and offers. Every price on this page is computed by the platform —
-          never in your browser.
-        </p>
-      </div>
+      <ShopPageHeader
+        title="Billing"
+        description="Your plan, invoices and offers. Every price on this page is computed by the platform — never in your browser."
+      />
 
       {loadError ? (
         <Group>
-          <p className="text-sm text-[var(--danger-text)]">{loadError}</p>
+          <p className="text-sm text-[var(--danger-text)]" role="alert">{loadError}</p>
           <div className="mt-3">
             <TintedButton onClick={() => void loadAll()}>Try again</TintedButton>
           </div>
@@ -803,9 +803,21 @@ export default function ShopBillingPage() {
           />
         </Group>
       ) : loading ? (
-        <Group>
-          <p className="text-sm text-[var(--label-2)]">Loading billing…</p>
-        </Group>
+        <>
+          <Group title="Current plan">
+            <SkeletonSecondary lines={3} />
+          </Group>
+          <Group title="Available plans">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              <div className="rounded-[var(--radius-group)] border border-[var(--hairline)] p-4"><SkeletonSecondary lines={4} /></div>
+              <div className="hidden rounded-[var(--radius-group)] border border-[var(--hairline)] p-4 md:block"><SkeletonSecondary lines={4} /></div>
+              <div className="hidden rounded-[var(--radius-group)] border border-[var(--hairline)] p-4 xl:block"><SkeletonSecondary lines={4} /></div>
+            </div>
+          </Group>
+          <Group title="Payment history">
+            <SkeletonSecondary lines={4} />
+          </Group>
+        </>
       ) : (
         <>
           {/* ── 1. Current plan ── */}
@@ -822,7 +834,7 @@ export default function ShopBillingPage() {
                     <p className="text-xs text-[var(--label-2)]">
                       {isFreeTier
                         ? 'The base Printelyx plan — pay nothing, upgrade any time.'
-                        : `Plan key: ${effectivePlanKey}`}
+                        : `Billed ${periodLabel(subscription?.billingPeriod ?? 'monthly')} · manage below.`}
                     </p>
                   </div>
                   <SubscriptionStatusBadge summary={summary} sub={subscription} />
@@ -1194,7 +1206,7 @@ export default function ShopBillingPage() {
                                 : 'Negotiated contract'}
                         </dd>
                       </div>
-                      <div className="flex items-center justify-between gap-3 border-t-2 border-[var(--label-3,var(--hairline))] pt-2">
+                      <div className="flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-2">
                         <dt className="font-semibold text-[var(--label)]">Final payable</dt>
                         <dd className="tabular-nums text-lg font-bold text-[var(--label)]">
                           {formatINRFromPaise(quote.finalPaise)}

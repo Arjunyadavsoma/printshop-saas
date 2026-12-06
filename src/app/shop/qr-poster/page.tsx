@@ -16,7 +16,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { Group, TintedButton, PrimaryButton } from '@/components/clear';
+import {
+  Group,
+  PrimaryButton,
+  ShopPageHeader,
+  TintedButton,
+} from '@/components/clear';
 import { Download, Printer, QrCode, Copy, Check } from 'lucide-react';
 import { QR_POSTER_DONE_KEY } from '@/lib/setup-keys';
 
@@ -100,14 +105,11 @@ export default function ShopQrPosterPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">QR poster</h1>
-        <p className="text-sm text-[var(--label-2)]">Customers scan this to order.</p>
-      </div>
+      <ShopPageHeader title="QR poster" description="Customers scan this to order." />
 
       {error ? (
         <Group>
-          <p className="text-sm text-[var(--danger-text)]">{error}</p>
+          <p className="text-sm text-[var(--danger-text)]" role="alert">{error}</p>
           <div className="mt-3">
             <TintedButton onClick={() => void load()}>Try again</TintedButton>
           </div>

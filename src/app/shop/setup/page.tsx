@@ -23,7 +23,13 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createDefaultPricingConfig } from '@platform/core/domain';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { Group, TintedButton, PrimaryButton } from '@/components/clear';
+import {
+  Group,
+  TintedButton,
+  PrimaryButton,
+  ShopPageHeader,
+  SkeletonSecondary,
+} from '@/components/clear';
 import { Check, ChevronRight } from 'lucide-react';
 import { QR_POSTER_DONE_KEY } from '@/lib/setup-keys';
 
@@ -142,16 +148,14 @@ export default function ShopSetupPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Set up your shop</h1>
-        <p className="text-sm text-[var(--label-2)]">
-          {loading ? 'Checking your shop…' : `${doneCount} of ${steps.length} done`}
-        </p>
-      </div>
+      <ShopPageHeader
+        title="Set up your shop"
+        description={loading ? 'Checking your shop…' : `${doneCount} of ${steps.length} done`}
+      />
 
       {error ? (
         <Group>
-          <p className="text-sm text-[var(--danger-text)]">{error}</p>
+          <p className="text-sm text-[var(--danger-text)]" role="alert">{error}</p>
           <div className="mt-3">
             <TintedButton onClick={() => void load()}>Try again</TintedButton>
           </div>
@@ -167,7 +171,15 @@ export default function ShopSetupPage() {
       ) : null}
 
       <Group padding="rows">
-        {steps.map((s) => (
+        {loading ? (
+          <div className="flex flex-col gap-2 py-2" role="status">
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+          </div>
+        ) : steps.map((s) => (
           <Link
             key={s.key}
             href={s.href}

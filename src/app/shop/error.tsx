@@ -11,7 +11,7 @@ export default function ShopError({
   reset: () => void;
 }) {
   return (
-    <div className="flex min-h-[50vh] items-center justify-center px-4">
+    <div className="flex min-h-[50vh] items-center justify-center px-4" role="alert">
       <div className="flex max-w-md flex-col items-center gap-4 text-center">
         <AlertCircle className="size-10 text-danger" aria-hidden="true" />
         <div>
