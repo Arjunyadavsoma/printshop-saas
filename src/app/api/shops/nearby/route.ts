@@ -1,5 +1,5 @@
 import { getContainer } from '@/lib/container';
-import { ok, fail, toAppError } from '@/lib/api/envelope';
+import { ok, fail, toAppError, withPublicCache } from '@/lib/api/envelope';
 import { withRateLimit } from '@/lib/api/with-auth';
 import { ValidationError } from '@platform/core/errors';
 import {
@@ -326,7 +326,10 @@ export const GET = withRateLimit('shops-nearby', 300, 60, async (req) => {
       }),
     );
 
-    return ok({
+    // Public directory data, same for every visitor — edge-cache it so
+    // repeat loads skip the serverless function + pooler connect (~1s).
+    // Errors (fail path below) are NOT cached. See withPublicCache.
+    return withPublicCache(ok({
       locatedCount,
       shops: pageRows.map(({ row, distanceKm, status }) => {
         const queue = queueByShop.get(row.id) ?? { queueCount: 0, waitMinutes: null };
@@ -374,7 +377,7 @@ export const GET = withRateLimit('shops-nearby', 300, 60, async (req) => {
         service,
         sort,
       },
-    });
+    }));
   } catch (cause) {
     return fail(toAppError(cause));
   }
