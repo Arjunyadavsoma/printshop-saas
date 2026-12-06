@@ -146,7 +146,6 @@ export default function ShopLoginPage() {
               <button
                 type="button"
                 onClick={() => setUnavailableNote('google')}
-                aria-disabled="true"
                 className="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-[var(--shop-border)] bg-white text-[15px] font-semibold text-[var(--shop-ink)] transition-colors hover:bg-[var(--shop-bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--shop-accent)]"
               >
                 <GoogleMark />

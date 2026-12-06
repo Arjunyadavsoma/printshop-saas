@@ -546,7 +546,17 @@ export default function ShopRegisterPage() {
           </div>
 
           {/* Wizard card — white surface on light neutral bg, 18px radius,
-              subtle border + shadow. */}
+              subtle border + shadow. A real <form> so Enter advances the
+              wizard (implicit submit → our handler) and password managers
+              recognise the fields. */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (submitting) return;
+              if (step === 'review') void submit();
+              else advance();
+            }}
+          >
           <div className="bg-[var(--shop-surface)] rounded-[18px] border border-[var(--shop-border)] shadow-sm p-6 lg:p-8">
             {/* Horizontal stepper — 4 labeled dots. Active + completed steps
                 fill with the blue-violet accent; upcoming steps stay on the
@@ -1100,7 +1110,7 @@ export default function ShopRegisterPage() {
                 type="button"
                 size="sm"
                 onClick={back}
-                disabled={stepIndex === 0 || submitting}
+                disabled={stepIndex === 0 || (finishMode && step === 'business') || submitting}
                 className="min-h-[44px] gap-1.5 rounded-[10px] border border-[var(--shop-border)] bg-white text-[14px] font-semibold text-[var(--shop-ink)] hover:bg-[var(--shop-bg)]"
               >
                 <ArrowLeft className="size-4" aria-hidden="true" /> Back
@@ -1112,7 +1122,7 @@ export default function ShopRegisterPage() {
                     size="sm"
                     onClick={advance}
                     disabled={!canAdvance || submitting}
-                    className="min-h-[44px] gap-1.5 rounded-[10px] bg-[var(--shop-accent)] text-[14px] font-semibold text-white hover:bg-[var(--shop-accent-press)]"
+                    className="min-h-[44px] gap-1.5 rounded-[10px] bg-[var(--shop-accent)] text-[14px] font-semibold text-[var(--on-accent)] hover:bg-[var(--shop-accent-press)]"
                   >
                     Continue <ArrowRight className="size-4" aria-hidden="true" />
                   </Button>
@@ -1122,7 +1132,7 @@ export default function ShopRegisterPage() {
                     size="sm"
                     onClick={() => void submit()}
                     disabled={submitting}
-                    className="min-h-[44px] gap-1.5 rounded-[10px] bg-[var(--shop-accent)] text-[14px] font-semibold text-white hover:bg-[var(--shop-accent-press)]"
+                    className="min-h-[44px] gap-1.5 rounded-[10px] bg-[var(--shop-accent)] text-[14px] font-semibold text-[var(--on-accent)] hover:bg-[var(--shop-accent-press)]"
                   >
                     {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
                     {submitting ? 'Creating shop…' : 'Create my shop'}
@@ -1131,6 +1141,7 @@ export default function ShopRegisterPage() {
               </div>
             </div>
           </div>
+          </form>
 
           <p className="text-center text-[12px] text-[var(--shop-ink-3)]">
             Already have an account?{' '}
