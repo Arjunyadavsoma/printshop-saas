@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { PageHeader } from '@/components/shared/page-header';
 import { EmptyState } from '@/components/shared/empty-state';
@@ -65,7 +66,6 @@ import {
   Cpu,
   TerminalSquare,
   History,
-  QrCode,
 } from 'lucide-react';
 
 /**
@@ -640,29 +640,51 @@ export default function ShopDevicesPage() {
         </div>
       )}
 
-      {/* Add printer (spec screen 27) — the four connection options,
-          wired to what actually exists. "Add by address" has no backend:
-          there is no endpoint for registering a printer by IP, so it is
-          shown as unavailable instead of a dead button. */}
+      {/* Connect a device — trimmed to the two flows that actually exist:
+          pairing the PrintEXE companion on a shop PC (link + ticket code),
+          and asking an already-paired PC to re-scan its printers. The old
+          "Add by address" row (no backend endpoint for IP registration) and
+          the "This phone — Pair with the QR code" row (there is no QR in the
+          pairing flow; it opened this same PC pairing dialog) were removed
+          as dead/misleading UI. */}
       <Card className="bg-surface">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
             <Printer className="size-4 text-muted-foreground" aria-hidden="true" />
-            Add printer
+            Connect a device
           </CardTitle>
           <CardDescription className="text-sm text-muted-foreground">
-            Choose how to connect. Phones can print to printers that support
-            network printing. Others go through the shop PC.
+            Pair the PrintEXE companion on your shop PC — it connects your
+            printers and runs print jobs. Already paired? Ask it to re-scan
+            the printers on this network.
           </CardDescription>
         </CardHeader>
         <CardContent className="p-0">
           <ul>
             <li className="flex min-h-[56px] items-center gap-3 border-b px-4 py-2">
+              <Monitor className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="flex-1">
+                <span className="block text-sm font-medium">Pair this PC</span>
+                <span className="block text-xs text-muted-foreground">
+                  Install PrintEXE on the shop PC and open a pairing link.
+                </span>
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPairingOpen(true)}
+                className="min-h-[44px] gap-1.5"
+              >
+                <Plus className="size-4" aria-hidden="true" />
+                Pair PC
+              </Button>
+            </li>
+            <li className="flex min-h-[56px] items-center gap-3 px-4 py-2">
               <Wifi className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span className="flex-1">
                 <span className="block text-sm font-medium">Find on Wi-Fi</span>
                 <span className="block text-xs text-muted-foreground">
-                  Printers on this network — asks a paired PC to re-scan.
+                  Ask a paired PC to re-scan the printers on this network.
                 </span>
               </span>
               <Button
@@ -680,50 +702,6 @@ export default function ShopDevicesPage() {
               >
                 <RefreshCw className="size-4" aria-hidden="true" />
                 Scan
-              </Button>
-            </li>
-            <li className="flex min-h-[56px] items-center gap-3 border-b px-4 py-2">
-              <Monitor className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span className="flex-1">
-                <span className="block text-sm font-medium">Add by address</span>
-                <span className="block text-xs text-muted-foreground">
-                  Enter its IP address.
-                </span>
-              </span>
-              <Badge variant="outline">Not available</Badge>
-            </li>
-            <li className="flex min-h-[56px] items-center gap-3 border-b px-4 py-2">
-              <span className="flex-1">
-                <span className="block text-sm font-medium">This PC</span>
-                <span className="block text-xs text-muted-foreground">
-                  Use printers installed on the shop PC.
-                </span>
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPairingOpen(true)}
-                className="min-h-[44px] gap-1.5"
-              >
-                <Plus className="size-4" aria-hidden="true" />
-                Pair PC
-              </Button>
-            </li>
-            <li className="flex min-h-[56px] items-center gap-3 px-4 py-2">
-              <span className="flex-1">
-                <span className="block text-sm font-medium">This phone</span>
-                <span className="block text-xs text-muted-foreground">
-                  Pair with the QR code.
-                </span>
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPairingOpen(true)}
-                className="min-h-[44px] gap-1.5"
-              >
-                <QrCode className="size-4" aria-hidden="true" />
-                Pair phone
               </Button>
             </li>
           </ul>
@@ -1653,7 +1631,16 @@ function PairingDialog({
             <div className="rounded-md bg-muted/60 p-3 text-xs text-muted-foreground">
               <p className="font-medium text-foreground">Setup steps</p>
               <ol className="mt-1 list-decimal space-y-1 pl-4">
-                <li>Install PrintEXE on your Windows PC (if you haven&apos;t).</li>
+                <li>
+                  Install PrintEXE on your Windows PC — you can{' '}
+                  <Link
+                    href="/download-app"
+                    className="font-medium text-brand hover:underline"
+                  >
+                    download it here
+                  </Link>{' '}
+                  if you haven&apos;t already.
+                </li>
                 <li>
                   Open the pairing link above, or launch PrintEXE and paste the
                   ticket code.

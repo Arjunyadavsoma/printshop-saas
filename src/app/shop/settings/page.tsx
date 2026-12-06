@@ -57,6 +57,7 @@ import {
   Wrench,
   FileText,
   ScrollText,
+  Globe,
 } from 'lucide-react';
 import { formatINRFromPaise } from '@platform/utils';
 import type { ShopPricingConfig } from '@platform/core/domain';
@@ -955,7 +956,9 @@ export default function ShopSettingsPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="timezone">Timezone</Label>
+                  <Label htmlFor="timezone">
+                    <span className="flex items-center gap-1"><Globe className="size-3.5" /> Timezone</span>
+                  </Label>
                   <Select value={timezone} onValueChange={setTimezone}>
                     <SelectTrigger id="timezone" className="h-11 w-full sm:h-9"><SelectValue /></SelectTrigger>
                     <SelectContent>

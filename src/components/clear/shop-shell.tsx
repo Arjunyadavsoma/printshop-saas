@@ -200,7 +200,7 @@ export function ShopSidebar({
 
       {/* Shop identity */}
       {!collapsed ? (
-        <div className="px-4 pt-3 pb-1 shrink-0">
+        <div className="px-4 pt-2.5 pb-0.5 shrink-0">
           <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--shop-side-text)] mb-0.5">
             Shop
           </p>
@@ -212,13 +212,21 @@ export function ShopSidebar({
         <div className="h-3 shrink-0" aria-hidden="true" />
       )}
 
-      {/* Nav */}
-      <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-2" aria-label="Shopkeeper primary">
-        <div className={collapsed ? 'space-y-1' : 'space-y-4'}>
+      {/* Nav — compact spacing so all 12 destinations + section headers fit
+          a typical laptop viewport (h-[32px] rows, tight section rhythm).
+          The scrollbar is hidden entirely (scrollbar-width + ::-webkit):
+          content still scrolls with the wheel on unusually short screens,
+          but the nav no longer shows an awkward inner scroll strip between
+          the sidebar and the page. */}
+      <nav
+        className="flex-1 overflow-y-auto overflow-x-hidden px-2 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        aria-label="Shopkeeper primary"
+      >
+        <div className={collapsed ? 'space-y-1' : 'space-y-2'}>
           {NAV_SECTIONS.map((section) => (
             <div key={section.heading} className="space-y-0.5">
               {!collapsed && (
-                <p className="px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--shop-side-text)]">
+                <p className="px-3 pt-1 pb-0.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--shop-side-text)]">
                   {section.heading}
                 </p>
               )}
@@ -240,7 +248,7 @@ export function ShopSidebar({
                     aria-label={collapsed ? item.label : undefined}
                     className={[
                       'group relative flex items-center rounded-[10px] text-[14px] font-medium transition-colors',
-                      collapsed ? 'justify-center h-[40px]' : 'gap-3 px-3 h-[36px]',
+                      collapsed ? 'justify-center h-[38px]' : 'gap-3 px-3 h-[32px]',
                       isActive
                         ? 'bg-[var(--shop-accent)] text-[var(--shop-side-text-on)]'
                         : 'text-[var(--shop-side-text)] hover:bg-white/[0.06] hover:text-[var(--shop-side-text-on)]',
@@ -268,7 +276,7 @@ export function ShopSidebar({
       </nav>
 
       {/* Sign-out — Feature 6.7 fix (SHELL-2) */}
-      <div className="shrink-0 border-t border-[var(--shop-side-border)] px-2 py-2">
+      <div className="shrink-0 border-t border-[var(--shop-side-border)] px-2 py-1">
         <SignOutButton collapsed={collapsed} />
       </div>
     </aside>
@@ -291,7 +299,7 @@ function SignOutButton({ collapsed }: { collapsed: boolean }) {
       aria-label={collapsed ? 'Sign out' : undefined}
       className={[
         'group flex items-center rounded-[10px] text-[14px] font-medium transition-colors',
-        collapsed ? 'justify-center h-[40px]' : 'gap-3 px-3 h-[36px]',
+        collapsed ? 'justify-center h-[38px]' : 'gap-3 px-3 h-[32px]',
         'text-[var(--shop-side-text)] hover:bg-white/[0.06] hover:text-[var(--shop-side-text-on)] w-full',
       ].join(' ')}
     >
@@ -525,7 +533,7 @@ export function ShopShell({
         >
           <p className="text-[17px] font-semibold text-[var(--shop-ink)] truncate flex-1">{shopName}</p>
         </header>
-        <main id="shop-main" className="flex-1 overflow-x-hidden">{children}</main>
+        <main id="shop-main" className="flex-1 overflow-x-hidden px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6">{children}</main>
         <ShopBottomTabBar activePath={activePath} orderCount={orderCount} paymentCount={paymentCount} />
       </div>
     </div>
