@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { extractOrderToken } from '@/lib/scan-tokens';
 import { ConsumerPage } from '@/components/clear/consumer-page';
 import { Input } from '@/components/clear/input';
 import { PrimaryButton } from '@/components/clear/button';
@@ -85,6 +86,13 @@ export function TrackPageClient() {
       }
       return;
     }
+
+    // Bare token typed from a receipt (e.g. KJDNYN) — route it directly,
+    // normalised (short tokens uppercase, hex lowercase). After the
+    // order-number branch so a 6-digit number still goes to the
+    // phone-verified lookup, not to /o/<number>.
+    const bareToken = extractOrderToken(trimmed);
+    if (bareToken) { router.push(`/o/${bareToken}`); return; }
 
     setError('That does not look like a tracking link or order number. Paste the link from your receipt, or type your 4-digit order number.');
   };

@@ -71,6 +71,19 @@ export function extractShopSlug(payload: string): string | null {
   }
 }
 
+/** True when `value` is a token shape the app actually issues (see header).
+ *  URL-context semantics: a short token in any case counts — the /o/[token]
+ *  route param is a URL segment, so the path already proved this is a
+ *  token, not a slug. Validation only: it does NOT normalise. Callers that
+ *  need the canonical form should use `extractOrderToken` instead.
+ *  Still rejects empty input and garbage (hyphens, spaces, punctuation). */
+export function isOrderToken(value: string): boolean {
+  if (typeof value !== 'string') return false;
+  const raw = value.trim();
+  if (!raw) return false;
+  return normaliseToken(raw, true) !== null;
+}
+
 /** Extract an order token from a QR payload (full URL or bare token).
  *  Order QR codes link to /o/[token] for tracking. Returns the token
  *  (normalised: short tokens uppercase, hex lowercase), or null if the

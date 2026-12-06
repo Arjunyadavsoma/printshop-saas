@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { extractOrderToken, extractShopSlug } from './scan-tokens';
+import { extractOrderToken, extractShopSlug, isOrderToken } from './scan-tokens';
 
 /**
  * Scanner matchers — regression tests for the short-token bug: order QRs
@@ -65,6 +65,29 @@ describe('extractOrderToken', () => {
     expect(extractOrderToken('https://printelyx.cc.cd/o/KJDNYN/extra')).toBeNull();
     expect(extractOrderToken('KJDNYN!')).toBeNull();
     expect(extractOrderToken('hello world')).toBeNull();
+  });
+});
+
+describe('isOrderToken', () => {
+  it('accepts every shape the app issues', () => {
+    expect(isOrderToken('KJDNYN')).toBe(true);
+    expect(isOrderToken('ASDKQF')).toBe(true);
+    expect(isOrderToken('0123AB')).toBe(true); // UUID fallback
+    expect(isOrderToken(HEX_64)).toBe(true);
+    expect(isOrderToken(HEX_32)).toBe(true);
+  });
+
+  it('accepts a short token in any case (URL context — the /o/ path already proved it is a token)', () => {
+    expect(isOrderToken('kjdnyn')).toBe(true);
+  });
+
+  it('rejects empty and garbage input', () => {
+    expect(isOrderToken('')).toBe(false);
+    expect(isOrderToken('   ')).toBe(false);
+    expect(isOrderToken('!!!')).toBe(false);
+    expect(isOrderToken('my-order')).toBe(false); // hyphen
+    expect(isOrderToken('hello world')).toBe(false);
+    expect(isOrderToken('KJDNYN!')).toBe(false);
   });
 });
 
