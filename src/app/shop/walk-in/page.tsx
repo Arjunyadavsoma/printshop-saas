@@ -41,6 +41,9 @@ import {
   TintedButton,
   Input,
   EmptyState,
+  ShopPageHeader,
+  ShopSelect,
+  NumberStepper,
 } from '@/components/clear';
 import { FileUp, Printer } from 'lucide-react';
 
@@ -382,10 +385,7 @@ export default function ShopWalkInPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Print a file</h1>
-        <p className="text-sm text-[var(--label-2)]">For walk-in customers.</p>
-      </div>
+      <ShopPageHeader title="Print a file" description="For walk-in customers." />
 
       {error ? (
         <Group>
@@ -445,30 +445,17 @@ export default function ShopWalkInPage() {
             onChange={setPages}
             type="number"
             inputMode="numeric"
+            disabled={busy}
             hint="How many pages to print. The file is re-counted after upload and the server total wins."
           />
-          <div>
-            <p className="mb-1.5 text-[13px] font-medium text-[var(--label-2)]">Copies</p>
-            <div className="flex items-center gap-3">
-              <TintedButton
-                aria-label="Fewer copies"
-                disabled={busy || copies <= 1}
-                onClick={() => setCopies((c) => Math.max(1, c - 1))}
-              >
-                −
-              </TintedButton>
-              <span className="min-w-8 text-center text-lg font-semibold tabular-nums" aria-live="polite">
-                {copies}
-              </span>
-              <TintedButton
-                aria-label="More copies"
-                disabled={busy || copies >= 100}
-                onClick={() => setCopies((c) => Math.min(100, c + 1))}
-              >
-                +
-              </TintedButton>
-            </div>
-          </div>
+          <NumberStepper
+            label="Copies"
+            value={copies}
+            onChange={setCopies}
+            min={1}
+            max={100}
+            disabled={busy}
+          />
           <div>
             <p className="mb-1.5 text-[13px] font-medium text-[var(--label-2)]">Colour</p>
             <SegmentedControl
@@ -482,29 +469,21 @@ export default function ShopWalkInPage() {
             />
           </div>
           <div>
-            <label
-              htmlFor="walkin-printer"
-              className="mb-1.5 block text-[13px] font-medium text-[var(--label-2)]"
-            >
-              Printer
-            </label>
-            <select
-              id="walkin-printer"
+            <ShopSelect
+              label="Printer"
               value={printerId}
-              onChange={(e) => setPrinterId(e.target.value)}
               disabled={busy}
-              className="min-h-[48px] w-full rounded-[var(--radius-input)] border border-transparent bg-[var(--fill)] px-3.5 text-base text-[var(--label)]"
-            >
-              <option value="">Auto (dispatcher picks)</option>
-              {agents
-                .filter((a) => a.isEnabled)
-                .map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.printerName ?? a.name}
-                    {a.isOnline ? '' : ' (offline)'}
-                  </option>
-                ))}
-            </select>
+              onChange={setPrinterId}
+              options={[
+                { value: '', label: 'Auto (dispatcher picks)' },
+                ...agents
+                  .filter((a) => a.isEnabled)
+                  .map((a) => ({
+                    value: a.id,
+                    label: `${a.printerName ?? a.name}${a.isOnline ? '' : ' (offline)'}`,
+                  })),
+              ]}
+            />
             <p className="pt-1.5 text-xs text-[var(--label-2)]">
               A preference only — the dispatcher assigns the device. It is
               saved in the order note.
@@ -515,6 +494,7 @@ export default function ShopWalkInPage() {
             value={customerName}
             onChange={setCustomerName}
             placeholder="Walk-in customer"
+            disabled={busy}
           />
           <Input
             label="Customer phone (optional)"
@@ -523,6 +503,7 @@ export default function ShopWalkInPage() {
             type="tel"
             inputMode="tel"
             placeholder="98765 43210"
+            disabled={busy}
           />
         </div>
       </Group>

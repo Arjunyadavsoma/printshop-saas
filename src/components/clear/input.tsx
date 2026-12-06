@@ -121,6 +121,7 @@ export const Input = forwardRef<HTMLInputElement, ClearInputProps>(function Inpu
           // Focus: sky border + 4px sky-soft ring (Skylearn input spec).
           'focus:border-[var(--accent)] focus:ring-[4px] focus:ring-[var(--accent-tint)]',
           // Error paints a coral border; otherwise the outline hairline.
+          'disabled:opacity-60 disabled:cursor-not-allowed',
           error ? 'border-[var(--coral,#F87171)]' : 'border-[var(--hairline)]',
         ].join(' ')}
         {...rest}

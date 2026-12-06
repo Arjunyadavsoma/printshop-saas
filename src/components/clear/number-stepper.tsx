@@ -26,6 +26,8 @@ interface NumberStepperProps {
   max?: number;
   label?: string;
   className?: string;
+  /** Locks the whole control (buttons + typing) while a flow is busy. */
+  disabled?: boolean;
 }
 
 export function NumberStepper({
@@ -35,6 +37,7 @@ export function NumberStepper({
   max = 100,
   label,
   className = '',
+  disabled = false,
 }: NumberStepperProps) {
   const [draft, setDraft] = useState<string>(String(value));
   const inputRef = useRef<HTMLInputElement>(null);
@@ -76,7 +79,7 @@ export function NumberStepper({
         <button
           type="button"
           onClick={() => step(-1)}
-          disabled={atMin}
+          disabled={atMin || disabled}
           aria-label={`Decrease ${label ?? 'value'}`}
           className={[
             'inline-flex items-center justify-center w-12 shrink-0',
@@ -97,11 +100,14 @@ export function NumberStepper({
           pattern="[0-9]*"
           value={draft}
           aria-label={label}
+          readOnly={disabled}
+          aria-disabled={disabled || undefined}
           aria-valuemin={min}
           aria-valuemax={max}
           aria-valuenow={value}
           role="spinbutton"
           onChange={(e) => {
+            if (disabled) return;
             const raw = e.target.value.replace(/[^0-9]/g, '');
             setDraft(raw);
             if (raw === '') return;
@@ -112,6 +118,7 @@ export function NumberStepper({
           }}
           onBlur={() => commit(draft)}
           onKeyDown={(e) => {
+            if (disabled) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               commit(draft);
@@ -130,7 +137,7 @@ export function NumberStepper({
         <button
           type="button"
           onClick={() => step(1)}
-          disabled={atMax}
+          disabled={atMax || disabled}
           aria-label={`Increase ${label ?? 'value'}`}
           className={[
             'inline-flex items-center justify-center w-12 shrink-0',

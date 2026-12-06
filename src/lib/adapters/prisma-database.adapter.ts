@@ -68,12 +68,23 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
    * Remove `mode: 'insensitive'` from string filters when running on the
    * SQLite local-dev client. Walks nested AND/OR/NOT groups — the same
    * shape the repository layer builds for search filters.
+   *
+   * FIX (revamp): `Object.entries(new Date())` is `[]`, so the previous
+   * walk rewrote every `Date` value (e.g. `{ lte: now }` in the
+   * promotion-campaign window filter) into `{}` — an invalid Prisma
+   * filter that 500-ed the whole offers endpoint on SQLite. Date
+   * instances (and other non-plain built-ins) are now passed through
+   * untouched; only plain objects/arrays are rebuilt.
    */
   private sanitizeFilter(filter: Filter): Filter {
     if (!this.isSqlite || !filter || typeof filter !== 'object') return filter;
     const walk = (node: unknown): unknown => {
       if (Array.isArray(node)) return node.map(walk);
-      if (!node || typeof node !== 'object') return node;
+      // Non-plain objects (Date, Prisma.Sql, …) must survive verbatim —
+      // rebuilding them from Object.entries() destroys their value.
+      if (!node || typeof node !== 'object' || node instanceof Date) return node;
+      const proto = Object.getPrototypeOf(node);
+      if (proto !== Object.prototype && proto !== null) return node;
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
         if (k === 'mode') continue; // SQLite LIKE is case-insensitive already

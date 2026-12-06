@@ -26,6 +26,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { timeAgoShort } from '@/components/portal/order-format';
@@ -36,6 +37,9 @@ import {
   TintedButton,
   PrimaryButton,
   EmptyState,
+  StatusPill,
+  ShopPageHeader,
+  SkeletonSecondary,
 } from '@/components/clear';
 import { CreditCard, Check, CheckCheck } from 'lucide-react';
 
@@ -83,12 +87,14 @@ function isToday(iso: string): boolean {
 
 export default function ShopPaymentsPage() {
   const api = useApiClient();
+  const router = useRouter();
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<'pending' | 'verified'>('pending');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [confirmingAll, setConfirmingAll] = useState(false);
+  const [confirmAllDone, setConfirmAllDone] = useState(0);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionOk, setActionOk] = useState<string | null>(null);
 
@@ -105,14 +111,16 @@ export default function ShopPaymentsPage() {
         '/api/v1/shops/me/orders?limit=200',
       );
       if (r.status === 200 && r.data?.data) setOrders(r.data.data);
-      else if (r.status === 401) setError('Session expired. Please log in again.');
-      else setError('Could not load payments.');
+      else if (r.status === 401) {
+        router.replace('/shop/login');
+        return;
+      } else setError('Could not load payments.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error');
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, [api, router]);
 
   useEffect(() => {
     if (!api.token) return;
@@ -177,6 +185,7 @@ export default function ShopPaymentsPage() {
   const confirmAll = useCallback(async () => {
     if (pending.length === 0) return;
     setConfirmingAll(true);
+    setConfirmAllDone(0);
     setActionError(null);
     setActionOk(null);
     const failures: string[] = [];
@@ -191,6 +200,7 @@ export default function ShopPaymentsPage() {
       } catch {
         failures.push(o.tokenNumber ?? o.id);
       }
+      setConfirmAllDone((n) => n + 1);
     }
     await load();
     setConfirmingAll(false);
@@ -207,26 +217,24 @@ export default function ShopPaymentsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Payments</h1>
-          <p className="text-sm text-[var(--label-2)]">
-            Confirm UPI payments against the UTR the customer entered.
-          </p>
-        </div>
-        {pending.length > 0 ? (
-          <div>
+      <ShopPageHeader
+        title="Payments"
+        description="Confirm UPI payments against the UTR the customer entered."
+        actions={
+          pending.length > 0 ? (
             <TintedButton disabled={confirmingAll} onClick={() => void confirmAll()}>
               <CheckCheck className="size-4" aria-hidden="true" />
-              {confirmingAll ? 'Confirming…' : `Confirm all (${pending.length})`}
+              {confirmingAll
+                ? `Confirming… (${confirmAllDone}/${pending.length})`
+                : `Confirm all (${pending.length})`}
             </TintedButton>
-          </div>
-        ) : null}
-      </div>
+          ) : undefined
+        }
+      />
 
       {error ? (
         <Group>
-          <p className="text-sm text-[var(--danger-text)]">{error}</p>
+          <p className="text-sm text-[var(--danger-text)]" role="alert">{error}</p>
           <div className="mt-3">
             <TintedButton onClick={() => void load()}>Try again</TintedButton>
           </div>
@@ -259,7 +267,12 @@ export default function ShopPaymentsPage() {
 
       <Group padding="rows">
         {loading ? (
-          <p className="px-1 py-4 text-sm text-[var(--label-2)]">Loading payments…</p>
+          <div className="flex flex-col gap-2 py-2" role="status">
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+          </div>
         ) : rows.length === 0 ? (
           <div className="px-1 py-4">
             <EmptyState
@@ -302,9 +315,7 @@ export default function ShopPaymentsPage() {
                     {confirmingId === o.id ? 'Confirming…' : 'Confirm'}
                   </PrimaryButton>
                 ) : (
-                  <span className="rounded-full bg-[var(--success-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--success-text)]">
-                    Paid
-                  </span>
+                  <StatusPill status="ready" label="Paid" />
                 )}
               </div>
             );
@@ -316,19 +327,19 @@ export default function ShopPaymentsPage() {
       <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-3">
         <Group>
           <p className="text-xs text-[var(--label-2)]">UPI today</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-[var(--label)]">
+          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? '—' : formatINRFromPaise(summary.upiPaise)}
           </p>
         </Group>
         <Group>
           <p className="text-xs text-[var(--label-2)]">Counter today</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-[var(--label)]">
+          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? '—' : formatINRFromPaise(summary.counterPaise)}
           </p>
         </Group>
         <Group>
           <p className="text-xs text-[var(--label-2)]">Unpaid ready</p>
-          <p className="mt-1 text-xl font-bold tabular-nums text-[var(--label)]">
+          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? '—' : summary.unpaidReady}
           </p>
         </Group>

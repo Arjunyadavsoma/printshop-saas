@@ -19,6 +19,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { timeAgoShort } from '@/components/portal/order-format';
 import {
@@ -27,6 +28,8 @@ import {
   TintedButton,
   PrimaryButton,
   EmptyState,
+  ShopPageHeader,
+  SkeletonSecondary,
 } from '@/components/clear';
 import { Printer, Check, X } from 'lucide-react';
 
@@ -95,6 +98,7 @@ const STATUS_TONE: Record<string, string> = {
 
 export default function ShopPrintJobsPage() {
   const api = useApiClient();
+  const router = useRouter();
   const [jobs, setJobs] = useState<PrintJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -107,22 +111,37 @@ export default function ShopPrintJobsPage() {
     document.title = 'Print jobs · Printelyx';
   }, []);
 
-  const load = useCallback(async (opts?: { silent?: boolean }) => {
-    // Silent refresh keeps the current rows on screen (post-resolve reload
-    // must not blank the list to "Loading jobs…").
-    if (!opts?.silent) setLoading(true);
-    setError(null);
-    try {
-      const r = await api.request<{ data?: PrintJob[] }>('GET', '/api/v1/shops/me/jobs');
-      if (r.status === 200 && r.data?.data) setJobs(r.data.data);
-      else if (r.status === 401) setError('Session expired. Please log in again.');
-      else if (!opts?.silent) setError('Could not load print jobs.');
-    } catch (err) {
-      if (!opts?.silent) setError(err instanceof Error ? err.message : 'Network error');
-    } finally {
-      if (!opts?.silent) setLoading(false);
-    }
-  }, [api]);
+  const load = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      // Silent refresh keeps the current rows on screen (post-resolve reload
+      // must not blank the list to "Loading jobs…").
+      if (!opts?.silent) setLoading(true);
+      setError(null);
+      try {
+        // FIX (revamp): the endpoint wraps the list as { data: { jobs: [...] } }
+        // — the page previously read r.data.data as the array itself and
+        // crashed with "jobs.filter is not a function" for any shop that
+        // actually had jobs.
+        const r = await api.request<{ data?: { jobs?: PrintJob[] } | PrintJob[] }>(
+          'GET',
+          '/api/v1/shops/me/jobs',
+        );
+        if (r.status === 200 && r.data?.data) {
+          const payload = r.data.data;
+          setJobs(Array.isArray(payload) ? payload : (payload.jobs ?? []));
+        }
+        else if (r.status === 401) {
+          router.replace('/shop/login');
+          return;
+        } else if (!opts?.silent) setError('Could not load print jobs.');
+      } catch (err) {
+        if (!opts?.silent) setError(err instanceof Error ? err.message : 'Network error');
+      } finally {
+        if (!opts?.silent) setLoading(false);
+      }
+    },
+    [api, router],
+  );
 
   useEffect(() => {
     if (!api.token) return;
@@ -176,21 +195,23 @@ export default function ShopPrintJobsPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div>
-        <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Print jobs</h1>
-        <p className="text-sm text-[var(--label-2)]">
-          Jobs the printer couldn&apos;t confirm — check the paper, then record what actually
-          happened. The order queue lives at{' '}
-          <Link href="/shop/orders" className="font-medium text-[var(--accent)]">
-            Orders
-          </Link>
-          .
-        </p>
-      </div>
+      <ShopPageHeader
+        title="Print jobs"
+        description={
+          <>
+            Jobs the printer couldn&apos;t confirm — check the paper, then record what actually
+            happened. The order queue lives at{' '}
+            <Link href="/shop/orders" className="font-medium text-[var(--accent)]">
+              Orders
+            </Link>
+            .
+          </>
+        }
+      />
 
       {error ? (
         <Group>
-          <p className="text-sm text-[var(--danger-text)]">{error}</p>
+          <p className="text-sm text-[var(--danger-text)]" role="alert">{error}</p>
           <div className="mt-3">
             <TintedButton onClick={() => void load()}>Try again</TintedButton>
           </div>
@@ -223,7 +244,11 @@ export default function ShopPrintJobsPage() {
 
       <Group padding="rows">
         {loading ? (
-          <p className="px-1 py-4 text-sm text-[var(--label-2)]">Loading jobs…</p>
+          <div className="flex flex-col gap-3 py-3" role="status">
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+          </div>
         ) : visible.length === 0 ? (
           <div className="px-1 py-4">
             <EmptyState
@@ -254,7 +279,7 @@ export default function ShopPrintJobsPage() {
                   </span>
                   {j.lastError ? (
                     <span className="mt-1 block text-sm text-[var(--danger-text)]">
-                      {j.lastError}
+                      Device reported: {j.lastError}
                     </span>
                   ) : null}
                   {j.status === 'uncertain' ? (
@@ -268,8 +293,9 @@ export default function ShopPrintJobsPage() {
                   className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap ${
                     STATUS_TONE[j.status] ?? 'bg-[var(--fill)] text-[var(--label-2)]'
                   }`}
+                  title={j.status}
                 >
-                  {STATUS_LABEL[j.status] ?? j.status}
+                  {STATUS_LABEL[j.status] ?? j.status.replace(/_/g, ' ')}
                 </span>
               </div>
               {isReviewStatus(j.status) ? (

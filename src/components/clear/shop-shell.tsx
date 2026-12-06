@@ -28,10 +28,11 @@ import { Badge } from './badge';
 
 /**
  * Printelyx Shopkeeper Desktop-First Visual Identity
- * (docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md)
+ * (DESIGN.md + docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md)
  *
- * Deep ink-navy sidebar + Sky accents + desktop topbar (Skylearn edition).
- * Mobile keeps the existing top bar + 5-tab bottom nav.
+ * Steel-blue operational sidebar + violet interactive accents + white
+ * content surfaces. Mobile keeps the existing top bar + 5-tab bottom
+ * nav with violet active states.
  *
  * SINGLE-MOUNT: `{children}` is rendered exactly once, in the single
  * `<main>` below; the breakpoint chrome is switched with CSS visibility
@@ -186,10 +187,10 @@ export function ShopSidebar({
         style={{ height: 'var(--shop-topbar-h)' }}
       >
         <span
-          className="size-7 rounded-[8px] bg-[var(--shop-accent)] grid place-items-center shrink-0 shadow-[0_0_0_3px_rgba(59,130,246,0.18)]"
+          className="grid place-items-center size-7 rounded-[8px] bg-[var(--shop-accent)] shrink-0 font-semibold text-white text-[15px] leading-none"
           aria-hidden="true"
         >
-          <span className="size-2 rounded-full bg-white" />
+          P
         </span>
         {!collapsed && (
           <span className="text-[15px] font-semibold tracking-tight text-[var(--shop-side-text-on)] truncate">
@@ -324,7 +325,7 @@ function ShopTopBar({ activePath, shopName, collapsed, onToggleCollapse }: ShopT
   const initial = (shopName.trim().charAt(0) || 'S').toUpperCase();
   return (
     <header
-      className="hidden lg:flex sticky top-0 z-10 items-center gap-2 px-4 bg-[var(--shop-surface)] border-b border-[var(--shop-border)] shrink-0"
+      className="hidden lg:flex sticky top-0 z-10 items-center gap-3 px-4 bg-[var(--shop-surface)] border-b border-[var(--shop-border)] shrink-0"
       style={{ height: 'var(--shop-topbar-h)' }}
       aria-label="Shopkeeper top bar"
     >
@@ -342,12 +343,20 @@ function ShopTopBar({ activePath, shopName, collapsed, onToggleCollapse }: ShopT
         )}
       </button>
 
-      <div className="text-[var(--shop-ink-3)] select-none" aria-hidden="true">
-        /
-      </div>
-      <span className="text-[15px] font-semibold tracking-tight text-[var(--shop-ink)] truncate" aria-hidden="true">
-        {pageTitle(activePath)}
-      </span>
+      <nav aria-label="Breadcrumb" className="flex items-center gap-2 min-w-0">
+        <span className="text-[13px] text-[var(--shop-ink-3)] truncate hidden xl:inline">
+          {shopName}
+        </span>
+        <span className="text-[var(--shop-ink-3)] select-none hidden xl:inline" aria-hidden="true">
+          /
+        </span>
+        <span
+          className="text-[15px] font-semibold tracking-tight text-[var(--shop-ink)] truncate"
+          aria-current="page"
+        >
+          {pageTitle(activePath)}
+        </span>
+      </nav>
 
       <div className="ml-auto flex items-center gap-2">
         <a
@@ -527,11 +536,20 @@ export function ShopShell({
         />
         {/* Mobile top bar */}
         <header
-          className="lg:hidden sticky top-0 z-10 frosted-bar border-b border-[var(--shop-border)] px-5 flex items-center safe-top shrink-0"
+          className="lg:hidden sticky top-0 z-10 frosted-bar border-b border-[var(--shop-border)] px-4 flex items-center safe-top shrink-0"
           style={{ height: 56 }}
           aria-label="Shopkeeper mobile top bar"
         >
-          <p className="text-[17px] font-semibold text-[var(--shop-ink)] truncate flex-1">{shopName}</p>
+          <span
+            className="grid place-items-center size-6 rounded-[7px] bg-[var(--shop-accent)] font-semibold text-white text-[13px] leading-none shrink-0"
+            aria-hidden="true"
+          >
+            P
+          </span>
+          <p className="ml-2.5 text-[16px] font-semibold text-[var(--shop-ink)] truncate flex-1">{shopName}</p>
+          <span className="text-[12px] font-medium text-[var(--shop-ink-3)] shrink-0">
+            {pageTitle(activePath)}
+          </span>
         </header>
         <main id="shop-main" className="flex-1 overflow-x-hidden px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6">{children}</main>
         <ShopBottomTabBar activePath={activePath} orderCount={orderCount} paymentCount={paymentCount} />

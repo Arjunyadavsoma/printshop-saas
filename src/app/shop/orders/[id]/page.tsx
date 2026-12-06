@@ -39,6 +39,8 @@ import {
   DestructiveButton,
   Input,
   EmptyState,
+  ShopSelect,
+  SkeletonSecondary,
 } from '@/components/clear';
 import { FileText, ArrowLeft, Printer } from 'lucide-react';
 
@@ -95,7 +97,7 @@ function PageTiles({ file }: { file: PrintFile }) {
   if (pages === 0) return null;
   const isColor = file.colorMode === 'color';
   return (
-    <div className="flex flex-wrap gap-1.5 pt-2" aria-label={`${pages} page tiles`}>
+    <div className="flex flex-wrap gap-1.5 pt-2" aria-label={`${file.pageCount ?? 0} page tiles`}>
       {Array.from({ length: pages }, (_, i) => (
         <span
           key={i}
@@ -264,9 +266,20 @@ export default function ShopOrderDetailPage() {
 
   if (loading) {
     return (
-      <div className="flex flex-col gap-4">
-        <p className="text-[28px] font-bold text-[var(--label)]">Loading…</p>
-        <p className="text-sm text-[var(--label-2)]">Fetching the order detail.</p>
+      <div className="flex flex-col gap-4" role="status">
+        <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[var(--label)]">
+          Loading order…
+        </h1>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="flex flex-col gap-4">
+            <Group><SkeletonSecondary lines={4} /></Group>
+            <Group><SkeletonSecondary lines={3} /></Group>
+          </div>
+          <div className="flex flex-col gap-4">
+            <Group><SkeletonSecondary lines={5} /></Group>
+            <Group><SkeletonSecondary lines={3} /></Group>
+          </div>
+        </div>
       </div>
     );
   }
@@ -309,7 +322,7 @@ export default function ShopOrderDetailPage() {
           <ArrowLeft className="size-4" aria-hidden="true" /> Orders
         </Link>
         <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">
+          <h1 className="text-[24px] font-semibold leading-tight tracking-[-0.025em] text-[var(--label)]">
             Order {orderNumber}
           </h1>
           <StatusPill status={orderPillStatus(order.status)} label={orderStatusLabel(order.status)} />
@@ -340,8 +353,8 @@ export default function ShopOrderDetailPage() {
           <Group title="Payment">
             <dl className="flex flex-col gap-3 text-[15px]">
               <div className="flex items-center justify-between gap-3">
-                <dt className="text-[var(--label-2)]">UTR</dt>
-                <dd className="font-mono text-[var(--label)]">{utr ?? 'Not provided yet'}</dd>
+                <dt className="shrink-0 text-[var(--label-2)]">UTR</dt>
+                <dd className="min-w-0 break-all text-right font-mono text-sm text-[var(--label)]">{utr ?? 'Not provided yet'}</dd>
               </div>
               <div className="flex items-center justify-between gap-3 border-t border-[var(--hairline)] pt-3">
                 <dt className="text-[var(--label-2)]">Amount</dt>
@@ -485,8 +498,7 @@ export default function ShopOrderDetailPage() {
               </ul>
             )}
             <p className="pt-3 text-xs text-[var(--label-2)]">
-              Printer names aren&apos;t assigned on the order record, so the
-              sets are labelled by type. The dispatcher picks the device.
+              Your dispatcher sends each set to the right printer automatically.
             </p>
           </Group>
         </div>
@@ -496,19 +508,17 @@ export default function ShopOrderDetailPage() {
       {isAwaitingPayment ? (
         <Group title="Confirm payment">
           <div className="flex flex-col gap-3">
-            <label className="text-[13px] font-medium text-[var(--label-2)]" htmlFor="confirm-method">
-              Payment method
-            </label>
-            <select
-              id="confirm-method"
+            <ShopSelect
+              label="Payment method"
               value={method}
-              onChange={(e) => setMethod(e.target.value as typeof method)}
-              className="min-h-[48px] rounded-[var(--radius-input)] border border-transparent bg-[var(--fill)] px-3.5 text-base text-[var(--label)]"
-            >
-              <option value="upi">UPI (UTR shown above)</option>
-              <option value="counter_upi">Counter UPI</option>
-              <option value="counter_cash">Cash at counter</option>
-            </select>
+              disabled={busy !== null}
+              onChange={(v) => setMethod(v as typeof method)}
+              options={[
+                { value: 'upi', label: 'UPI (UTR shown above)' },
+                { value: 'counter_upi', label: 'Counter UPI' },
+                { value: 'counter_cash', label: 'Cash at counter' },
+              ]}
+            />
             <Input
               label="Reason (shown if you reject)"
               value={rejectReason}
@@ -536,7 +546,10 @@ export default function ShopOrderDetailPage() {
               </DestructiveButton>
               <PrimaryButton
                 disabled={busy !== null}
-                onClick={onConfirm}
+                onClick={() => {
+                  setRejectArmed(false);
+                  onConfirm();
+                }}
                 className="sm:flex-1"
               >
                 {busy === 'confirm' ? 'Confirming…' : 'Confirm payment'}

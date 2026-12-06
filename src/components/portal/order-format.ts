@@ -41,15 +41,25 @@ export function orderPillStatus(
     // pill, NEVER the red error pill. The missing case previously fell
     // through to default: 'error'.
     case 'paid':
-      return 'printing';
     case 'printing':
       return 'printing';
     case 'ready':
       return 'ready';
     case 'collected':
       return 'collected';
-    default:
+    case 'cancelled':
+    case 'refunded':
       return 'error';
+    default: {
+      // Unknown-but-in-flight production states the pipeline can emit
+      // (e.g. 'queued', 'partially_printed') read as "in flight", never
+      // as the red error pill — red is reserved for money-back outcomes.
+      const str = String(s);
+      if (/fail|cancel|refund|reject/i.test(str)) return 'error';
+      if (/collected|complete|done/i.test(str)) return 'collected';
+      if (/ready/i.test(str)) return 'ready';
+      return 'printing';
+    }
   }
 }
 
@@ -70,7 +80,10 @@ export function orderStatusLabel(s: OrderStatus): string {
       return 'Cancelled';
     case 'refunded':
       return 'Refunded';
-    default:
-      return s;
+    default: {
+      // Never leak the raw snake_case enum into the UI — humanize it
+      // ("partially_printed" → "partially printed").
+      return String(s).replace(/_/g, ' ');
+    }
   }
 }

@@ -132,6 +132,8 @@ export { SiteHeader, type SiteHeaderProps } from './site-header';
 export { InfoShell } from './info-shell';
 export { SiteFooter, type SiteFooterProps } from './site-footer';
 export { ShopShell } from './shop-shell';
+export { ShopPageHeader, type ShopPageHeaderProps } from './shop-page-header';
+export { ShopSelect, ClearShopSelect, type ShopSelectProps, type ShopSelectOption } from './shop-select';
 
 export { EmptyState, ClearEmptyState, type EmptyStateProps } from './empty-state';
 export { ErrorState, ClearErrorState, type ErrorStateProps } from './error-state';

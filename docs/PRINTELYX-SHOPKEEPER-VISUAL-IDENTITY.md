@@ -48,13 +48,13 @@ The result should feel like a mature business management platform.
 
 | Token | CSS variable | Value | Usage |
 |---|---|---|---|
-| Steel Blue (brand) | `--shop-steel` | `#1E3A5F` | Sidebar foundation, branding |
-| Steel Blue Deep | `--shop-steel-deep` | `#16294A` | Sidebar hover, pressed |
-| Blue-Violet (accent) | `--shop-accent` | `#6366F1` | Active nav, primary actions, links |
-| Blue-Violet Press | `--shop-accent-press` | `#4F46E5` | Hover/pressed on accent |
-| Blue-Violet Soft | `--shop-accent-soft` | `#EEF0FF` | Active row tint, highlighted bg |
+| Steel Blue (brand) | `--shop-steel` | `#334E68` | Sidebar foundation, branding |
+| Steel Blue Deep | `--shop-steel-deep` | `#243B53` | Sidebar hover, pressed |
+| Blue-Violet (accent) | `--shop-accent` | `#5B4BC4` | Active nav, primary actions, links |
+| Blue-Violet Press | `--shop-accent-press` | `#3A2D97` | Hover/pressed on accent |
+| Blue-Violet Soft | `--shop-accent-soft` | `#F1EFFF` | Active row tint, highlighted bg |
 | Content Surface | `--shop-surface` | `#FFFFFF` | Cards, tables, panels |
-| App Background | `--shop-bg` | `#F1F5F9` | Main content area background |
+| App Background | `--shop-bg` | `#F5F7FA` | Main content area background |
 | Primary Text | `--shop-ink` | `#0F172A` | Headings, important content |
 | Secondary Text | `--shop-ink-2` | `#475569` | Supporting content |
 | Muted Text | `--shop-ink-3` | `#94A3B8` | Metadata, hints |
@@ -321,13 +321,13 @@ register entry screens use the same tokens on a centered-card layout.
 
 | Identity token | CSS variable | Value |
 |---|---|---|
-| Steel Blue | `--shop-steel` | `#1E3A5F` |
-| Steel Blue Deep | `--shop-steel-deep` | `#16294A` |
-| Blue-Violet accent | `--shop-accent` | `#6366F1` |
-| Blue-Violet press | `--shop-accent-press` | `#4F46E5` |
-| Blue-Violet soft | `--shop-accent-soft` | `#EEF0FF` |
+| Steel Blue | `--shop-steel` | `#334E68` |
+| Steel Blue Deep | `--shop-steel-deep` | `#243B53` |
+| Blue-Violet accent | `--shop-accent` | `#5B4BC4` |
+| Blue-Violet press | `--shop-accent-press` | `#3A2D97` |
+| Blue-Violet soft | `--shop-accent-soft` | `#F1EFFF` |
 | Content surface | `--shop-surface` | `#FFFFFF` |
-| App background | `--shop-bg` | `#F1F5F9` |
+| App background | `--shop-bg` | `#F5F7FA` |
 | Primary text | `--shop-ink` | `#0F172A` |
 | Secondary text | `--shop-ink-2` | `#475569` |
 | Muted text | `--shop-ink-3` | `#94A3B8` |

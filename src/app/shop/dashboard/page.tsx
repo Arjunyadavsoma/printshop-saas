@@ -39,8 +39,23 @@ import {
   StatusPill,
   TintedButton,
   EmptyState,
+  ShopPageHeader,
+  SkeletonBox,
+  SkeletonSecondary,
 } from '@/components/clear';
-import { ClipboardList, Printer, CreditCard, Plus, Inbox, Wifi, WifiOff } from 'lucide-react';
+import {
+  ClipboardList,
+  Printer,
+  CreditCard,
+  Plus,
+  Inbox,
+  Wifi,
+  WifiOff,
+  IndianRupee,
+  Contrast,
+  Palette,
+  Lock,
+} from 'lucide-react';
 
 const OPEN_KEY = 'printshop:shop-open';
 const ACCEPTING_KEY = 'printshop:shop-accepting';
@@ -315,281 +330,312 @@ const todaysOrders = useMemo(
     paymentQueue.length === 0 && offlineAgents.length === 0 && stuckPrinting.length === 0;
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Today</h1>
-          <p className="text-sm text-[var(--label-2)]">
-            {shop ? shop.name : 'Your shop'} · Manage orders, payments and printers. {realtimeBadge}
-          </p>
-        </div>
-        {/* onClick + router.push (not a Link-wrapped button) to avoid
-            invalid nested-interactive HTML (double tab stop, double
-            activation) — matches the Add walk-in button on /shop/orders. */}
-        <TintedButton onClick={() => router.push('/shop/walk-in')}>
-          <Plus className="size-4" aria-hidden="true" /> Add walk-in
-        </TintedButton>
-      </div>
+    <div className="flex flex-col gap-4 lg:gap-5">
+      <ShopPageHeader
+        title="Today"
+        description={
+          <>
+            {shop ? shop.name : 'Your shop'} · Live view of orders, payments and printers.{' '}
+            {realtimeBadge}
+          </>
+        }
+        actions={
+          <TintedButton onClick={() => router.push('/shop/walk-in')}>
+            <Plus className="size-4" aria-hidden="true" /> Add walk-in
+          </TintedButton>
+        }
+      />
 
       {error ? (
         <Group>
-          <p className="text-sm text-[var(--danger-text)]">{error}</p>
+          <p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>
           <div className="mt-3">
             <TintedButton onClick={() => void load()}>Try again</TintedButton>
           </div>
         </Group>
       ) : null}
 
-      {/* Phase I.4 — subscription status strip (plan + status → /shop/billing)
-          + offer banner (once per session, 14-day dismissal cooldown). Both
-          degrade to nothing when the billing surface is unavailable. */}
+      {/* Subscription status strip — a compact plan+status pill the
+          shopkeeper needs at a glance. (The offer banner lives in the
+          right rail below so marketing never interrupts the data flow.) */}
       <SubscriptionStrip />
-      <OfferBanner />
 
-      {/* Toggles */}
-      <Group title="Shop status">
-        <div className="flex flex-col gap-1">
-          <div className="flex min-h-[48px] items-center justify-between gap-3">
-            <span className="text-[15px] text-[var(--label)]">Open for orders</span>
-            <Switch checked={open} onChange={setOpen} aria-label="Open for orders" />
+      {/* KPI row — four real metrics. Values stay as "—" (never a guess)
+          while loading or when analytics is not in the plan. */}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" role="status" aria-live="polite">
+        <Group>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs font-semibold text-[var(--label-2)]">Orders today</p>
+            <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
+              <ClipboardList className="size-4" strokeWidth={1.75} />
+            </span>
           </div>
-          <div className="flex min-h-[48px] items-center justify-between gap-3 border-t border-[var(--hairline)] pt-1">
-            <span className="text-[15px] text-[var(--label)]">Accepting new orders</span>
-            <Switch checked={accepting} onChange={setAccepting} aria-label="Accepting new orders" />
+          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+            {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={todaysOrders.length} />}
+          </p>
+        </Group>
+        <Group>
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs font-semibold text-[var(--label-2)]">Collected so far</p>
+            <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
+              <IndianRupee className="size-4" strokeWidth={1.75} />
+            </span>
           </div>
-          {/* Phase 10 fix (issue: stale device-only copy): the toggles DO
-              persist to the server (PATCH /api/v1/shops/me accepts isActive +
-              acceptingOrders since Feature 6.7) — the old caption wrongly
-              claimed they were device-only. */}
-          <p className="pt-1 text-xs leading-relaxed text-[var(--label-2)]">
-            Both switches save to your shop&apos;s server profile immediately.
-            &ldquo;Open for orders&rdquo; controls whether your storefront accepts
-            new customer orders; &ldquo;Accepting new orders&rdquo; is the queue
-            gate your online catalogue respects.
-            {shop ? ` Current server state: ${shop.isActive ? 'open' : 'closed'}.` : ''}
-          </p>
-          {saveError ? (
-            <p role="alert" className="pt-1 text-xs font-medium text-[var(--danger-text)]">
-              {saveError}
-            </p>
-          ) : null}
-        </div>
-      </Group>
-
-      {/* Alerts — Phase 10 fix: aria-live announces dynamic changes (new
-          payments, offline printers, stuck prints) to screen readers. */}
-      <Group title="Needs you">
-        <div aria-live="polite" aria-atomic="false">
-        {loading ? (
-          <p className="text-sm text-[var(--label-2)]">Checking…</p>
-        ) : alertsEmpty ? (
-          <p className="text-sm text-[var(--label-2)]">
-            All clear — no payments to confirm, no printer problems, no stuck prints.
-          </p>
-        ) : (
-          <ul className="flex flex-col">
-            {paymentQueue.length > 0 ? (
-              <li>
-                <Link
-                  href="/shop/payments"
-                  className="flex min-h-[48px] items-center justify-between gap-3 border-b border-[var(--hairline)] py-1 text-[15px] text-[var(--label)]"
-                >
-                  <span className="flex items-center gap-2">
-                    <CreditCard className="size-4 text-[var(--label-2)]" aria-hidden="true" />
-                    {/* Phase 10 fix (issue: payment alerts losing order
-                        identity) — the alert names the orders waiting. */}
-                    {paymentQueue.length} payment{paymentQueue.length === 1 ? '' : 's'} to confirm
-                    <span className="text-xs text-[var(--label-2)]">
-                      ({paymentQueue.slice(0, 3).map((o) => o.tokenNumber ?? o.customerToken).join(', ')}
-                      {paymentQueue.length > 3 ? ` +${paymentQueue.length - 3} more` : ''})
-                    </span>
-                  </span>
-                  <span className="rounded-full bg-[var(--warning-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--warning-text)]">
-                    Review
-                  </span>
-                </Link>
-              </li>
-            ) : null}
-            {agents.length === 0 ? (
-              <li>
-                <Link
-                  href="/shop/devices"
-                  className="flex min-h-[48px] items-center justify-between gap-3 border-b border-[var(--hairline)] py-1 text-[15px] text-[var(--label)]"
-                >
-                  <span className="flex items-center gap-2">
-                    <Printer className="size-4 text-[var(--label-2)]" aria-hidden="true" />
-                    No printer connected yet
-                  </span>
-                  <span className="rounded-full bg-[var(--danger-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-text)]">
-                    Fix
-                  </span>
-                </Link>
-              </li>
-            ) : (
-              offlineAgents.map((a) => (
-                <li key={a.id}>
-                  <Link
-                    href="/shop/devices"
-                    className="flex min-h-[48px] items-center justify-between gap-3 border-b border-[var(--hairline)] py-1 text-[15px] text-[var(--label)]"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Printer className="size-4 text-[var(--label-2)]" aria-hidden="true" />
-                      {a.printerName ?? a.name} is offline
-                    </span>
-                    <span className="rounded-full bg-[var(--danger-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-text)]">
-                      Fix
-                    </span>
-                  </Link>
-                </li>
-              ))
-            )}
-            {stuckPrinting.map((o) => (
-              <li key={o.id}>
-                {/* Links to Print Jobs — that page owns the
-                    "it printed / it did not print" resolution workflow
-                    for jobs whose physical outcome is unknown. */}
-                <Link
-                  href="/shop/print-jobs"
-                  className="flex min-h-[48px] items-center justify-between gap-3 py-1 text-[15px] text-[var(--label)]"
-                >
-                  <span className="flex items-center gap-2">
-                    <ClipboardList className="size-4 text-[var(--label-2)]" aria-hidden="true" />
-                    Order {o.tokenNumber ?? o.customerToken} did not print
-                  </span>
-                  <span className="rounded-full bg-[var(--danger-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-text)]">
-                    Fix
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        </div>
-      </Group>
-
-      {/* Stats — Phase 10: aria-live so updated counts are announced.
-          Count micro-interaction (MicroKit "count up" adapted): the three
-          count stats count up ONCE on first load (480ms ease-out,
-          reduced-motion aware, instant on later live updates — no repeated
-          animation on realtime refreshes). The money stat stays static —
-          financial values are never animated. */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4" role="status" aria-live="polite">
-        <Group>
-          <p className="text-xs text-[var(--label-2)]">Orders today</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--label)]">
-            {loading ? '—' : <CountUp value={todaysOrders.length} />}
+          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+            {loading ? <SkeletonBox width={88} height={28} /> : formatINRFromPaise(collectedTodayPaise)}
           </p>
         </Group>
         <Group>
-          <p className="text-xs text-[var(--label-2)]">Collected so far</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--label)]">
-            {loading ? '—' : formatINRFromPaise(collectedTodayPaise)}
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs font-semibold text-[var(--label-2)]">B&amp;W pages</p>
+            <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
+              <Contrast className="size-4" strokeWidth={1.75} />
+            </span>
+          </div>
+          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+            {loading ? <SkeletonBox width={64} height={28} /> : analytics?.popular?.bw == null ? <span className="text-[var(--label-3)]">—</span> : <CountUp value={analytics.popular.bw} />}
           </p>
         </Group>
         <Group>
-          <p className="text-xs text-[var(--label-2)]">B&amp;W pages</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--label)]">
-            {loading || analytics?.popular?.bw == null ? '—' : <CountUp value={analytics.popular.bw} />}
-          </p>
-        </Group>
-        <Group>
-          <p className="text-xs text-[var(--label-2)]">Colour pages</p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--label)]">
-            {loading || analytics?.popular?.color == null ? '—' : <CountUp value={analytics.popular.color} />}
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-xs font-semibold text-[var(--label-2)]">Colour pages</p>
+            <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
+              <Palette className="size-4" strokeWidth={1.75} />
+            </span>
+          </div>
+          <p className="mt-1 text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+            {loading ? <SkeletonBox width={64} height={28} /> : analytics?.popular?.color == null ? <span className="text-[var(--label-3)]">—</span> : <CountUp value={analytics.popular.color} />}
           </p>
         </Group>
       </div>
-      {/* Phase 10 fix (issue: invalid nested paragraph markup): the footnote
-          was a <p> containing another <p> (analyticsBlocked) — invalid HTML
-          that browsers implicitly close, breaking the layout. Now a div with
-          proper <p> children. */}
-      <div className="-mt-1 text-xs leading-relaxed text-[var(--label-2)]">
-        {analyticsBlocked ? (
-          /* Phase H (fixes the analytics-403 UX): the entitlement denial is
-           * an ACTIONABLE upsell card, not a dead-end — the server's 403
-           * carries error.code ENTITLEMENT_REQUIRED + an upsell payload
-           * (upgradeHint, renewalRoute); the card links straight to
-           * /shop/billing. Em-dash metrics remain honest (no fabricated
-           * data), but the shopkeeper now knows exactly what unlocks them. */
-          <div className="mb-2 flex flex-col gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <span aria-hidden="true" className="mt-0.5 text-base">🔒</span>
-              <div>
-                <p className="text-sm font-semibold text-[var(--label)]">
-                  Analytics is a Starter feature — upgrade to unlock
-                </p>
-                <p className="mt-0.5 text-xs text-[var(--label-2)]">
-                  {analyticsUpsell?.upgradeHint ??
-                    'Your current plan does not include the analytics dashboard. Renew or upgrade to see page counts, revenue and peak hours.'}
-                </p>
-              </div>
-            </div>
-            <Link href={analyticsUpsell?.renewalRoute ?? '/shop/billing'} className="shrink-0">
-              <TintedButton>View plans &amp; upgrade</TintedButton>
-            </Link>
-          </div>
-        ) : null}
-        <p>
-          Page counts come from the analytics endpoint, which has no per-day
-          breakdown — if it is unavailable the page figures show “—” rather
-          than a guessed number.
-        </p>
-      </div>
 
-      {/* Next in queue */}
-      <Group title="Next in queue">
-        {loading ? (
-          <p className="text-sm text-[var(--label-2)]">Loading orders…</p>
-        ) : nextInQueue.length === 0 ? (
-          /* Phase 10 fix (issue: walk-in CTA full-page reload): client-side
-             navigation instead of window.location.href. */
-          <EmptyState
-            icon={<Inbox className="size-7" />}
-            title="Nothing in the queue"
-            description="New orders will appear here once customers pay."
-            action={{ label: 'Add a walk-in order', onClick: () => router.push('/shop/walk-in') }}
-          />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] text-left">
-              <thead>
-                <tr className="text-xs text-[var(--label-2)]">
-                  <th className="py-2 pr-2 font-medium">Customer</th>
-                  <th className="py-2 pr-2 font-medium">Total</th>
-                  <th className="py-2 pr-2 font-medium">Status</th>
-                  <th className="py-2 font-medium">Waiting</th>
-                </tr>
-              </thead>
-              <tbody>
-                {nextInQueue.map((o) => (
-                  <tr key={o.id} className="border-t border-[var(--hairline)]">
-                    <td className="py-3 pr-2">
+      {/* Main two-column body on desktop: operations (2/3) + controls (1/3). */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">
+        <div className="flex flex-col gap-4 lg:col-span-2 min-w-0">
+          {/* Needs you — the shopkeeper's action queue. New payments, offline
+              printers and stuck prints, each linking to where it is fixed. */}
+          <Group title="Needs you">
+            <div aria-live="polite" aria-atomic="false">
+              {loading ? (
+                <div className="flex flex-col gap-2 py-2" role="status">
+                  <SkeletonSecondary />
+                  <SkeletonSecondary />
+                </div>
+              ) : alertsEmpty ? (
+                <p className="py-3 text-sm text-[var(--label-2)]">
+                  All clear — no payments to confirm, no printer problems, no stuck prints.
+                </p>
+              ) : (
+                <ul className="flex flex-col">
+                  {paymentQueue.length > 0 ? (
+                    <li>
                       <Link
-                        href={`/shop/orders/${o.id}`}
-                        className="text-[15px] font-medium text-[var(--label)] hover:underline"
+                        href="/shop/payments"
+                        className="flex min-h-[48px] items-center justify-between gap-3 border-b border-[var(--hairline)] py-2 text-[15px] text-[var(--label)] hover:text-[var(--accent)] transition-colors"
                       >
-                        {o.customerPhone ?? 'Walk-in'} · {o.tokenNumber ?? o.customerToken}
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--warning-tint)] text-[var(--warning-text)]" aria-hidden="true">
+                            <CreditCard className="size-4" strokeWidth={1.75} />
+                          </span>
+                          <span className="min-w-0">
+                            {paymentQueue.length} payment{paymentQueue.length === 1 ? '' : 's'} to confirm
+                            <span className="block truncate text-xs text-[var(--label-2)]">
+                              {paymentQueue.slice(0, 3).map((o) => o.tokenNumber ?? o.customerToken).join(', ')}
+                              {paymentQueue.length > 3 ? ` +${paymentQueue.length - 3} more` : ''}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="rounded-full bg-[var(--warning-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--warning-text)]">
+                          Review
+                        </span>
                       </Link>
-                    </td>
-                    <td className="py-3 pr-2 text-[15px] tabular-nums text-[var(--label)]">
-                      {formatINRFromPaise(o.totalAmountPaise)}
-                    </td>
-                    <td className="py-3 pr-2">
-                      <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
-                    </td>
-                    <td className="py-3 text-sm text-[var(--label-2)]">{timeAgoShort(o.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <div className="mt-3 flex justify-end">
-          <Link href="/shop/orders">
-            <TintedButton>See all orders</TintedButton>
-          </Link>
+                    </li>
+                  ) : null}
+                  {agents.length === 0 ? (
+                    <li>
+                      <Link
+                        href="/shop/devices"
+                        className="flex min-h-[48px] items-center justify-between gap-3 border-b border-[var(--hairline)] py-2 text-[15px] text-[var(--label)] hover:text-[var(--accent)] transition-colors"
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--danger-tint)] text-[var(--danger-text)]" aria-hidden="true">
+                            <Printer className="size-4" strokeWidth={1.75} />
+                          </span>
+                          No printer connected yet
+                        </span>
+                        <span className="rounded-full bg-[var(--danger-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-text)]">
+                          Fix
+                        </span>
+                      </Link>
+                    </li>
+                  ) : (
+                    offlineAgents.map((a) => (
+                      <li key={a.id}>
+                        <Link
+                          href="/shop/devices"
+                          className="flex min-h-[48px] items-center justify-between gap-3 border-b border-[var(--hairline)] py-2 text-[15px] text-[var(--label)] hover:text-[var(--accent)] transition-colors"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--danger-tint)] text-[var(--danger-text)]" aria-hidden="true">
+                              <Printer className="size-4" strokeWidth={1.75} />
+                            </span>
+                            <span className="truncate">{a.printerName ?? a.name} is offline</span>
+                          </span>
+                          <span className="rounded-full bg-[var(--danger-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-text)]">
+                            Fix
+                          </span>
+                        </Link>
+                      </li>
+                    ))
+                  )}
+                  {stuckPrinting.map((o) => (
+                    <li key={o.id}>
+                      {/* Links to Print Jobs — that page owns the
+                          "it printed / it did not print" resolution workflow
+                          for jobs whose physical outcome is unknown. */}
+                      <Link
+                        href="/shop/print-jobs"
+                        className="flex min-h-[48px] items-center justify-between gap-3 py-2 text-[15px] text-[var(--label)] hover:text-[var(--accent)] transition-colors"
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-[var(--danger-tint)] text-[var(--danger-text)]" aria-hidden="true">
+                            <ClipboardList className="size-4" strokeWidth={1.75} />
+                          </span>
+                          <span className="truncate">Order {o.tokenNumber ?? o.customerToken} did not print</span>
+                        </span>
+                        <span className="rounded-full bg-[var(--danger-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--danger-text)]">
+                          Fix
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Group>
+
+          {/* Next in queue — the oldest unpaid/paid orders waiting to move. */}
+          <Group title="Next in queue">
+            {loading ? (
+              <div className="flex flex-col gap-2 py-2" role="status">
+                <SkeletonSecondary />
+                <SkeletonSecondary />
+                <SkeletonSecondary />
+              </div>
+            ) : nextInQueue.length === 0 ? (
+              <EmptyState
+                icon={<Inbox className="size-7" />}
+                title="Nothing in the queue"
+                description="New orders will appear here once customers pay."
+                action={{ label: 'Add a walk-in order', onClick: () => router.push('/shop/walk-in') }}
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[440px] text-left">
+                  <thead>
+                    <tr className="text-xs text-[var(--label-2)]">
+                      <th scope="col" className="py-2 pr-2 font-medium">Customer</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Total</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Status</th>
+                      <th scope="col" className="py-2 font-medium hidden sm:table-cell">Waiting</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {nextInQueue.map((o) => (
+                      <tr key={o.id} className="border-t border-[var(--hairline)]">
+                        <td className="py-3 pr-2">
+                          <Link
+                            href={`/shop/orders/${o.id}`}
+                            className="text-[15px] font-medium text-[var(--label)] hover:text-[var(--accent)] hover:underline transition-colors"
+                          >
+                            {o.customerPhone ?? 'Walk-in'} · {o.tokenNumber ?? o.customerToken}
+                          </Link>
+                        </td>
+                        <td className="py-3 pr-2 text-[15px] tabular-nums text-[var(--label)]">
+                          {formatINRFromPaise(o.totalAmountPaise)}
+                        </td>
+                        <td className="py-3 pr-2">
+                          <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
+                        </td>
+                        <td className="py-3 text-sm text-[var(--label-2)] hidden sm:table-cell">{timeAgoShort(o.createdAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="mt-3 flex justify-end">
+              <Link href="/shop/orders">
+                <TintedButton>See all orders</TintedButton>
+              </Link>
+            </div>
+          </Group>
         </div>
-      </Group>
+
+        {/* Right rail — shop controls. */}
+        <div className="flex flex-col gap-4 min-w-0">
+          <OfferBanner />
+          <Group title="Shop status">
+            <div className="flex flex-col gap-1">
+              <div className="flex min-h-[48px] items-center justify-between gap-3">
+                <span className="text-[15px] text-[var(--label)]">Open for orders</span>
+                <Switch checked={open} onChange={setOpen} aria-label="Open for orders" />
+              </div>
+              <div className="flex min-h-[48px] items-center justify-between gap-3 border-t border-[var(--hairline)] pt-1">
+                <span className="text-[15px] text-[var(--label)]">Accepting new orders</span>
+                <Switch checked={accepting} onChange={setAccepting} aria-label="Accepting new orders" />
+              </div>
+              <p className="pt-1 text-xs leading-relaxed text-[var(--label-2)]">
+                Both switches save to your shop&apos;s server profile immediately.
+                &ldquo;Open for orders&rdquo; controls whether your storefront accepts
+                new customer orders; &ldquo;Accepting new orders&rdquo; is the queue
+                gate your online catalogue respects.
+                {shop ? ` Current server state: ${shop.isActive ? 'open' : 'closed'}.` : ''}
+              </p>
+              {saveError ? (
+                <p role="alert" className="pt-1 text-xs font-medium text-[var(--danger-text)]">
+                  {saveError}
+                </p>
+              ) : null}
+            </div>
+          </Group>
+
+          {analyticsBlocked ? (
+            /* Entitlement denial — an ACTIONABLE upsell card with the
+             * server's own upgrade hint + renewal route. Metrics stay
+             * honest (—) but the shopkeeper knows what unlocks them. */
+            <Group>
+              <div className="flex flex-col gap-3">
+                <div className="flex items-start gap-3">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
+                    <Lock className="size-4" strokeWidth={1.75} />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-[var(--label)]">
+                      Analytics is a paid feature
+                    </p>
+                    <p className="mt-0.5 text-xs leading-relaxed text-[var(--label-2)]">
+                      {analyticsUpsell?.upgradeHint ??
+                        'Your current plan does not include the analytics dashboard. Renew or upgrade to see page counts, revenue and peak hours.'}
+                    </p>
+                  </div>
+                </div>
+                <Link href={analyticsUpsell?.renewalRoute ?? '/shop/billing'} className="shrink-0">
+                  <TintedButton className="w-full">View plans &amp; upgrade</TintedButton>
+                </Link>
+              </div>
+            </Group>
+          ) : (
+            <Group>
+              <p className="text-xs leading-relaxed text-[var(--label-2)]">
+                Page counts come from your plan&apos;s analytics. When analytics is
+                unavailable the page figures show &ldquo;—&rdquo; rather than a
+                guessed number.
+              </p>
+            </Group>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -24,6 +24,10 @@
   --shadow-card-hover: 0 12px 32px rgb(15 23 42 / 0.10);
   --shadow-pop: 0 24px 48px rgb(15 23 42 / 0.12);
   --shadow-sky-active: 0 12px 32px rgb(59 130 246 / 0.15);
+  /* Shopkeeper selected/active elevation — violet edition of the
+     sky-active glow; used on pressed/selected accent surfaces under
+     .shop-surface (e.g. payment-verification mode cards). */
+  --shadow-accent-active: 0 12px 32px rgb(91 75 196 / 0.16);
   --shadow-sun-glow: 0 0 24px rgb(252 211 77 / 0.4);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   /* Skylearn gentle spring — standard 240ms motion */
@@ -252,26 +256,29 @@
   --accent-tint-text: #1D4ED8;
   --pale-blue: #DBEAFE;
 
-  /* Shopkeeper Desktop-First Identity — SKYLEARn unified edition.
-     One product family: merchant surfaces share the Sky accent with the
-     consumer storefront; role adaptation comes from density and the deep
-     ink-navy operational sidebar (parent-mode equivalent: denser data,
-     professional chrome), not from a different brand hue. */
-  --shop-steel: #0F172A;          /* Ink — deep operational sidebar bg */
-  --shop-steel-deep: #1E293B;     /* pressed/hover, active nav slab */
-  --shop-accent: #1D4ED8;         /* Sky Deep — AA-safe CTAs, links, focus rings */
-  --shop-accent-press: #1E40AF;   /* deepened press/hover */
-  --shop-accent-soft: #DBEAFE;    /* Sky Soft — tint backgrounds */
-  --shop-light-steel: #E2E8F0;    /* Outline — subtle borders, dividers */
-  --shop-surface: #FFFFFF;        /* cards, panels */
-  --shop-bg: #F8FAFC;             /* page background */
-  --shop-ink: #0F172A;            /* Ink — headings, labels */
-  --shop-ink-2: #475569;          /* Ink Muted — descriptions, meta */
-  --shop-ink-3: #64748B;          /* accessible tertiary text */
+  /* Shopkeeper Desktop-First Identity — PRINTELYX canonical edition.
+     One product family: the shopkeeper console runs on the Printelyx
+     steel-blue + violet identity (canonical spec: DESIGN.md +
+     docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md). Deep steel-blue
+     operational sidebar, violet interactive accents, white content
+     surfaces on a light neutral ground. Every value below is WCAG-AA
+     verified: #5B4BC4 carries 6.47:1 with white text; #334E68 carries
+     8.63:1 with white; ink-2/ink-3 pass 4.5:1 on white. */
+  --shop-steel: #334E68;          /* Steel Blue — sidebar foundation, branding */
+  --shop-steel-deep: #243B53;     /* Steel Deep — sidebar hover, pressed */
+  --shop-accent: #5B4BC4;         /* Violet — CTAs, links, active nav, focus rings */
+  --shop-accent-press: #3A2D97;   /* Violet Deep — press/hover */
+  --shop-accent-soft: #F1EFFF;    /* Violet Soft — tint backgrounds, active rows */
+  --shop-light-steel: #D8E1E6;    /* Light Steel — subtle borders, dividers */
+  --shop-surface: #FFFFFF;        /* cards, panels — white content surfaces */
+  --shop-bg: #F5F7FA;             /* page background — light neutral ground */
+  --shop-ink: #172033;            /* Ink — headings, labels (15.6:1 on white) */
+  --shop-ink-2: #475569;          /* Ink Muted — descriptions, meta (7.4:1) */
+  --shop-ink-3: #64748B;          /* accessible tertiary text (4.8:1) */
   --shop-border: #E2E8F0;         /* Outline — card borders, table rows */
   --shop-side-border: rgba(255, 255, 255, 0.10);
-  --shop-side-text: rgba(255, 255, 255, 0.72);
-  --shop-side-text-on: #FFFFFF;
+  --shop-side-text: rgba(255, 255, 255, 0.72);   /* 5.3:1 on steel */
+  --shop-side-text-on: #FFFFFF;                  /* 8.6:1 on steel */
   --shop-success: #16A34A;        /* Leaf Deep */
   --shop-warning: #D97706;        /* Sun Deep */
   --shop-danger: #DC2626;         /* deep coral for AA text on white */
@@ -395,23 +402,36 @@
 /* ════════════════════════════════════════════════════════════════════
    SHOPKEEPER SURFACE SCOPE
    Applied on ShopShell's root and the bare-auth branch of
-   shop/layout.tsx — every /shop surface. Remaps the Clear accent family
-   to the shopkeeper identity so shared Clear components (TintedButton,
-   Switch, StatusPill, Badge), bg-brand / bg-primary theme utilities, and
-   the *:focus-visible ring resolve to the shop identity without touching
-   the consumer storefront or admin console. In the Skylearn edition the
-   shop accent IS Sky — the same brand family as the storefront; the
-   merchant differentiation lives in the deep ink-navy operational
-   sidebar and denser layout, not a different brand hue.
-   The cascade resolves these on the wrapper, so dark-mode :root values
-   do not leak into shop surfaces either. Never apply outside /shop.
+   shop/layout.tsx — every /shop surface. Remaps the Clear neutral AND
+   accent families to the shopkeeper identity so shared Clear components
+   (Group, TintedButton, Switch, StatusPill, Badge), legacy Square
+   utility classes (bg-card, bg-surface, text-foreground,
+   text-muted-foreground, bg-brand …) and the *:focus-visible ring all
+   resolve to the steel-blue + violet identity without touching the
+   consumer storefront or admin console. Cards render as WHITE content
+   surfaces (--shop-surface) on the light steel ground — the canonical
+   shopkeeper look — for both page vocabularies at once. The cascade
+   resolves these on the wrapper, so dark-mode :root values do not leak
+   into shop surfaces either. Never apply outside /shop.
    ════════════════════════════════════════════════════════════════════ */
 .shop-surface {
+  /* Accent family — violet */
   --accent: var(--shop-accent);
   --accent-press: var(--shop-accent-press);
   --accent-tint: var(--shop-accent-soft);
   --accent-tint-text: var(--shop-accent);
   --on-accent: #ffffff;
+
+  /* Neutral family — one ink scale + white cards across the portal */
+  --label: var(--shop-ink);
+  --label-2: var(--shop-ink-2);
+  --label-3: var(--shop-ink-3);
+  --hairline: var(--shop-border);
+  --track: var(--shop-border);
+  --surface: var(--shop-surface);   /* cards & panels → white */
+  --surface-elevated: #ffffff;      /* dialogs, popovers stay white */
+  --sunken: #F1F5F9;                /* inset wells stay sunk */
+  --fill: #F1F5F9;                  /* fill-style inputs read as wells */
 }
 
 /* ════════════════════════════════════════════════════════════════════

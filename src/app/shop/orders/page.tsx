@@ -6,20 +6,16 @@
  * Clear ShopShell provides the chrome; this page renders only content.
  *
  * Three views over the same real data (GET /api/v1/shops/me/orders):
- *   - Mobile (< lg): segmented tabs Waiting / Held / Printing / Done.
- *   - Desktop: a Table / Kanban toggle. The PDF shows both layouts but no
- *     switch control — the segmented toggle here is NEW (added by this
- *     rebuild so the shopkeeper can reach both).
+ *   - Mobile (< lg): segmented tabs Waiting / Printing / Done / All.
+ *   - Desktop: a Table / Kanban toggle with an All / Unpaid filter.
  *
  * Honest gaps (the list endpoint returns the Order domain only):
- *   - "Held": the order domain has no held status, and there is no
- *     hold/unhold endpoint. The Held tab therefore shows an honest empty
- *     state instead of invented rows.
  *   - Table columns "Split" and "Printing on": the list API returns no
- *     per-file split and no printer assignment. Both columns show "—" and
- *     the footnote says the split lives on the order detail page.
- *   - Cancelled / refunded orders are excluded from the kanban and shown
- *     only in the table's "All" filter, with their count noted.
+ *     per-file split and no printer assignment. Both columns show "—";
+ *     the footnote points at the order detail page for the real split.
+ *   - Cancelled / refunded orders are excluded from the kanban and the
+ *     Waiting/Printing/Done tabs; the mobile "All" tab and the desktop
+ *     table's "All orders" filter include them.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -35,6 +31,9 @@ import {
   TintedButton,
   EmptyState,
   Input,
+  ShopPageHeader,
+  ShopSelect,
+  SkeletonSecondary,
 } from '@/components/clear';
 import { ClipboardList, Plus } from 'lucide-react';
 
@@ -58,7 +57,7 @@ interface OrderRow {
   customerPhone?: string | null;
 }
 
-type MobileTab = 'waiting' | 'held' | 'printing' | 'done';
+type MobileTab = 'waiting' | 'printing' | 'done' | 'all';
 type DesktopView = 'table' | 'kanban';
 type Column = 'awaiting' | 'queued' | 'printing' | 'ready';
 
@@ -122,14 +121,16 @@ export default function ShopOrdersPage() {
         '/api/v1/shops/me/orders?limit=200',
       );
       if (r.status === 200 && r.data?.data) setOrders(r.data.data);
-      else if (r.status === 401) setError('Session expired. Please log in again.');
-      else setError('Could not load orders.');
+      else if (r.status === 401) {
+        router.replace('/shop/login');
+        return;
+      } else setError('Could not load orders.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error');
     } finally {
       setLoading(false);
     }
-  }, [api]);
+  }, [api, router]);
 
   useEffect(() => {
     if (!api.token) return;
@@ -163,7 +164,7 @@ export default function ShopOrdersPage() {
       else if (paymentFilter === 'unpaid') result = result.filter((o) => o.paidAt === null && o.status !== 'refunded');
       else if (paymentFilter === 'refunded') result = result.filter((o) => o.status === 'refunded');
     }
-    // Sort (Feature 6.7)
+    // Sort (Feature 6.7) — applied ONCE here; every view below inherits it.
     result = [...result].sort((a, b) => {
       if (sortBy === 'newest') return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
       if (sortBy === 'oldest') return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
@@ -177,23 +178,22 @@ export default function ShopOrdersPage() {
     switch (tab) {
       case 'waiting':
         return searched.filter((o) => o.status === 'awaiting_payment');
-      case 'held':
-        return []; // No held status exists in the order domain (see header).
       case 'printing':
         return searched.filter((o) => o.status === 'printing');
       case 'done':
         return searched.filter((o) => o.status === 'ready' || o.status === 'collected');
+      case 'all':
+        return searched;
       default:
         return [];
     }
   }, [searched, tab]);
 
+  // The sort in `searched` is authoritative — no re-sorting here (the old
+  // re-sort silently discarded the Sort-by control on desktop).
   const tableRows = useMemo(() => {
-    const rows = [...searched].sort(
-      (a, b) => +new Date(b.createdAt) - +new Date(a.createdAt),
-    );
-    if (tableFilter === 'unpaid') return rows.filter((o) => o.status === 'awaiting_payment');
-    return rows;
+    if (tableFilter === 'unpaid') return searched.filter((o) => o.status === 'awaiting_payment');
+    return searched;
   }, [searched, tableFilter]);
 
   const buckets = useMemo(() => {
@@ -202,9 +202,7 @@ export default function ShopOrdersPage() {
       const c = bucketFor(o.status);
       if (c) map[c].push(o);
     }
-    for (const k of Object.keys(map) as Column[]) {
-      map[k].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
-    }
+    // `searched` already carries the user's sort — buckets inherit it.
     return map;
   }, [searched]);
 
@@ -218,87 +216,90 @@ export default function ShopOrdersPage() {
       waiting: orders.filter((o) => o.status === 'awaiting_payment').length,
       printing: orders.filter((o) => o.status === 'printing').length,
       done: orders.filter((o) => o.status === 'ready' || o.status === 'collected').length,
+      all: orders.length,
     }),
     [orders],
   );
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[28px] font-bold leading-tight text-[var(--label)]">Orders</h1>
-          <p className="text-sm text-[var(--label-2)]">
+      <ShopPageHeader
+        title="Orders"
+        description={
+          <span aria-live="polite">
             {loading ? 'Loading…' : `${orders.length} order${orders.length === 1 ? '' : 's'}`}
-            {hiddenCount > 0 ? ` · ${hiddenCount} cancelled / refunded (table only)` : ''}
-          </p>
-        </div>
-        {/* onClick + router.push — a <Link> wrapping a <button> is invalid
-            nested-interactive HTML (double tab stop, double activation). */}
-        <TintedButton onClick={() => router.push('/shop/walk-in')}>
-          <Plus className="size-4" aria-hidden="true" /> Add walk-in
-        </TintedButton>
-      </div>
+            {hiddenCount > 0 ? ` · ${hiddenCount} cancelled or refunded` : ''}
+          </span>
+        }
+        actions={
+          /* onClick + router.push — a <Link> wrapping a <button> is invalid
+             nested-interactive HTML (double tab stop, double activation). */
+          <TintedButton onClick={() => router.push('/shop/walk-in')}>
+            <Plus className="size-4" aria-hidden="true" /> Add walk-in
+          </TintedButton>
+        }
+      />
 
       {error ? (
         <Group>
-          <p className="text-sm text-[var(--danger-text)]">{error}</p>
+          <p role="alert" className="text-sm text-[var(--danger-text)]">{error}</p>
           <div className="mt-3">
             <TintedButton onClick={() => void load()}>Try again</TintedButton>
           </div>
         </Group>
       ) : null}
 
-      {/* Search */}
-      <Input
-        label="Search orders"
-        value={search}
-        onChange={setSearch}
-        placeholder="Name, phone, order number or code"
-        hint="Search by name, phone, order number (e.g. 4123) or code (e.g. A104)."
-      />
-
-      {/* Feature 6.7: date + payment + sort filters */}
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-semibold text-[var(--shop-ink-2)]">Date</span>
-          <select
+      {/* Search + filters — one toolbar, one select vocabulary */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:gap-3">
+        <div className="min-w-0 flex-1 lg:max-w-sm">
+          <Input
+            label="Search orders"
+            value={search}
+            onChange={setSearch}
+            placeholder="Name, phone, order number or code"
+          />
+        </div>
+        <div className="flex flex-wrap items-end gap-2 sm:gap-3">
+          <ShopSelect
+            width="auto"
+            label="Date"
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value as typeof dateFilter)}
-            className="h-[36px] rounded-[8px] border border-[var(--shop-border)] bg-[var(--shop-surface)] px-3 text-[14px] text-[var(--shop-ink)] focus:outline-2 focus:outline-[var(--shop-accent)]"
-          >
-            <option value="all">All time</option>
-            <option value="today">Today</option>
-            <option value="7d">Last 7 days</option>
-            <option value="30d">Last 30 days</option>
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-semibold text-[var(--shop-ink-2)]">Payment</span>
-          <select
+            onChange={(v) => setDateFilter(v as typeof dateFilter)}
+            options={[
+              { value: 'all', label: 'All time' },
+              { value: 'today', label: 'Today' },
+              { value: '7d', label: 'Last 7 days' },
+              { value: '30d', label: 'Last 30 days' },
+            ]}
+          />
+          <ShopSelect
+            width="auto"
+            label="Payment"
             value={paymentFilter}
-            onChange={(e) => setPaymentFilter(e.target.value as typeof paymentFilter)}
-            className="h-[36px] rounded-[8px] border border-[var(--shop-border)] bg-[var(--shop-surface)] px-3 text-[14px] text-[var(--shop-ink)] focus:outline-2 focus:outline-[var(--shop-accent)]"
-          >
-            <option value="all">All payments</option>
-            <option value="paid">Paid</option>
-            <option value="unpaid">Unpaid</option>
-            <option value="refunded">Refunded</option>
-          </select>
-        </label>
-        <label className="flex flex-col gap-1">
-          <span className="text-[12px] font-semibold text-[var(--shop-ink-2)]">Sort by</span>
-          <select
+            onChange={(v) => setPaymentFilter(v as typeof paymentFilter)}
+            options={[
+              { value: 'all', label: 'All payments' },
+              { value: 'paid', label: 'Paid' },
+              { value: 'unpaid', label: 'Unpaid' },
+              { value: 'refunded', label: 'Refunded' },
+            ]}
+          />
+          <ShopSelect
+            width="auto"
+            label="Sort by"
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-            className="h-[36px] rounded-[8px] border border-[var(--shop-border)] bg-[var(--shop-surface)] px-3 text-[14px] text-[var(--shop-ink)] focus:outline-2 focus:outline-[var(--shop-accent)]"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="amount_desc">Amount: high to low</option>
-            <option value="amount_asc">Amount: low to high</option>
-          </select>
-        </label>
-        <span className="text-[13px] text-[var(--shop-ink-2)] pb-[7px]">{searched.length} orders</span>
+            onChange={(v) => setSortBy(v as typeof sortBy)}
+            options={[
+              { value: 'newest', label: 'Newest first' },
+              { value: 'oldest', label: 'Oldest first' },
+              { value: 'amount_desc', label: 'Amount: high to low' },
+              { value: 'amount_asc', label: 'Amount: low to high' },
+            ]}
+          />
+          <span aria-live="polite" className="pb-2 text-[13px] tabular-nums text-[var(--label-2)]">
+            {loading ? '…' : `${searched.length} shown`}
+          </span>
+        </div>
       </div>
 
       {/* ── Mobile list (< lg): segmented tabs ── */}
@@ -309,22 +310,18 @@ export default function ShopOrdersPage() {
           onChange={(v) => setTab(v as MobileTab)}
           options={[
             { value: 'waiting', label: `Waiting ${counts.waiting}` },
-            { value: 'held', label: 'Held' },
             { value: 'printing', label: `Printing ${counts.printing}` },
             { value: 'done', label: `Done ${counts.done}` },
+            { value: 'all', label: `All ${counts.all}` },
           ]}
         />
         <Group padding="rows">
           {loading ? (
-            <p className="px-1 py-4 text-sm text-[var(--label-2)]">Loading orders…</p>
-          ) : tab === 'held' ? (
-            <div className="px-1 py-4">
-              <p className="text-[15px] font-medium text-[var(--label)]">No held orders</p>
-              <p className="mt-1 text-sm text-[var(--label-2)]">
-                Holding isn&apos;t a status the system tracks yet — there is
-                no hold/unhold action, so nothing can sit here. Unpaid
-                orders wait under Waiting instead.
-              </p>
+            <div className="flex flex-col gap-2 py-2" role="status">
+              <SkeletonSecondary />
+              <SkeletonSecondary />
+              <SkeletonSecondary />
+              <SkeletonSecondary />
             </div>
           ) : mobileRows.length === 0 ? (
             <div className="px-1 py-4">
@@ -336,7 +333,11 @@ export default function ShopOrdersPage() {
                     ? 'No payments waiting for confirmation.'
                     : tab === 'printing'
                       ? 'Nothing printing right now.'
-                      : 'No finished orders yet.'
+                      : tab === 'done'
+                        ? 'No finished orders yet.'
+                        : search
+                          ? 'Nothing matches that search.'
+                          : 'Orders will appear here once customers order.'
                 }
               />
             </div>
@@ -349,10 +350,10 @@ export default function ShopOrdersPage() {
               >
                 <span className="min-w-0">
                   <span className="block truncate text-[15px] font-medium text-[var(--label)]">
-                    {o.customerPhone ?? 'Walk-in'}, {formatINRFromPaise(o.totalAmountPaise)}
+                    {o.customerName || o.customerPhone || 'Walk-in'}
                   </span>
                   <span className="block truncate text-sm text-[var(--label-2)]">
-                    Order {o.tokenNumber ?? o.customerToken} · {timeAgoShort(o.createdAt)}
+                    Order {o.tokenNumber ?? o.customerToken} · {formatINRFromPaise(o.totalAmountPaise)} · {timeAgoShort(o.createdAt)}
                   </span>
                 </span>
                 <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
@@ -390,7 +391,14 @@ export default function ShopOrdersPage() {
         {view === 'table' ? (
           <Group>
             {loading ? (
-              <p className="text-sm text-[var(--label-2)]">Loading orders…</p>
+              <div className="flex flex-col gap-2 py-2" role="status">
+                <SkeletonSecondary />
+                <SkeletonSecondary />
+                <SkeletonSecondary />
+                <SkeletonSecondary />
+                <SkeletonSecondary />
+                <SkeletonSecondary />
+              </div>
             ) : tableRows.length === 0 ? (
               <EmptyState
                 icon={<ClipboardList className="size-7" />}
@@ -405,15 +413,13 @@ export default function ShopOrdersPage() {
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[680px] text-left">
+                <table className="w-full min-w-[520px] text-left">
                   <thead>
                     <tr className="text-xs text-[var(--label-2)]">
-                      <th className="py-2 pr-2 font-medium">Customer</th>
-                      <th className="py-2 pr-2 font-medium">Split</th>
-                      <th className="py-2 pr-2 text-right font-medium">Total</th>
-                      <th className="py-2 pr-2 font-medium">Printing on</th>
-                      <th className="py-2 pr-2 font-medium">Status</th>
-                      <th className="py-2 font-medium">Age</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Customer</th>
+                      <th scope="col" className="py-2 pr-2 text-right font-medium">Total</th>
+                      <th scope="col" className="py-2 pr-2 font-medium">Status</th>
+                      <th scope="col" className="py-2 font-medium">Age</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -422,19 +428,17 @@ export default function ShopOrdersPage() {
                         <td className="py-3 pr-2">
                           <Link
                             href={`/shop/orders/${o.id}`}
-                            className="text-[15px] font-medium text-[var(--label)] hover:underline"
+                            className="text-[15px] font-medium text-[var(--label)] hover:text-[var(--accent)] hover:underline transition-colors"
                           >
-                            {o.customerPhone ?? 'Walk-in'}
+                            {o.customerName || o.customerPhone || 'Walk-in'}
                           </Link>
                           <span className="block text-xs text-[var(--label-2)]">
                             Order {o.tokenNumber ?? o.customerToken}
                           </span>
                         </td>
-                        <td className="py-3 pr-2 text-sm text-[var(--label-2)]">—</td>
                         <td className="py-3 pr-2 text-right text-[15px] tabular-nums text-[var(--label)]">
                           {formatINRFromPaise(o.totalAmountPaise)}
                         </td>
-                        <td className="py-3 pr-2 text-sm text-[var(--label-2)]">—</td>
                         <td className="py-3 pr-2">
                           <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
                         </td>
@@ -445,17 +449,27 @@ export default function ShopOrdersPage() {
                     ))}
                   </tbody>
                 </table>
-                <p className="pt-3 text-xs leading-relaxed text-[var(--label-2)]">
-                  Split and printer are “—” here: the order-list API returns
-                  no per-file page split and no printer assignment. Open an
-                  order to see its colour / B&amp;W split.
+                <p className="pt-3 text-xs text-[var(--label-2)]">
+                  Split and printer show on the order detail page — open an order to see its colour / B&amp;W split.
                 </p>
               </div>
             )}
           </Group>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 items-start gap-3">
-            {COLUMN_DEFS.map((col) => {
+            {loading
+              ? COLUMN_DEFS.map((col) => (
+                  <div key={col.key} className="rounded-[var(--radius-group)] bg-[var(--fill)] p-3" aria-hidden="true">
+                    <div className="px-1 pb-2">
+                      <SkeletonSecondary width="short" />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <div className="rounded-[var(--radius-input)] bg-[var(--surface)] p-3"><SkeletonSecondary /></div>
+                      <div className="rounded-[var(--radius-input)] bg-[var(--surface)] p-3"><SkeletonSecondary /></div>
+                    </div>
+                  </div>
+                ))
+              : COLUMN_DEFS.map((col) => {
               const rows = buckets[col.key];
               return (
                 <div
@@ -478,13 +492,13 @@ export default function ShopOrdersPage() {
                         <Link
                           key={o.id}
                           href={`/shop/orders/${o.id}`}
-                          className="rounded-[var(--radius-input)] bg-[var(--surface)] p-3 shadow-sm hover:shadow"
+                          className="rounded-[var(--radius-input)] bg-[var(--surface)] p-3 shadow-sm hover:shadow transition-shadow"
                         >
-                          <span className="block text-[15px] font-medium text-[var(--label)]">
-                            {o.customerPhone ?? 'Walk-in'}, {formatINRFromPaise(o.totalAmountPaise)}
+                          <span className="block truncate text-[15px] font-medium text-[var(--label)]">
+                            {o.customerName || o.customerPhone || 'Walk-in'}
                           </span>
-                          <span className="mt-0.5 block text-sm text-[var(--label-2)]">
-                            Order {o.tokenNumber ?? o.customerToken} · {timeAgoShort(o.createdAt)}
+                          <span className="mt-0.5 block truncate text-sm text-[var(--label-2)]">
+                            Order {o.tokenNumber ?? o.customerToken} · {formatINRFromPaise(o.totalAmountPaise)} · {timeAgoShort(o.createdAt)}
                           </span>
                           <span className="mt-2 block">
                             <StatusPill status={orderPillStatus(o.status)} label={orderStatusLabel(o.status)} />
