@@ -4,10 +4,20 @@
  * OrderRealtimeClient — Socket.IO client for live order tracking (P8.5).
  *
  * Connects to the WebSocket mini-service on :3003 via the Caddy gateway
- * (`/?XTransformPort=3003`, path `/`). The 128-bit order token IS the
- * credential: the client emits `auth:order` with the token on connect, the
- * server joins it to room `order:<token>`, and the API broadcasts status +
+ * (`/?XTransformPort=3003`, path `/`). The order token IS the credential:
+ * the client emits `auth:order` with the token on connect, the server
+ * joins it to room `order:<token>`, and the API broadcasts status +
  * task events into that room via the /emit relay.
+ *
+ * Token shapes: the constructor accepts every shape the app actually
+ * issues (see `isOrderToken` in `@/lib/scan-tokens`) — 6-char short
+ * tokens (KJDNYN), 6-char UUID fallbacks, legacy 32-char hex, and 64-char
+ * walk-in hex. It must NEVER throw for a shape the app issues: it runs
+ * inside `useOrderRealtime`'s effect on the tracking page, so a throw
+ * kills the whole page into the error boundary. The socket server itself
+ * still only auths 128-bit hex tokens — for a short token it answers
+ * `auth-error` and this client enters the polling fallback gracefully
+ * (see below), which is the correct behaviour, not a crash.
  *
  * Reliability features:
  *  - Reconnect with backoff: 1s → 2s → 5s → 10s → 30s (max). After 3 failed
@@ -25,6 +35,7 @@
  */
 
 import { io, type Socket } from 'socket.io-client';
+import { isOrderToken } from '@/lib/scan-tokens';
 
 /** Reconnect backoff schedule (ms). After the last entry, repeats at the max. */
 const RECONNECT_BACKOFF_MS = [1_000, 2_000, 5_000, 10_000, 30_000] as const;
@@ -33,8 +44,6 @@ const FALLBACK_AFTER_FAILED_ATTEMPTS = 3;
 /** Heartbeat: send ping every 25s, expect pong within 10s. */
 const HEARTBEAT_PING_INTERVAL_MS = 25_000;
 const HEARTBEAT_PONG_TIMEOUT_MS = 10_000;
-/** Order token format: 32+ hex chars (128-bit minimum). */
-const ORDER_TOKEN_RE = /^[a-f0-9]{32,128}$/i;
 
 export type StatusChangeCallback = (status: string) => void;
 export type TaskUpdateCallback = (task: { setId: string; progress: number }) => void;
@@ -64,8 +73,11 @@ export class OrderRealtimeClient {
   private disposed = false;
 
   constructor(orderToken: string, opts: OrderRealtimeClientOptions = {}) {
-    if (!orderToken || !ORDER_TOKEN_RE.test(orderToken)) {
-      throw new Error(`Invalid order token format: ${orderToken.slice(0, 8)}…`);
+    // Accept every token shape the app issues (short 6-char codes included).
+    // Reject only empty/garbage input. Never throw for an issued shape —
+    // this runs in the tracking page's effect and a throw kills the page.
+    if (!isOrderToken(orderToken)) {
+      throw new Error(`Invalid order token format: ${String(orderToken ?? '').slice(0, 8)}…`);
     }
     this.orderToken = orderToken;
     this.fetcher = opts.fetcher ?? fetch;
