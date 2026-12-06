@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { PageHeader } from '@/components/shared/page-header';
+import { ShopPageHeader } from '@/components/clear/shop-page-header';
 import { CardSkeleton } from '@/components/shared/loading-skeleton';
 import {
   Card,
@@ -275,7 +275,7 @@ export default function ShopServicesPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Services & Pricing"
           description="Set the per-page rates and discount rules customers see when ordering."
         />
@@ -292,7 +292,7 @@ export default function ShopServicesPage() {
   if (error && !shop) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Services & Pricing"
           description="Set the per-page rates and discount rules customers see when ordering."
         />
@@ -322,7 +322,7 @@ export default function ShopServicesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <ShopPageHeader
         title="Services & Pricing"
         description="Set the per-page rates and discount rules customers see when ordering."
         actions={
@@ -345,6 +345,24 @@ export default function ShopServicesPage() {
           </Button>
         }
       />
+
+      {/* Soft error — a failed reload/refresh with rates still on screen.
+          Previously this failure was swallowed entirely. */}
+      {error ? (
+        <Card className="border-warning/30 bg-warning-soft">
+          <CardContent className="flex flex-col gap-2 p-4 text-sm text-warning-foreground sm:flex-row sm:items-center sm:justify-between">
+            <span role="alert">{error} Showing your last loaded rates.</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void load()}
+              className="min-h-[36px] gap-1.5"
+            >
+              <RefreshCw className="size-3.5" /> Retry
+            </Button>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Per-page rates — paper sizes × color modes */}
       <Card className="bg-surface">
@@ -379,9 +397,9 @@ export default function ShopServicesPage() {
             <table className="w-full min-w-[560px] border-separate border-spacing-y-2">
               <thead>
                 <tr className="text-left text-xs text-muted-foreground">
-                  <th className="px-2 font-medium">Paper size</th>
-                  <th className="px-2 font-medium">B&amp;W (per page)</th>
-                  <th className="px-2 font-medium">Colour (per page)</th>
+                  <th scope="col" className="px-2 font-medium">Paper size</th>
+                  <th scope="col" className="px-2 font-medium">B&amp;W (per page)</th>
+                  <th scope="col" className="px-2 font-medium">Colour (per page)</th>
                 </tr>
               </thead>
               <tbody>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { PageHeader } from '@/components/shared/page-header';
+import { ShopPageHeader } from '@/components/clear/shop-page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { CardSkeleton } from '@/components/shared/loading-skeleton';
 import {
@@ -512,7 +512,7 @@ export default function ShopDevicesPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Devices & Printers"
           description="Manage connected PrintEXE companion PCs"
         />
@@ -529,7 +529,7 @@ export default function ShopDevicesPage() {
   if (error && devices.length === 0) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Devices & Printers"
           description="Manage connected PrintEXE companion PCs"
         />
@@ -559,7 +559,7 @@ export default function ShopDevicesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <ShopPageHeader
         title="Devices & Printers"
         description="Manage connected PrintEXE companion PCs"
         actions={
@@ -982,7 +982,7 @@ function deviceHealth(d: { isOnline: boolean; lastSeenAt: string | null }): Devi
 function CommandStatusBadge({ status }: { status: string }) {
   const v = COMMAND_STATUS_META[status] ?? { label: status, cls: 'bg-muted text-muted-foreground border-border' };
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${v.cls}`}>
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${v.cls}`}>
       {v.label}
     </span>
   );
@@ -1070,10 +1070,18 @@ function CommandsPanel({ api, deviceId }: { api: ReturnType<typeof useApiClient>
   }, [loadCommands]);
 
   if (error && commands === null) {
-    return <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{error}</p>;
+    return (
+      <p role="alert" className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+        {error}
+      </p>
+    );
   }
   if (commands === null) {
-    return <p className="px-3 py-2 text-xs text-muted-foreground">Loading command history…</p>;
+    return (
+      <p role="status" className="px-3 py-2 text-xs text-muted-foreground">
+        Loading command history…
+      </p>
+    );
   }
   if (commands.length === 0) {
     return (
@@ -1095,13 +1103,13 @@ function CommandsPanel({ api, deviceId }: { api: ReturnType<typeof useApiClient>
               </span>
               <CommandStatusBadge status={c.status} />
             </div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">
+            <div className="mt-0.5 text-xs text-muted-foreground">
               issued {timeAgo(c.createdAt)}
               {c.executedAt ? ` · executed ${timeAgo(c.executedAt)}` : ''}
             </div>
             {resultText && (
               <p
-                className={`mt-1 text-[11px] ${
+                className={`mt-1 text-xs ${
                   c.status === 'failed' || c.status === 'rejected'
                     ? 'text-[var(--danger-text)]'
                     : c.status === 'succeeded'
@@ -1203,7 +1211,7 @@ function DeviceCard({
                       onRenameCancel();
                     }
                   }}
-                  className="h-9 min-h-[44px] flex-1"
+                  className="h-11 flex-1"
                   aria-label="Device name"
                   maxLength={120}
                 />

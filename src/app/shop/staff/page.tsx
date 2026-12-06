@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { PageHeader } from '@/components/shared/page-header';
+import { ShopPageHeader } from '@/components/clear/shop-page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { CardSkeleton } from '@/components/shared/loading-skeleton';
 import {
@@ -184,7 +184,7 @@ export default function ShopStaffPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Staff & Permissions"
           description="See who has access to your shop and what each role can do."
         />
@@ -200,7 +200,7 @@ export default function ShopStaffPage() {
   if (error && !shop) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Staff & Permissions"
           description="See who has access to your shop and what each role can do."
         />
@@ -228,7 +228,7 @@ export default function ShopStaffPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <ShopPageHeader
         title="Staff & Permissions"
         description="See who has access to your shop and what each role can do."
         actions={
@@ -330,12 +330,14 @@ export default function ShopStaffPage() {
                           className="size-3.5 text-warning-foreground"
                           aria-hidden="true"
                         />
-                        {api.email ?? 'Owner account'}
+                        Owner
                       </span>
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <Mail className="size-3" aria-hidden="true" />
-                        {api.email ?? 'No email on file'}
-                      </span>
+                      {api.email ? (
+                        <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <Mail className="size-3" aria-hidden="true" />
+                          {api.email}
+                        </span>
+                      ) : null}
                     </div>
                   </TableCell>
                   <TableCell>

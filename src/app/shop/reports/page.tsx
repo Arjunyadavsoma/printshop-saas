@@ -26,7 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { PageHeader } from '@/components/shared/page-header';
+import { ShopPageHeader } from '@/components/clear/shop-page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { CardSkeleton, TableSkeleton } from '@/components/shared/loading-skeleton';
 import { OrderStatusBadge, ORDER_STATUS_CONFIG } from '@/components/shared/status-indicator';
@@ -287,7 +287,17 @@ export default function ReportsPage() {
       ]),
     ];
     const csv = rows
-      .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
+      .map((r) =>
+        r
+          .map((c) => {
+            // CSV-injection hardening: a leading =, +, - or @ would execute
+            // as a formula in Excel/Sheets — neutralise it with a space.
+            const raw = String(c).replace(/"/g, '""');
+            const safe = /^[=+\-@]/.test(raw) ? ` ${raw}` : raw;
+            return `"${safe}"`;
+          })
+          .join(','),
+      )
       .join('\n');
     const blob = new Blob([csv], { type: 'text/csv' });
     const url = URL.createObjectURL(blob);
@@ -302,7 +312,7 @@ export default function ReportsPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Reports"
           description="Revenue, order status, and top customers for the selected period."
         />
@@ -322,7 +332,7 @@ export default function ReportsPage() {
   if (error && orders.length === 0) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Reports"
           description="Revenue, order status, and top customers for the selected period."
         />
@@ -350,7 +360,7 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <ShopPageHeader
         title="Reports"
         description="Revenue, order status, and top customers for the selected period."
         actions={
@@ -403,8 +413,18 @@ export default function ReportsPage() {
 
       {error && (
         <Card className="border-warning/30 bg-warning-soft">
-          <CardContent className="p-4 text-sm text-warning-foreground">
-            {error}
+          <CardContent className="flex flex-col gap-2 p-4 text-sm text-warning-foreground sm:flex-row sm:items-center sm:justify-between">
+            <span role="alert">{error}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void load()}
+              disabled={refreshing}
+              className="min-h-[36px] gap-1.5"
+            >
+              <RefreshCw className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Retry
+            </Button>
           </CardContent>
         </Card>
       )}

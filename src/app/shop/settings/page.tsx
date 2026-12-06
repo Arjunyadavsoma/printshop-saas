@@ -71,7 +71,7 @@ import {
 import { PaymentProviderSettings } from '@/components/portal/payment-provider-settings';
 import { ChangePasswordCard } from '@/components/portal/change-password-card';
 import { DetectLocationButton } from '@/components/clear/detect-location-button';
-import { PageHeader } from '@/components/shared/page-header';
+import { ShopPageHeader } from '@/components/clear/shop-page-header';
 import { CardSkeleton } from '@/components/shared/loading-skeleton';
 
 interface ShopInfo {
@@ -763,7 +763,7 @@ export default function ShopSettingsPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Settings"
           description="Edit your shop profile, payment, and QR codes."
         />
@@ -779,7 +779,7 @@ export default function ShopSettingsPage() {
   if (error && !shop) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Settings"
           description="Edit your shop profile, payment, and QR codes."
         />
@@ -803,7 +803,7 @@ export default function ShopSettingsPage() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <PageHeader
+      <ShopPageHeader
         title="Settings"
         description="Edit your shop profile, business hours, pricing, payment, and QR codes."
         actions={
@@ -815,12 +815,18 @@ export default function ShopSettingsPage() {
 
       {error && (
         <Card className="border-warning/30 bg-warning-soft">
-          <CardContent className="p-4 text-sm text-warning-foreground">⚠ {error}</CardContent>
+          <CardContent className="p-4 text-sm text-warning-foreground" role="status">
+            <span aria-hidden="true">⚠ </span>
+            {error}
+          </CardContent>
         </Card>
       )}
 
       <Tabs value={tab} onValueChange={setTab} className="space-y-4">
-        <TabsList className="flex w-full gap-1 overflow-x-auto sm:flex-wrap">
+        <TabsList
+          aria-label="Settings sections"
+          className="flex w-full gap-1 overflow-x-auto rounded-lg bg-muted/60 p-1 [scrollbar-width:thin] sm:flex-wrap sm:overflow-visible"
+        >
           <TabsTrigger value="profile" className="gap-1.5">
             <Store className="size-3.5" aria-hidden="true" /> Profile
           </TabsTrigger>
@@ -927,7 +933,12 @@ export default function ShopSettingsPage() {
                   className="h-11 sm:h-9"
                 />
               </div>
-              {profileError && <p className="text-sm text-danger">⚠ {profileError}</p>}
+              {profileError && (
+            <p className="text-sm text-danger" role="alert">
+              <span aria-hidden="true">⚠ </span>
+              {profileError}
+            </p>
+          )}
             </CardContent>
             <CardFooter className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:gap-2">
               <Button
@@ -1081,7 +1092,12 @@ export default function ShopSettingsPage() {
                   Matched: <span className="text-foreground">{geocodedName}</span> — check it looks right before saving.
                 </p>
               )}
-              {geocodeError && <p className="text-sm text-danger">⚠ {geocodeError}</p>}
+              {geocodeError && (
+            <p className="text-sm text-danger" role="alert">
+              <span aria-hidden="true">⚠ </span>
+              {geocodeError}
+            </p>
+          )}
 
               {/* Map preview — OpenStreetMap embed, no map library. */}
               {coordsValid && parsedLat !== null && parsedLng !== null && (
@@ -1111,7 +1127,12 @@ export default function ShopSettingsPage() {
                   Location last updated {new Date(locationUpdatedAt).toLocaleString('en-IN')}.
                 </p>
               )}
-              {locationError && <p className="text-sm text-danger">⚠ {locationError}</p>}
+              {locationError && (
+            <p className="text-sm text-danger" role="alert">
+              <span aria-hidden="true">⚠ </span>
+              {locationError}
+            </p>
+          )}
             </CardContent>
             <CardFooter className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:gap-2">
               <Button
@@ -1208,7 +1229,12 @@ export default function ShopSettingsPage() {
                   </div>
                 );
               })}
-              {hoursError && <p className="text-sm text-danger">⚠ {hoursError}</p>}
+              {hoursError && (
+            <p className="text-sm text-danger" role="alert">
+              <span aria-hidden="true">⚠ </span>
+              {hoursError}
+            </p>
+          )}
             </CardContent>
             <CardFooter className="border-t pt-4">
               <Button
@@ -1298,7 +1324,12 @@ export default function ShopSettingsPage() {
                   disabled={savingPayment}
                 />
               </div>
-              {paymentError && <p className="text-sm text-danger">⚠ {paymentError}</p>}
+              {paymentError && (
+            <p className="text-sm text-danger" role="alert">
+              <span aria-hidden="true">⚠ </span>
+              {paymentError}
+            </p>
+          )}
             </CardContent>
             <CardFooter className="border-t pt-4">
               <Button
@@ -1379,7 +1410,12 @@ export default function ShopSettingsPage() {
                       </Button>
                     )}
                   </div>
-                  {upiQrError && <p className="text-sm text-danger">⚠ {upiQrError}</p>}
+                  {upiQrError && (
+            <p className="text-sm text-danger" role="alert">
+              <span aria-hidden="true">⚠ </span>
+              {upiQrError}
+            </p>
+          )}
                 </div>
               </div>
             </CardContent>

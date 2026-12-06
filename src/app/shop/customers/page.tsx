@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { usePoll } from '@/lib/hooks/use-poll';
-import { PageHeader } from '@/components/shared/page-header';
+import { ShopPageHeader } from '@/components/clear/shop-page-header';
 import { EmptyState } from '@/components/shared/empty-state';
 import { TableSkeleton } from '@/components/shared/loading-skeleton';
 import { OrderStatusBadge } from '@/components/shared/status-indicator';
@@ -37,6 +37,7 @@ import {
   ClipboardList,
   IndianRupee,
   Download,
+  X,
 } from 'lucide-react';
 
 interface OrderRow {
@@ -172,12 +173,12 @@ export default function ShopCustomersPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Customers"
           description="Every customer who has placed an order at your shop, grouped by phone number."
         />
         <div className="space-y-4">
-          <TableSkeleton rows={6} cols={5} />
+          <TableSkeleton rows={6} cols={6} />
         </div>
       </div>
     );
@@ -187,7 +188,7 @@ export default function ShopCustomersPage() {
   if (error && orders.length === 0) {
     return (
       <div className="space-y-6">
-        <PageHeader
+        <ShopPageHeader
           title="Customers"
           description="Every customer who has placed an order at your shop, grouped by phone number."
         />
@@ -240,7 +241,7 @@ export default function ShopCustomersPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <ShopPageHeader
         title="Customers"
         description="Every customer who has placed an order at your shop, grouped by phone number."
         actions={
@@ -348,9 +349,19 @@ export default function ShopCustomersPage() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search phone, e.g. 9876543210"
-              className="h-11 pl-9 text-base sm:h-9 sm:text-sm"
+              className="h-11 pl-9 pr-10 text-base sm:h-9 sm:text-sm"
               aria-label="Search customers by phone number"
             />
+            {search ? (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            ) : null}
           </div>
 
           {filtered.length === 0 ? (
@@ -377,7 +388,7 @@ export default function ShopCustomersPage() {
                     <TableHead className="text-right">Total value</TableHead>
                     <TableHead className="hidden sm:table-cell">Last order</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="pr-4 text-right">View</TableHead>
+                    <TableHead className="pr-4 text-right">Orders</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -408,20 +419,14 @@ export default function ShopCustomersPage() {
                         <OrderStatusBadge status={c.lastStatus} />
                       </TableCell>
                       <TableCell className="pr-4 text-right">
-                        <Button
-                          asChild
-                          size="sm"
-                          variant="ghost"
-                          className="min-h-[44px] gap-1 text-brand hover:bg-brand-soft"
+                        <Link
+                          href={`/shop/orders?phone=${encodeURIComponent(c.phone)}`}
+                          aria-label={`View orders for ${c.phone}`}
+                          className="inline-flex min-h-[44px] items-center gap-1 font-medium text-brand hover:underline"
                         >
-                          <Link
-                            href={`/shop/orders?phone=${encodeURIComponent(c.phone)}`}
-                            aria-label={`View orders for ${c.phone}`}
-                          >
-                            Orders
-                            <ArrowRight className="size-3.5" aria-hidden="true" />
-                          </Link>
-                        </Button>
+                          View
+                          <ArrowRight className="size-3.5" aria-hidden="true" />
+                        </Link>
                       </TableCell>
                     </TableRow>
                   ))}

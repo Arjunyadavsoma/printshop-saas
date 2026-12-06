@@ -1296,6 +1296,7 @@ function RazorpayFormPanel(props: Omit<PaytmFormPanelProps, 'form' | 'setForm'> 
           saving={props.saving}
           testing={props.testing}
           activating={props.activating}
+          canTest
           onTest={props.onTest}
           onSave={() => props.onSave(false)}
           onSaveAndActivate={() => props.onSave(true)}
@@ -1393,6 +1394,8 @@ interface FormActionsProps {
   saving: boolean;
   testing: boolean;
   activating: boolean;
+  /** Only providers with a real live probe (razorpay) show a Test button. */
+  canTest?: boolean;
   onTest: () => void;
   onSave: () => void;
   onSaveAndActivate: () => void;
@@ -1402,18 +1405,20 @@ function FormActions(props: FormActionsProps) {
   const busy = props.saving || props.testing || props.activating;
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={props.onTest}
-        disabled={busy || !props.connected}
-        className="gap-1.5"
-        title={props.connected ? 'Test the saved credentials' : 'Save credentials first, then test'}
-      >
-        {props.testing ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
-        Test connection
-      </Button>
+      {props.canTest ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={props.onTest}
+          disabled={busy || !props.connected}
+          className="gap-1.5"
+          title={props.connected ? 'Test the saved credentials' : 'Save credentials first, then test'}
+        >
+          {props.testing ? <Loader2 className="size-3.5 animate-spin" /> : <Zap className="size-3.5" />}
+          Test connection
+        </Button>
+      ) : null}
       <Button
         type="button"
         size="sm"
