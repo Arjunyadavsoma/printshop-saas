@@ -153,6 +153,14 @@ export default function ShopDashboardPage() {
   // Seeding once per shop keeps the user's position authoritative until
   // the server confirms it (persistToggle reconciles `shop` on success).
   const seededShopIdRef = useRef<string | null>(null);
+  // Guard against duplicate PATCH loops: if a realtime refetch overwrites
+  // `shop` with pre-PATCH state while a PATCH is in flight, the toggle
+  // effect would fire again and dispatch a second PATCH — which on a
+  // failing server (500) repeated every render, visibly "refreshing" the
+  // page ~1/sec. The ref suppresses re-entry until the in-flight PATCH
+  // settles (success reconciles `shop`; failure surfaces `saveError` and
+  // the ref is cleared so the user can retry from the inline error).
+  const patchInFlightRef = useRef(false);
   useEffect(() => {
     if (shop && seededShopIdRef.current !== shop.id) {
       seededShopIdRef.current = shop.id;
@@ -166,6 +174,8 @@ export default function ShopDashboardPage() {
   // NOT reach the server instead of a silent .catch(() => {}).
   const persistToggle = useCallback(
     (body: Record<string, boolean>, cacheKey: string, value: boolean) => {
+      if (patchInFlightRef.current) return; // suppress duplicate PATCH
+      patchInFlightRef.current = true;
       setSaveError(null);
       api
         .request('PATCH', '/api/v1/shops/me', { body })
@@ -181,6 +191,9 @@ export default function ShopDashboardPage() {
         })
         .catch(() => {
           setSaveError('Could not save — you appear to be offline. Try again when connected.');
+        })
+        .finally(() => {
+          patchInFlightRef.current = false;
         });
     },
     [api],
@@ -322,7 +335,7 @@ const todaysOrders = useMemo(
         // Phase 10: refunded money was returned — counting it inflates
         // "Collected so far". Paid-and-refunded orders leave the takings.
         .filter((o) => o.paidAt !== null && o.status !== 'refunded')
-        .reduce((acc, o) => acc + o.totalAmountPaise, 0),
+        .reduce((acc, o) => acc + (o.totalAmountPaise ?? 0), 0),
     [todaysOrders],
   );
   const stuckPrinting = useMemo(() => {

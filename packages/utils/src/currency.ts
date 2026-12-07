@@ -13,9 +13,14 @@ export const PAISE_PER_RUPEE = 100;
  * @param paise - a non-negative integer paise value
  * @returns the formatted string
  */
-export function formatINRFromPaise(paise: number): string {
-  if (!Number.isInteger(paise) || paise < 0) {
-    throw new Error(`formatINRFromPaise: expected non-negative integer paise, got ${paise}`);
+export function formatINRFromPaise(paise: number | null | undefined): string {
+  // Null-safe: production orders can have null/undefined totalAmountPaise
+  // (e.g. a draft walk-in order, or a legacy row from before a migration).
+  // Throwing here crashed the order detail page with an "internal error"
+  // because the error propagated through React rendering. Display functions
+  // must NEVER crash the UI — return an honest placeholder instead.
+  if (paise == null || !Number.isInteger(paise) || paise < 0) {
+    return '—';
   }
   const rupees = paise / PAISE_PER_RUPEE;
   // en-IN gives the 1,00,000 lakh grouping.

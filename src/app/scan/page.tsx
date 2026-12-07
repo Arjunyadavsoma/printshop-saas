@@ -51,7 +51,16 @@ export default function ScanPage() {
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
       streamRef.current = stream;
       const video = videoRef.current;
-      if (!video) return;
+      if (!video) {
+        // The <video> element is always mounted, but if the component
+        // unmounted during the getUserMedia await, clean up the stream
+        // and reset state — otherwise the camera stays "starting" forever
+        // with the stream running in the background.
+        stream.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        setCameraState('idle');
+        return;
+      }
       video.srcObject = stream;
       await video.play();
       setCameraState('live');
