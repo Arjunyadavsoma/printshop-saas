@@ -110,7 +110,18 @@ export default function ScanPage() {
   const live = cameraState === 'live';
 
   return (
-    <AppScreen title="Scan QR" subtitle="Point your camera at the poster on the shop counter.">
+    <AppScreen
+      title="Scan QR"
+      subtitle="Point your camera at the poster on the shop counter."
+      desktopWidthClass="lg:max-w-[1000px]"
+    >
+      {/* Desktop (lg+): camera viewport on the left, manual entry + CTA
+          vertically centered on the right (balances the square viewport).
+          Mobile keeps the exact mockup order (viewport → error → manual →
+          link → CTA) — the wrappers are display:contents below lg, so the
+          children flow exactly as before. */}
+      <div className="lg:grid lg:grid-cols-2 lg:gap-8">
+        <div className="contents lg:block">
       {/* ── Camera viewport — dark square with white viewfinder brackets ── */}
       <div className="relative mt-5 aspect-square w-full overflow-hidden rounded-[24px] bg-[#111214]">
         {live ? (
@@ -155,9 +166,11 @@ export default function ScanPage() {
           {cameraError}
         </p>
       )}
+        </div>
 
+        <div className="contents lg:flex lg:flex-col lg:justify-center">
       {/* ── Enter a shop or order code — expands the real manual-entry form ── */}
-      <AppCard className="mt-4">
+      <AppCard className="mt-4 lg:mt-0">
         <ChevronRow
           onClick={() => { setManualOpen((v) => !v); setManualError(null); }}
           expanded={manualOpen}
@@ -217,8 +230,9 @@ export default function ScanPage() {
         </Link>
       </p>
 
-      {/* ── Primary CTA — full-width, pinned above the tab bar ── */}
-      <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom)+12px)] mt-6">
+      {/* ── Primary CTA — sticky above the tab bar on mobile; inline at the
+          end of the right column on desktop (no tab bar there) ── */}
+      <div className="sticky bottom-[calc(64px+env(safe-area-inset-bottom)+12px)] mt-6 lg:static">
         <button
           type="button"
           onClick={() => {
@@ -235,6 +249,8 @@ export default function ScanPage() {
           <Camera className="size-5" strokeWidth={2} aria-hidden="true" />
           {cameraState === 'starting' ? 'Starting…' : live ? 'Stop camera' : 'Open camera'}
         </button>
+      </div>
+        </div>
       </div>
     </AppScreen>
   );

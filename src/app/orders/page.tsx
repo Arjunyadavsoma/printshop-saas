@@ -282,8 +282,9 @@ export default function MyOrdersPage() {
         </div>
       )}
 
-      {/* Active / Past segmented control */}
-      <div className="mt-5">
+      {/* Active / Past segmented control — capped on desktop so two options
+          don't stretch across the whole canvas */}
+      <div className="mt-5 lg:max-w-[320px]">
         <SegmentedControl
           ariaLabel="Order filter"
           options={[
@@ -296,7 +297,7 @@ export default function MyOrdersPage() {
       </div>
 
       {loading ? (
-        <div className="mt-6 space-y-4" aria-busy="true" aria-live="polite">
+        <div className="mt-6 space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0" aria-busy="true" aria-live="polite">
           <div className="h-[104px] animate-pulse rounded-[16px] bg-[var(--surface)]" />
           <div className="h-[104px] animate-pulse rounded-[16px] bg-[var(--surface)]" />
         </div>
@@ -321,7 +322,7 @@ export default function MyOrdersPage() {
           <p className="mt-1 text-[13px] text-[var(--label-2)]">Try the order number or the shop name.</p>
         </AppCard>
       ) : (
-        <div className="mt-6 space-y-4">
+        <div className="mt-6 space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
           {/* ── Active tab: live orders, then "Earlier" with past orders ── */}
           {tab === 'active' && (
             <>
@@ -338,7 +339,7 @@ export default function MyOrdersPage() {
 
               {pastOrders.length > 0 && (
                 <>
-                  <h2 className="px-1 pt-3 text-[17px] font-bold text-[var(--label)]">Earlier</h2>
+                  <h2 className="px-1 pt-3 text-[17px] font-bold text-[var(--label)] lg:col-span-2">Earlier</h2>
                   {pastOrders.map(pastRow)}
                 </>
               )}
@@ -359,9 +360,9 @@ export default function MyOrdersPage() {
             )
           )}
 
-          {/* Find-an-order row → /track */}
+          {/* Find-an-order row → /track — full-width footer row on desktop */}
           {q === '' && (
-            <AppCard>
+            <AppCard className="lg:col-span-2">
               <ChevronRow
                 href="/track"
                 tile={

@@ -459,12 +459,13 @@ function RecentShopChip({ shop }: { shop: RecentShop }) {
   );
 }
 
-/** Horizontal discovery rail: title + snap-scrolling row (no page overflow). */
+/** Horizontal discovery rail: snap-scrolling row on mobile, wrapped grid
+ *  of the same cards on desktop (no page overflow either way). */
 function DiscoveryRow({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mt-8">
       <h2 className="px-1 text-[15px] font-bold text-[var(--label)]">{title}</h2>
-      <div className="-mx-4 mt-2.5 flex snap-x gap-3 overflow-x-auto px-4 pb-1">
+      <div className="-mx-4 mt-2.5 flex snap-x gap-3 overflow-x-auto px-4 pb-1 lg:mx-0 lg:flex-wrap lg:overflow-visible lg:px-0">
         {children}
       </div>
     </div>
@@ -973,8 +974,8 @@ export default function FindAShopPage() {
         </div>
       )}
 
-      {/* ── List / Map segmented control ── */}
-      <div className="mt-4">
+      {/* ── List / Map segmented control — capped on desktop ── */}
+      <div className="mt-4 lg:max-w-[320px]">
         <SegmentedControl
           ariaLabel="View"
           options={[
@@ -986,9 +987,9 @@ export default function FindAShopPage() {
         />
       </div>
 
-      {/* ── Filter chips — horizontally scrollable, per the reference ── */}
+      {/* ── Filter chips — scrollable row on mobile, wrapped on desktop ── */}
       <div
-        className="mt-3 flex items-center gap-2 overflow-x-auto pb-1"
+        className="mt-3 flex items-center gap-2 overflow-x-auto pb-1 lg:flex-wrap lg:overflow-visible"
         role="group"
         aria-label="Quick filters"
       >
@@ -1034,10 +1035,13 @@ export default function FindAShopPage() {
           )}
         </div>
       ) : (
-        /* ── List view — one white card of shop rows ── */
-        <div className="mt-3" aria-label="Shops">
+        /* ── List view — mobile: one white card of divided rows (1-to-1 with
+            the mockup); desktop: the same rows as a 2-column grid of
+            individual cards (the group card becomes display:contents at lg,
+            so the rows ARE the grid — no duplicate markup). ── */
+        <div className="mt-3 lg:grid lg:grid-cols-2 lg:gap-3" aria-label="Shops">
           {error ? (
-            <AppCard className="flex items-center justify-between gap-3 px-4 py-4" role="alert">
+            <AppCard className="flex items-center justify-between gap-3 px-4 py-4 lg:col-span-2" role="alert">
               <span className="text-[14px] text-[var(--label)]">
                 Couldn&apos;t load shops
                 <span className="block text-[13px] text-[var(--label-2)]">
@@ -1056,9 +1060,11 @@ export default function FindAShopPage() {
               </button>
             </AppCard>
           ) : loading ? (
-            <SkeletonShopRows count={5} />
+            <div className="lg:col-span-2">
+              <SkeletonShopRows count={5} />
+            </div>
           ) : visible.length === 0 ? (
-            <AppCard className="px-4 py-8 text-center">
+            <AppCard className="px-4 py-8 text-center lg:col-span-2">
               <p className="text-[15px] font-bold text-[var(--label)]">No shops found</p>
               {filterSummary.length > 0 ? (
                 <p className="mx-auto mt-1 max-w-[320px] text-[13px] leading-relaxed text-[var(--label-2)]">
@@ -1085,17 +1091,18 @@ export default function FindAShopPage() {
             <>
               {usedFallback && (
                 <p
-                  className="mb-3 rounded-[12px] bg-[var(--surface)] px-4 py-2.5 text-[12px] leading-relaxed text-[var(--label-2)]"
+                  className="mb-3 rounded-[12px] bg-[var(--surface)] px-4 py-2.5 text-[12px] leading-relaxed text-[var(--label-2)] lg:col-span-2"
                   role="status"
                 >
                   Distances and open hours are unavailable right now — showing all matching
                   shops. Detect your location for distance-sorted results.
                 </p>
               )}
-              <AppCard className="divide-y divide-[var(--hairline)]">
+              <AppCard className="divide-y divide-[var(--hairline)] lg:contents lg:divide-y-0">
                 {visible.map((shop) => (
                   <div
                     key={shop.id}
+                    className="lg:overflow-hidden lg:rounded-[16px] lg:bg-[var(--surface)] lg:shadow-[0_1px_2px_rgb(17_17_20_/_0.04),0_4px_16px_-8px_rgb(17_17_20_/_0.08)]"
                     ref={(el) => {
                       if (el) cardRefs.current.set(shop.id, el);
                       else cardRefs.current.delete(shop.id);
@@ -1116,7 +1123,7 @@ export default function FindAShopPage() {
                   type="button"
                   disabled={loadingMore}
                   onClick={handleLoadMore}
-                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[var(--accent-tint)] px-5 text-[14px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none"
+                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[var(--accent-tint)] px-5 text-[14px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none lg:col-span-2"
                 >
                   {loadingMore ? 'Loading…' : 'Load more shops'}
                 </button>

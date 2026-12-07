@@ -2,23 +2,33 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Home, MapPin, ScanLine, ReceiptText, User } from 'lucide-react';
+import { Home, MapPin, Printer, ScanLine, ReceiptText, User } from 'lucide-react';
 
 /**
- * ConsumerTabBar — persistent bottom navigation for every consumer screen
- * (mobile only by default; app screens pass desktopVisible so the bar stays
- * the primary nav on desktop too, matching the Dec 2026 app-screen redesign
- * where /orders, /track, /scan and /find-a-shop have no site header).
+ * ConsumerTabBar — persistent navigation for every consumer screen.
+ *
+ * Two faces, one component:
+ *
+ *  - Mobile/tablet (< lg): the flat bottom bar from the Dec 2026 reference
+ *    mockups — white bar, hairline top border, equal-width columns, active
+ *    tab in the app blue (icon + label), inactive in ink. Rendered on every
+ *    consumer page that asks for it.
+ *
+ *  - Desktop (≥ lg, app screens only): a slim vertical rail pinned to the
+ *    left edge — the desktop face of the same five tabs. The app screens
+ *    (/orders, /track, /scan, /find-a-shop, /o/*) have no site header, so
+ *    the tab bar IS the navigation; on desktop it becomes the rail so the
+ *    page gets a real desktop canvas instead of a stretched phone bar.
+ *    Non-app pages (home, /s/*, profile) keep their own desktop headers
+ *    and never render the rail.
  *
  * Five tabs per the reference mockups (Orders / Track / Scan / Shops screens):
  *
  *   Home · Shops · Scan · Orders · Account
- *
- * Flat design per the mockups: white bar, hairline top border, equal-width
- * columns, active tab in the app blue (icon + label), inactive in ink.
  */
 
 const TAB_BAR_HEIGHT = 64;
+const RAIL_WIDTH = 88;
 
 type TabKey = 'home' | 'shops' | 'scan' | 'orders' | 'account';
 
@@ -48,41 +58,116 @@ export function ConsumerTabBar({ desktopVisible = false }: { desktopVisible?: bo
   const pathname = usePathname();
   const active = activeConsumerTab(pathname);
   return (
-    <nav
-      className={[
-        'fixed inset-x-0 bottom-0 z-40 frosted-bar border-t border-[var(--hairline)] safe-bottom',
-        desktopVisible ? '' : 'lg:hidden',
-      ].join(' ')}
-      style={{ height: TAB_BAR_HEIGHT }}
-      aria-label="Consumer navigation"
-    >
-      <ul className="mx-auto flex h-full max-w-[640px] items-stretch justify-around px-2">
-        {TABS.map((tab) => {
-          const isActive = active === tab.key;
-          const Icon = tab.icon;
-          return (
-            <li key={tab.key} className="flex flex-1 items-stretch">
-              <Link
-                href={tab.href}
-                className="flex w-full flex-col items-center justify-center gap-0.5"
-                aria-current={isActive ? 'page' : undefined}
-              >
-                <Icon
-                  className={isActive ? 'size-[22px] text-[var(--accent)]' : 'size-[22px] text-[var(--label-2)]'}
-                  strokeWidth={isActive ? 2 : 1.75}
-                  aria-hidden="true"
-                />
-                <span
-                  className={`text-[10px] ${isActive ? 'font-semibold text-[var(--accent)]' : 'font-medium text-[var(--label-2)]'}`}
+    <>
+      {/* ── Mobile / tablet: flat bottom bar (1-to-1 with the mockups) ── */}
+      <nav
+        className={[
+          'fixed inset-x-0 bottom-0 z-40 frosted-bar border-t border-[var(--hairline)] safe-bottom',
+          'lg:hidden',
+        ].join(' ')}
+        style={{ height: TAB_BAR_HEIGHT }}
+        aria-label="Consumer navigation"
+      >
+        <ul className="mx-auto flex h-full max-w-[640px] items-stretch justify-around px-2">
+          {TABS.map((tab) => {
+            const isActive = active === tab.key;
+            const Icon = tab.icon;
+            return (
+              <li key={tab.key} className="flex flex-1 items-stretch">
+                <Link
+                  href={tab.href}
+                  className="flex w-full flex-col items-center justify-center gap-0.5"
+                  aria-current={isActive ? 'page' : undefined}
                 >
-                  {tab.label}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+                  <Icon
+                    className={isActive ? 'size-[22px] text-[var(--accent)]' : 'size-[22px] text-[var(--label-2)]'}
+                    strokeWidth={isActive ? 2 : 1.75}
+                    aria-hidden="true"
+                  />
+                  <span
+                    className={`text-[10px] ${isActive ? 'font-semibold text-[var(--accent)]' : 'font-medium text-[var(--label-2)]'}`}
+                  >
+                    {tab.label}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+
+      {/* ── Desktop: slim left rail — the same five tabs, vertical ── */}
+      {desktopVisible && (
+        <nav
+          className="fixed inset-y-0 left-0 z-40 hidden w-[88px] flex-col border-r border-[var(--hairline)] bg-[var(--surface)] lg:flex"
+          style={{ width: RAIL_WIDTH }}
+          aria-label="Consumer navigation"
+        >
+          {/* Brand — a print-shop mark linking home */}
+          <div className="flex h-[72px] shrink-0 items-center justify-center border-b border-[var(--hairline)]">
+            <Link
+              href="/"
+              aria-label="Printelyx home"
+              className="flex size-10 items-center justify-center rounded-[14px] bg-[var(--accent)] text-white shadow-[0_4px_12px_-4px_rgb(22_101_224_/_0.45)] transition-transform hover:scale-[1.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+            >
+              <Printer className="size-5" strokeWidth={2} aria-hidden="true" />
+            </Link>
+          </div>
+
+          <ul className="flex flex-1 flex-col gap-1 px-2.5 py-3">
+            {TABS.map((tab) => {
+              const isActive = active === tab.key;
+              const Icon = tab.icon;
+              return (
+                <li key={tab.key} className="flex">
+                  <Link
+                    href={tab.href}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={[
+                      'relative flex w-full flex-col items-center gap-1 rounded-[14px] px-1 py-2.5',
+                      'transition-colors duration-150',
+                      !isActive && 'hover:bg-[var(--fill)]',
+                      'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]',
+                    ].join(' ')}
+                  >
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -left-2.5 top-1/2 h-7 w-[3px] -translate-y-1/2 rounded-r-full bg-[var(--accent)]"
+                      />
+                    )}
+                    <span
+                      className={[
+                        'flex size-11 items-center justify-center rounded-[14px] transition-colors duration-150',
+                        isActive
+                          ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
+                          : 'text-[var(--label-2)]',
+                      ].join(' ')}
+                    >
+                      <Icon
+                        className="size-[22px]"
+                        strokeWidth={isActive ? 2 : 1.75}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <span
+                      className={[
+                        'text-[10px] leading-none',
+                        isActive
+                          ? 'font-semibold text-[var(--accent)]'
+                          : 'font-medium text-[var(--label-2)]',
+                      ].join(' ')}
+                    >
+                      {tab.label}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      )}
+    </>
   );
 }
 

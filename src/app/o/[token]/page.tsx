@@ -536,6 +536,7 @@ export default function TrackOrderPage() {
 
   return (
     <AppScreen
+      desktopWidthClass="lg:max-w-[900px]"
       topRow={
         /* "< Orders" back row + the order number, per the reference */
         <div className="mb-5 flex items-center justify-between">
@@ -565,14 +566,18 @@ export default function TrackOrderPage() {
       )}
 
       {/* ── Status headline ── */}
-      <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[var(--label)]">
+      <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[var(--label)] lg:text-[32px]">
         {headline}
       </h1>
       {subheadline && (
-        <p className="mt-1 text-[15px] leading-snug text-[var(--label-2)]">{subheadline}</p>
+        <p className="mt-1 text-[15px] leading-snug text-[var(--label-2)] lg:text-[16px]">{subheadline}</p>
       )}
 
-      <div className="mt-5 space-y-4">
+      {/* Desktop (lg+): two columns — status flow on the left (pickup code,
+          timeline, printing progress, activity), order + payment details on
+          the right. Mobile keeps the exact single-column mockup order; the
+          grid only re-flows the SAME sections at lg. */}
+      <div className="mt-5 space-y-4 lg:mt-6 lg:grid lg:grid-cols-2 lg:gap-x-6 lg:gap-y-4 lg:space-y-0">
         {/* ── Pickup code card (digit tiles per the reference) ── */}
         {track.order.pickupCode && !cancelled ? (
           <AppCard>
@@ -603,7 +608,9 @@ export default function TrackOrderPage() {
           </AppCard>
         ) : !track.order.pickupCode ? (
           <AppCard className="p-4" ariaLabel="Order placed">
-            <p className="text-[14px] font-semibold text-[var(--label)]">Order {orderNumber} placed.</p>
+            <p className="text-[14px] font-semibold text-[var(--label)]">
+              {track.order.orderNumber ? `Order ${track.order.orderNumber}` : orderNumber} placed.
+            </p>
             <p className="mt-1 text-[13px] text-[var(--label-2)]">
               Your pickup code will appear here once the order is confirmed.
             </p>
@@ -1069,7 +1076,7 @@ export default function TrackOrderPage() {
         )}
 
         {/* ── Footer links ── */}
-        <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-2 text-[12px] text-[var(--label-2)]">
+        <nav className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-2 text-[12px] text-[var(--label-2)] lg:col-span-2">
           <a href="/orders" className="underline hover:text-[var(--label)]">My orders</a>
           <span aria-hidden="true">·</span>
           <a href="/help" className="underline hover:text-[var(--label)]">Help</a>

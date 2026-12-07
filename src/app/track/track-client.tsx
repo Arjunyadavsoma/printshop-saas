@@ -102,6 +102,7 @@ export function TrackPageClient() {
     <AppScreen
       title="Track order"
       subtitle="Paste your tracking link from your receipt, or enter your order number with the phone you used."
+      desktopWidthClass="lg:max-w-[760px]"
     >
       <AppCard className="mt-5 p-4">
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -155,7 +156,7 @@ export function TrackPageClient() {
         </form>
       </AppCard>
 
-      <div className="mt-4 space-y-4">
+      <div className="mt-4 space-y-4 lg:grid lg:grid-cols-2 lg:gap-4 lg:space-y-0">
         <AppCard>
           <ChevronRow
             href="/orders"

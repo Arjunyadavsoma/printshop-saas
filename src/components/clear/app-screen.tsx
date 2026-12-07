@@ -16,9 +16,14 @@ import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
  *  - an optional large-title block: big bold left-aligned title (28px),
  *    quiet gray subtitle, and an optional top actions row (e.g. the circular
  *    search / filter buttons, or the "< Orders" back row on order tracking)
- *  - the flat ConsumerTabBar pinned to the bottom on EVERY viewport (these
- *    screens have no site header, so the tab bar is the primary navigation
- *    on desktop as well as mobile)
+ *
+ * Responsive faces:
+ *  - Mobile + tablet (< 1024px): the mockup canvas EXACTLY as sent — 640px
+ *    column, flat ConsumerTabBar pinned to the bottom.
+ *  - Desktop (≥ 1024px): a real desktop canvas — the tab bar becomes the
+ *    slim left rail (88px), the column widens (default 1060px, per-page via
+ *    `desktopWidthClass`), paddings breathe, the title steps up to 32px.
+ *    Pages add their own `lg:` grids inside for two-column layouts.
  *
  * Pages opt into the pieces they need; anything they don't pass is omitted
  * exactly as in the mockups (e.g. Scan has no top action, Orders has the
@@ -40,11 +45,25 @@ export interface AppScreenProps {
   titleTrailing?: ReactNode;
   /** Extra className for the scrollable content column. */
   className?: string;
+  /**
+   * Max-width of the desktop canvas (lg+). A full Tailwind literal so the
+   * source scanner sees the candidate, e.g. "lg:max-w-[900px]".
+   * Defaults to "lg:max-w-[1060px]".
+   */
+  desktopWidthClass?: string;
 }
 
-export function AppScreen({ children, topRow, title, subtitle, titleTrailing, className = '' }: AppScreenProps) {
+export function AppScreen({
+  children,
+  topRow,
+  title,
+  subtitle,
+  titleTrailing,
+  className = '',
+  desktopWidthClass = 'lg:max-w-[1060px]',
+}: AppScreenProps) {
   return (
-    <div className="app-screen flex min-h-dvh flex-col bg-[var(--ground)] text-[var(--label)]">
+    <div className="app-screen flex min-h-dvh flex-col bg-[var(--ground)] text-[var(--label)] lg:pl-[88px]">
       <main
         className={[
           'mx-auto w-full max-w-[640px] flex-1 px-4 pt-6',
@@ -52,6 +71,9 @@ export function AppScreen({ children, topRow, title, subtitle, titleTrailing, cl
           // Written as a full literal so Tailwind's source scanner sees the
           // candidate — template interpolation would hide it.
           'pb-[calc(64px+env(safe-area-inset-bottom)+16px)]',
+          // Desktop: no bottom bar (the rail is the nav) — breathe instead.
+          'lg:px-8 lg:pt-10 lg:pb-16',
+          desktopWidthClass,
           className,
         ].join(' ')}
       >
@@ -60,11 +82,13 @@ export function AppScreen({ children, topRow, title, subtitle, titleTrailing, cl
           <div className="flex items-start justify-between gap-3">
             {title && (
               <div className="min-w-0">
-                <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[var(--label)]">
+                <h1 className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[var(--label)] lg:text-[32px]">
                   {title}
                 </h1>
                 {subtitle && (
-                  <p className="mt-1 text-[15px] leading-snug text-[var(--label-2)]">{subtitle}</p>
+                  <p className="mt-1 text-[15px] leading-snug text-[var(--label-2)] lg:text-[16px]">
+                    {subtitle}
+                  </p>
                 )}
               </div>
             )}
