@@ -181,7 +181,7 @@ describe('CSP middleware — Supabase origin in connect-src (ROOT CAUSE FIX)', (
     const { middleware } = await import('@/middleware');
     const { NextRequest } = await import('next/server');
     const req = new NextRequest('http://localhost:3000/');
-    const res = middleware(req);
+    const res = await middleware(req);
     const csp = res.headers.get('Content-Security-Policy') ?? '';
     expect(csp).toContain('https://basemaps.cartocdn.com');
     expect(csp).toContain('https://tiles.basemaps.cartocdn.com');
@@ -198,7 +198,7 @@ describe('CSP middleware — Supabase origin in connect-src (ROOT CAUSE FIX)', (
     const { middleware } = await import('@/middleware');
     const { NextRequest } = await import('next/server');
     const req = new NextRequest('http://localhost:3000/');
-    const res = middleware(req);
+    const res = await middleware(req);
     const csp = res.headers.get('Content-Security-Policy') ?? '';
     expect(csp).toContain('connect-src');
     expect(csp).toContain('https://duyharicyurufmsjyhgs.supabase.co');
@@ -210,7 +210,7 @@ describe('CSP middleware — Supabase origin in connect-src (ROOT CAUSE FIX)', (
     const { middleware } = await import('@/middleware');
     const { NextRequest } = await import('next/server');
     const req = new NextRequest('http://localhost:3000/');
-    const res = middleware(req);
+    const res = await middleware(req);
     const csp = res.headers.get('Content-Security-Policy') ?? '';
     expect(csp).toContain('img-src');
     expect(csp).toContain('https://duyharicyurufmsjyhgs.supabase.co');
@@ -222,7 +222,7 @@ describe('CSP middleware — Supabase origin in connect-src (ROOT CAUSE FIX)', (
     const { middleware } = await import('@/middleware');
     const { NextRequest } = await import('next/server');
     const req = new NextRequest('http://localhost:3000/');
-    const res = middleware(req);
+    const res = await middleware(req);
     const csp = res.headers.get('Content-Security-Policy') ?? '';
     expect(csp).toContain("connect-src 'self' ws: wss:");
     expect(csp).not.toContain('supabase.co');
@@ -234,7 +234,7 @@ describe('CSP middleware — Supabase origin in connect-src (ROOT CAUSE FIX)', (
     const { middleware } = await import('@/middleware');
     const { NextRequest } = await import('next/server');
     const req = new NextRequest('http://localhost:3000/');
-    const res = middleware(req);
+    const res = await middleware(req);
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(res.headers.get('X-Frame-Options')).toBe('DENY');
     expect(res.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
@@ -251,7 +251,7 @@ describe('CSP middleware — Supabase origin in connect-src (ROOT CAUSE FIX)', (
     const { middleware } = await import('@/middleware');
     const { NextRequest } = await import('next/server');
     const req = new NextRequest('http://localhost:3000/');
-    const res = middleware(req);
+    const res = await middleware(req);
     const csp = res.headers.get('Content-Security-Policy') ?? '';
     // Should not crash + should not include the invalid URL
     expect(csp).toContain("connect-src 'self' ws: wss:");

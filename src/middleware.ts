@@ -1,4 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { verifyAdminToken } from '@/lib/admin-auth/token';
+import { ADMIN_SESSION_COOKIE, ADMIN_AUTH_SCREEN_PATHS } from '@/lib/admin-auth/constants';
 
 /**
  * Security headers middleware (spec §4.6).
@@ -28,13 +30,46 @@ import { NextResponse, type NextRequest } from 'next/server';
  * dashboard + DNSHE `clerk` CNAME → frontend-api.clerk.services). If the
  * custom domain ever changes, update CLERK_FRONTEND_API_ORIGIN below.
  */
-export function middleware(req: NextRequest) {
+export async function middleware(req: NextRequest) {
   // AUDIT P1-7: /dev/* pages were publicly reachable on production (a
   // statically prerendered page never reaches a layout-level gate, so the
   // gate lives here at the request layer — the one place static output
   // cannot bypass). Fail closed like requireDev().
   if (req.nextUrl.pathname.startsWith('/dev') && process.env.NODE_ENV !== 'development') {
     return new NextResponse('Not available', { status: 404 });
+  }
+
+  // ── Admin console gate (2FA session cookie required) ─────────────
+  // Every /admin/* page EXCEPT the auth screens requires a signed admin
+  // session cookie here — a fast, DB-free signature + expiry check
+  // (WebCrypto HMAC, Edge-safe). Direct URL access redirects server-side
+  // BEFORE any console HTML is served. The full DB-backed validation
+  // (revocation, user state) happens in the admin layout session ping and
+  // in EVERY admin API route — layered defence, documented in
+  // docs/admin-authentication-security.md.
+  const pathname = req.nextUrl.pathname;
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) {
+    const isAuthScreen =
+      pathname === '/admin/login' ||
+      (pathname.startsWith('/admin/login/') && ADMIN_AUTH_SCREEN_PATHS.includes(pathname));
+    if (!isAuthScreen) {
+      let sessionOk = false;
+      try {
+        const cookie = req.cookies.get(ADMIN_SESSION_COOKIE)?.value;
+        sessionOk = (await verifyAdminToken(cookie ?? null, 'admin_session')) !== null;
+      } catch {
+        // Secret misconfiguration (e.g. ADMIN_SESSION_SECRET missing in
+        // production) — fail CLOSED: no console access without verifiable
+        // sessions.
+        sessionOk = false;
+      }
+      if (!sessionOk) {
+        const url = req.nextUrl.clone();
+        url.pathname = '/admin/login';
+        url.search = '';
+        return NextResponse.redirect(url);
+      }
+    }
   }
 
   const res = NextResponse.next();

@@ -179,7 +179,7 @@ export default function AuthLoginPage() {
             Shopkeeper portal
           </Link>
           <Link href="/admin/login" className="au-btn au-btn-light" style={{ textDecoration: 'none' }}>
-            Admin portal
+            Admin login
           </Link>
         </div>
       </form>

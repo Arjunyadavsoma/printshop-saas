@@ -330,6 +330,20 @@ export default function ShopLoginPage() {
             Open the customer app →
           </Link>
         </p>
+
+        {/* Platform admin entry — the dedicated two-step (password +
+            Microsoft Authenticator) admin login. Ordinary shopkeeper
+            credentials cannot sign in there, and admin credentials never
+            work on this page. */}
+        <p className="mt-3 text-center text-[12px] text-[var(--shop-ink-3)]">
+          Platform admin?{' '}
+          <Link
+            href="/admin/login"
+            className="font-medium text-[var(--shop-accent)] hover:underline"
+          >
+            Admin login →
+          </Link>
+        </p>
       </main>
     </div>
   );

@@ -154,6 +154,93 @@ model PlatformSetting {
   updatedAt DateTime @updatedAt
 }
 
+// ─── Platform admin authentication (single-admin + TOTP 2FA) ─────────
+// Implements the dedicated admin authentication chain: password step 1,
+// Microsoft Authenticator (RFC 6238 TOTP) step 2, encrypted TOTP secret
+// storage, hashed single-use backup codes, short-lived pending-2FA
+// challenges and revocable server-side sessions. See
+// docs/admin-authentication-security.md.
+//
+// Exactly ONE AdminMfa row exists per administrator (currently a single
+// authorized account, enforced server-side by src/lib/admin-auth/identity.ts).
+// The TOTP secret is stored ONLY as AES-256-GCM ciphertext (totpSecretEnc);
+// `enrolledAt` is null until the administrator has scanned the QR code and
+// verified a live code — until then logins take the enrollment path.
+// `lastTotpCounter` is the highest verified TOTP timestep and provides OTP
+// replay prevention (a code/time-step already accepted is never accepted
+// again, including across the ±1 verification window).
+// Lockout state lives here so it survives restarts and cannot be bypassed
+// by clearing a cache.
+model AdminMfa {
+  id               String    @id @default(uuid())
+  userId           String    @unique
+  // Optional username alias (normalized lowercase). Login accepts EITHER
+  // the authorized email OR this username — both resolve to the same row.
+  username         String?   @unique
+  totpSecretEnc    String? // AES-256-GCM ciphertext of the base32 TOTP secret
+  enrolledAt       DateTime? // set only after a successful first verification
+  lastTotpCounter  Int? // highest verified TOTP timestep (replay prevention)
+  failedOtpCount   Int       @default(0)
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+// Single-use backup codes. Only a SHA-256 hash of the normalized code is
+// stored; `usedAt` is set atomically on redemption (single-use). Generated
+// once at enrollment (10 codes); never displayed again after first reveal.
+model AdminBackupCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String // sha256 hex of the normalized code
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@unique([userId, codeHash])
+  @@index([userId])
+}
+
+// Short-lived, restricted pending-2FA authentication challenge. Created
+// after a SUCCESSFUL password verification; grants access ONLY to the
+// OTP verification / enrollment endpoints — never to the admin console.
+// tokenHash is a SHA-256 of the bearer challenge token handed to the
+// client (the raw token is never stored). Five wrong OTP attempts consume
+// the challenge; expiry is enforced both in the signed token and here.
+model AdminAuthChallenge {
+  id         String    @id @default(uuid())
+  userId     String
+  purpose    String // 'verify' (2nd factor of a normal login) | 'enroll' (first-time setup)
+  tokenHash  String    @unique
+  attempts   Int       @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// Server-side admin sessions (the 'fully authenticated' state, issued ONLY
+// after password + TOTP/backup-code verification). The browser holds a
+// signed, HTTP-only cookie whose jti is this row's id; revocation is a DB
+// delete/update (logout, password change), so a stolen cookie dies with the
+// session. No admin JWT is ever issued to localStorage by this flow.
+model AdminSession {
+  id        String    @id @default(uuid()) // jti embedded in the signed cookie token
+  userId    String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  ip        String?
+  userAgent String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
 // ─── Customer accounts (consumer Google sign-in) ────────────────────────
 // A customer account is a SEPARATE table from `User` on purpose — never
 // a `User` row with role `customer`:

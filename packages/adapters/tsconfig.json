@@ -14,7 +14,8 @@
     "isolatedModules": true,
     "paths": {
       "@platform/core": ["../core/src/index.ts"],
-      "@platform/core/*": ["../core/src/*"]
+      "@platform/core/*": ["../core/src/*"],
+      "@/*": ["../../src/*"]
     }
   },
   "include": ["src/**/*.ts"]

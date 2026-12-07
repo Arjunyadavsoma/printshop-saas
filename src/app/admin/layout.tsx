@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -71,67 +71,92 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+type SessionState =
+  | { status: 'checking' }
+  | { status: 'authenticated'; email: string }
+  | { status: 'unauthenticated' };
+
 /**
  * Shared layout for every /admin/* page.
  *
+ * AUTHENTICATION (2FA flow): the admin console is gated by the
+ * DB-backed, HTTP-only session cookie issued ONLY after password +
+ * Microsoft Authenticator verification (see /api/v1/admin-auth/*). On
+ * mount this layout pings GET /api/v1/admin-auth/session — a
+ * server-verified check (signature + revocation + user state) — instead
+ * of trusting a localStorage role flag. The Edge middleware additionally
+ * redirects unauthenticated /admin/* page requests before any HTML is
+ * served. Console data APIs enforce the same session server-side via the
+ * withAuth / withAdminGate cookie fallback.
+ *
  * - Wraps every admin page in the Square UI `AppShell` (sidebar + topbar +
  *   footer) using admin-specific navigation.
- * - On mount, checks the persisted auth: no token or non-admin role → redirect
- *   to /admin/login (the login page itself bypasses the chrome via path check).
  * - On mobile the sidebar collapses into a Sheet drawer handled by AppShell.
- *
- * The auth gate logic is identical to the previous inline-chrome layout — only
- * the shell markup has changed.
  */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const api = useApiClient();
   const router = useRouter();
   const pathname = usePathname();
+  const [session, setSession] = useState<SessionState>({ status: 'checking' });
 
-  const isLoginRoute = pathname === '/admin/login';
+  // The login flow's own screens render bare (no chrome, no gate).
+  const isAuthScreen = pathname === '/admin/login' || pathname.startsWith('/admin/login/');
 
-  // Auth gate — runs once the localStorage read has settled.
+  // Session gate — server-verified. Re-runs on path change so a session
+  // revoked mid-visit (password rotation elsewhere, logout in another tab)
+  // ejects the console on the next navigation.
   useEffect(() => {
-    if (!api.ready) return;
-    if (isLoginRoute) return; // login page renders without auth
-    if (!api.token || api.role !== 'admin') {
-      router.replace('/admin/login');
-    }
-  }, [api.ready, api.token, api.role, isLoginRoute, router]);
+    if (isAuthScreen) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/v1/admin-auth/session', { cache: 'no-store' });
+        if (cancelled) return;
+        if (res.ok) {
+          const json = (await res.json()) as { data?: { email?: string } };
+          setSession({ status: 'authenticated', email: json.data?.email ?? '' });
+        } else {
+          setSession({ status: 'unauthenticated' });
+          router.replace('/admin/login');
+        }
+      } catch {
+        if (!cancelled) {
+          setSession({ status: 'unauthenticated' });
+          router.replace('/admin/login');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthScreen, pathname, router]);
 
   async function handleLogout() {
-    // H16: revoke the refresh-token jti server-side BEFORE clearing client
-    // state. Best-effort — logout() swallows network errors and always
-    // calls clearAuth().
-    await api.logout();
+    // Revoke the DB-backed session server-side, then clear any stale
+    // client auth state and return to the admin login.
+    try {
+      await fetch('/api/v1/admin-auth/logout', { method: 'POST', keepalive: true });
+    } catch {
+      // Network failure — the cookie remains but the redirect lands on
+      // the login screen; the session row expires server-side regardless.
+    }
+    api.clearAuth();
     router.replace('/admin/login');
   }
 
-  // Login page renders bare — no sidebar, no top bar.
-  if (isLoginRoute) {
+  // Auth screens render bare — no sidebar, no top bar.
+  if (isAuthScreen) {
     return <div className="min-h-screen bg-page">{children}</div>;
   }
 
-  // While the auth state is hydrating, show a quiet placeholder instead of
-  // flashing the chrome before the redirect fires.
-  if (!api.ready) {
+  // While the session is being verified, show a quiet placeholder instead
+  // of flashing the chrome before the gate settles.
+  if (session.status !== 'authenticated') {
     return (
       <div className="flex min-h-screen items-center justify-center bg-page text-muted-foreground">
         <div className="flex items-center gap-2 text-sm">
           <ShieldCheck className="h-4 w-4 animate-pulse" aria-hidden="true" />
-          Verifying admin session…
-        </div>
-      </div>
-    );
-  }
-
-  // If the auth check failed, render nothing (redirect is in-flight).
-  if (!api.token || api.role !== 'admin') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-page text-muted-foreground">
-        <div className="flex items-center gap-2 text-sm">
-          <LogOut className="h-4 w-4" aria-hidden="true" />
-          Redirecting to login…
+          {session.status === 'checking' ? 'Verifying admin session…' : 'Redirecting to login…'}
         </div>
       </div>
     );

@@ -55,6 +55,7 @@ import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { rateLimit } from '@/lib/api/rate-limit';
 import { fail, toAppError, requestId, logRequest } from '@/lib/api/envelope';
+import { resolveAdminSession } from '@/lib/admin-auth/session';
 
 // ── Permission registry ──────────────────────────────────────────────────
 //
@@ -363,28 +364,47 @@ function withAdminGate<P extends RouteParams = RouteParams>(
     try {
       container = getContainer();
 
-      // ── 1. Bearer token ──
+      // ── 1. Credential resolution: Bearer token OR admin session cookie ──
+      // Admins authenticated through the 2FA flow hold a signed, HTTP-only
+      // session cookie (src/lib/admin-auth/session.ts) — that is now the
+      // PRIMARY admin credential. A Bearer JWT is still accepted for
+      // compatibility, but no new password-only admin JWT can be minted
+      // (the env-admin branch was removed from /api/v1/auth/login and the
+      // refresh route refuses admin roles).
+      let user: User | null = null;
+
       const header = req.headers.get('authorization') ?? '';
       const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-      if (!token) throw new UnauthorizedError('Missing bearer token');
 
-      // ── 2. Server-side JWT verification ──
-      const claims = await container.auth.verifyAccessToken(token);
-      if (!claims) throw new UnauthorizedError('Invalid or expired token');
-      if (claims.role !== 'admin') {
-        throw new AppError(`Role '${claims.role}' is not permitted`, 'FORBIDDEN', 403);
+      if (token) {
+        // ── 2. Server-side JWT verification ──
+        const claims = await container.auth.verifyAccessToken(token);
+        if (claims) {
+          if (claims.role !== 'admin') {
+            throw new AppError(`Role '${claims.role}' is not permitted`, 'FORBIDDEN', 403);
+          }
+          const byToken = await repos.users.findById(claims.sub);
+          if (byToken) {
+            // ── Stale-token defense (admin shopId is always null) ──
+            if (claims.shopId !== byToken.shopId) {
+              throw new UnauthorizedError('Token shop scope is stale');
+            }
+            user = byToken;
+          }
+        }
       }
 
-      // ── 3. Resolve the user row (the admin principal is a REAL row — see
-      // the module header: the env login bootstraps it) ──
-      const user = await repos.users.findById(claims.sub);
-      if (!user) throw new UnauthorizedError('User no longer exists');
+      if (!user) {
+        // ── 2b. Admin session cookie (fully authenticated 2FA session) ──
+        // resolveAdminSession verifies: signature + expiry, DB revocation,
+        // live admin user row, and (for mutations) the Origin/Referer CSRF
+        // check. Returns null for ANY failure.
+        const principal = await resolveAdminSession(req);
+        if (principal) user = principal.user;
+      }
 
-      // ── 4. Stale-token defense (same check as withAuth; for admins both
-      // sides are null — a token that somehow carries a shop scope is
-      // rejected) ──
-      if (claims.shopId !== user.shopId) {
-        throw new UnauthorizedError('Token shop scope is stale');
+      if (!user) {
+        throw new UnauthorizedError('Missing or invalid admin credentials');
       }
 
       // ── 5. Admin role gate on the CURRENT row (the JWT said admin, but

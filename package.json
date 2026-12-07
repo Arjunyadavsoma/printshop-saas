@@ -24,6 +24,8 @@
     "prisma:validate": "prisma validate",
     "prisma:migrate:deploy": "prisma migrate deploy",
     "db:seed": "bun prisma/seed.ts",
+    "admin:provision": "bun scripts/admin-provision.ts",
+    "admin:rotate-password": "bun scripts/admin-rotate-password.ts",
     "test:audit": "playwright test tests/smoke-public.spec.ts tests/payment-utr.spec.ts --project=mobile-360"
   },
   "dependencies": {

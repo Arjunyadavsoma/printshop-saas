@@ -269,7 +269,7 @@ describe('CSP middleware — PrintLatch agent origin', () => {
     const { middleware } = await import('@/middleware');
     const { NextRequest } = await import('next/server');
     const req = new NextRequest('http://localhost:3000/');
-    const res = middleware(req);
+    const res = await middleware(req);
     const csp = res.headers.get('Content-Security-Policy') ?? '';
     expect(csp).toContain('http://127.0.0.1:32191');
   });

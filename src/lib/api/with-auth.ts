@@ -6,6 +6,7 @@ import { ok, fail, toAppError, requestId, logRequest } from './envelope';
 import { rateLimit, rateKey } from './rate-limit';
 import { AppError, ForbiddenError, UnauthorizedError } from '@platform/core/errors';
 import type { UserRole, User, CustomerAccount, PrintAgent } from '@platform/core/domain';
+import { resolveAdminSession } from '@/lib/admin-auth/session';
 
 /** Time + log a handler call, set the X-Request-Id response header. */
 async function timed<P>(
@@ -112,6 +113,12 @@ type AuthHandler<P extends RouteParams> = (
  * Wrap a route handler with JWT auth + optional role enforcement. The
  * resolved principal's `shopId` is the tenant scope — every downstream
  * query MUST filter by it. If the role isn't allowed, 403.
+ *
+ * ADMIN SESSION FALLBACK (2FA flow): when the route allows the 'admin'
+ * role and no valid Bearer credential is present, the request may
+ * authenticate via the signed, DB-backed admin session cookie issued by
+ * /api/v1/admin-auth/* (password + TOTP verified). The cookie path grants
+ * ONLY the admin role — a shopkeeper route never accepts it.
  */
 export function withAuth<P extends RouteParams = RouteParams>(
   handler: AuthHandler<P>,
@@ -126,31 +133,61 @@ export function withAuth<P extends RouteParams = RouteParams>(
       container = getContainer();
       const header = req.headers.get('authorization') ?? '';
       const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-      if (!token) throw new UnauthorizedError('Missing bearer token');
 
-      const claims = await container.auth.verifyAccessToken(token);
-      if (!claims) throw new UnauthorizedError('Invalid or expired token');
-      if (allowedRoles && !allowedRoles.includes(claims.role)) {
-        throw new ForbiddenError(`Role '${claims.role}' is not permitted`);
+      let principal: Principal | null = null;
+      let forbiddenRole: string | null = null;
+
+      if (token) {
+        const claims = await container.auth.verifyAccessToken(token);
+        if (claims) {
+          if (allowedRoles && !allowedRoles.includes(claims.role)) {
+            forbiddenRole = claims.role; // surface as 403 if nothing else authenticates
+          } else {
+            const user = await repos.users.findById(claims.sub);
+            if (user) {
+              // If the JWT's shopId disagrees with the user's current shopId,
+              // reject — defends against stale tokens after a shop reassignment.
+              if (claims.shopId === user.shopId) {
+                principal = {
+                  userId: user.id,
+                  shopId: user.shopId,
+                  role: user.role,
+                  email: user.email,
+                  user,
+                };
+              }
+            }
+          }
+        }
       }
 
-      const user = await repos.users.findById(claims.sub);
-      if (!user) throw new UnauthorizedError('User no longer exists');
-
-      // If the JWT's shopId disagrees with the user's current shopId, reject
-      // — defends against stale tokens after a shop reassignment.
-      if (claims.shopId !== user.shopId) {
-        throw new UnauthorizedError('Token shop scope is stale');
+      if (!principal && (!allowedRoles || allowedRoles.includes('admin'))) {
+        // Admin session cookie fallback — the 2FA-authenticated admin
+        // (signed HTTP-only cookie + DB-backed revocation + CSRF origin
+        // check for mutations). Grants ONLY the admin role.
+        const admin = await resolveAdminSession(req);
+        if (admin) {
+          principal = {
+            userId: admin.user.id,
+            shopId: admin.user.shopId,
+            role: admin.user.role,
+            email: admin.user.email,
+            user: admin.user,
+          };
+        }
       }
 
-      const principal: Principal = {
-        userId: user.id,
-        shopId: user.shopId,
-        role: user.role,
-        email: user.email,
-        user,
-      };
-      return await timed(req, () => handler(req, ctx, principal));
+      if (!principal) {
+        if (forbiddenRole) {
+          throw new ForbiddenError(`Role '${forbiddenRole}' is not permitted`);
+        }
+        throw new UnauthorizedError('Missing or invalid bearer token');
+      }
+      if (allowedRoles && !allowedRoles.includes(principal.role)) {
+        throw new ForbiddenError(`Role '${principal.role}' is not permitted`);
+      }
+
+      return await timed(req, () => handler(req, ctx, principal!));
     } catch (cause) {
       const res = fail(toAppError(cause));
       const rid = requestId(req);
