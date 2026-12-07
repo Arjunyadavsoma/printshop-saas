@@ -11,8 +11,17 @@
  * Actions (all real):
  *   - Confirm per payment → POST /api/v1/shops/me/orders/{id}/confirm-payment
  *     { action: 'confirm', method: 'upi' } (inline, no navigation needed).
- *   - Confirm all (desktop) → confirms every pending row, one call each,
- *     then reloads; failures are reported per-order.
+ *   - Counter payment (orders with NO submitted payment) → the customer
+ *     placed the order but never submitted a UPI payment (no payment
+ *     record exists — confirm would 404). The row offers "Counter payment"
+ *     instead of "Confirm": it submits a counter_cash payment through the
+ *     SAME public pipeline the walk-in flow uses (POST /o/{token}/payment
+ *     { method: 'counter_cash' }), then confirms it — one tap, matching
+ *     how the walk-in page handles the identical situation.
+ *   - Confirm all (desktop) → confirms every pending row that HAS a
+ *     submitted payment (UTR present), one call each, then reloads;
+ *     failures are reported per-order. Counter-payment rows are skipped —
+ *     taking cash payments in bulk without cash in hand is unsafe.
  *   - "Amount differs": NOT implemented — the order record carries no
  *     paid-amount field (only the order total + the UTR), so a mismatch
  *     cannot be detected from the API. The footnote says so, and the
@@ -162,16 +171,51 @@ export default function ShopPaymentsPage() {
       setActionError(null);
       setActionOk(null);
       try {
+        // No submitted payment → counter-payment flow (same pipeline as
+        // walk-in): submit the counter_cash payment first, then confirm.
+        if (!o.paymentUtr) {
+          if (o.totalAmountPaise <= 0) {
+            setActionError(
+              'This order has no amount to take yet — the customer has not added any files. Open it from Orders to see what is missing.',
+            );
+            return;
+          }
+          const submitR = await fetch(`/api/v1/o/${o.customerToken}/payment`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              method: 'counter_cash',
+              declaredAmountPaise: o.totalAmountPaise,
+            }),
+          });
+          if (!submitR.ok) {
+            // Surface the API's reason (e.g. "Amount must be positive.")
+            // instead of a generic failure.
+            let reason = 'Could not record the counter payment.';
+            try {
+              const body = (await submitR.json()) as { error?: { message?: string } };
+              if (body?.error?.message) reason = body.error.message;
+            } catch {
+              // keep the generic reason
+            }
+            setActionError(`${reason} Ask the customer to submit payment from their tracking page, or retry.`);
+            return;
+          }
+        }
         const r = await api.request<{ error?: { message?: string } }>(
           'POST',
           `/api/v1/shops/me/orders/${o.id}/confirm-payment`,
-          { body: { action: 'confirm', method: 'upi' } },
+          { body: { action: 'confirm', method: o.paymentUtr ? 'upi' : 'counter_cash' } },
         );
         if (r.status >= 400) {
           setActionError(r.data?.error?.message ?? `Could not confirm (HTTP ${r.status}).`);
           return;
         }
-        setActionOk(`Confirmed ${formatINRFromPaise(o.totalAmountPaise)} for ${o.customerPhone ?? 'the customer'}.`);
+        setActionOk(
+          o.paymentUtr
+            ? `Confirmed ${formatINRFromPaise(o.totalAmountPaise)} for ${o.customerPhone ?? 'the customer'}.`
+            : `Counter payment of ${formatINRFromPaise(o.totalAmountPaise)} recorded and confirmed.`,
+        );
         await load();
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'Network error');
@@ -183,13 +227,16 @@ export default function ShopPaymentsPage() {
   );
 
   const confirmAll = useCallback(async () => {
-    if (pending.length === 0) return;
+    // Only orders WITH a submitted payment (UTR) are bulk-confirmed —
+    // counter-payment rows need the cash in hand, so they stay individual.
+    const withUtr = pending.filter((o) => Boolean(o.paymentUtr));
+    if (withUtr.length === 0) return;
     setConfirmingAll(true);
     setConfirmAllDone(0);
     setActionError(null);
     setActionOk(null);
     const failures: string[] = [];
-    for (const o of pending) {
+    for (const o of withUtr) {
       try {
         const r = await api.request<{ error?: { message?: string } }>(
           'POST',
@@ -205,7 +252,7 @@ export default function ShopPaymentsPage() {
     await load();
     setConfirmingAll(false);
     if (failures.length === 0) {
-      setActionOk(`Confirmed all ${pending.length} payment${pending.length === 1 ? '' : 's'}.`);
+      setActionOk(`Confirmed all ${withUtr.length} payment${withUtr.length === 1 ? '' : 's'}.`);
     } else {
       setActionError(
         `Could not confirm ${failures.length} payment${failures.length === 1 ? '' : 's'}: ${failures.join(', ')}. The rest were confirmed.`,
@@ -219,14 +266,14 @@ export default function ShopPaymentsPage() {
     <div className="flex flex-col gap-4">
       <ShopPageHeader
         title="Payments"
-        description="Confirm UPI payments against the UTR the customer entered."
+        description="Confirm UPI payments against the UTR the customer entered, or take a counter payment."
         actions={
-          pending.length > 0 ? (
+          pending.some((o) => Boolean(o.paymentUtr)) ? (
             <TintedButton disabled={confirmingAll} onClick={() => void confirmAll()}>
               <CheckCheck className="size-4" aria-hidden="true" />
               {confirmingAll
-                ? `Confirming… (${confirmAllDone}/${pending.length})`
-                : `Confirm all (${pending.length})`}
+                ? `Confirming… (${confirmAllDone}/${pending.filter((o) => Boolean(o.paymentUtr)).length})`
+                : `Confirm all (${pending.filter((o) => Boolean(o.paymentUtr)).length})`}
             </TintedButton>
           ) : undefined
         }
@@ -289,6 +336,7 @@ export default function ShopPaymentsPage() {
           rows.map((o) => {
             const status = paymentStatus(o);
             const last4 = o.paymentUtr ? o.paymentUtr.slice(-4) : null;
+            const needsCounter = status === 'pending' && !o.paymentUtr;
             return (
               <div
                 key={o.id}
@@ -299,7 +347,11 @@ export default function ShopPaymentsPage() {
                     {o.customerPhone ?? 'Walk-in'}, {formatINRFromPaise(o.totalAmountPaise)}
                   </span>
                   <span className="block truncate text-sm text-[var(--label-2)]">
-                    {last4 ? `UTR ending ${last4}, ` : ''}
+                    {last4
+                      ? `UTR ending ${last4}, `
+                      : needsCounter
+                        ? 'No payment submitted — take at counter, '
+                        : ''}
                     {timeAgoShort(status === 'pending' ? o.createdAt : (o.paidAt ?? o.createdAt))}
                     {status === 'failed' ? ' · Rejected' : ''}
                     {status === 'refunded' ? ' · Refunded' : ''}
@@ -310,9 +362,18 @@ export default function ShopPaymentsPage() {
                     size="compact"
                     disabled={confirmingId === o.id || confirmingAll}
                     onClick={() => void confirmOne(o)}
+                    title={
+                      needsCounter
+                        ? 'Record a counter cash payment and confirm this order'
+                        : 'Confirm the UPI payment the customer submitted'
+                    }
                   >
                     <Check className="size-4" aria-hidden="true" />
-                    {confirmingId === o.id ? 'Confirming…' : 'Confirm'}
+                    {confirmingId === o.id
+                      ? 'Confirming…'
+                      : needsCounter
+                        ? 'Counter payment'
+                        : 'Confirm'}
                   </PrimaryButton>
                 ) : (
                   <StatusPill status="ready" label="Paid" />
