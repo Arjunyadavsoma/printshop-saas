@@ -96,7 +96,7 @@ const structuredData = {
 
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-white lg:pl-[88px]">
+    <div className="flex min-h-screen flex-col bg-white">
       <script
         type="application/ld+json"
         // Static, developer-authored JSON — no user input is interpolated.
@@ -131,9 +131,9 @@ export default function HomePage() {
       <SiteFooter />
       {/* Mobile bottom navigation, same as every other consumer page.
           The footer already carries 84px of bottom padding on mobile,
-          so it clears the 64px tab bar. Desktop: the same five tabs as
-          the slim left rail, consistent with every app screen. */}
-      <ConsumerTabBar desktopVisible />
+          so it clears the 64px tab bar. Desktop: the MarketingHeader
+          above is the horizontal top nav — no second header needed. */}
+      <ConsumerTabBar />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { type ReactNode } from 'react';
 import { AppBar } from './app-bar';
 import { PriceBar } from './price-bar';
+import { ConsumerDesktopHeader } from './consumer-desktop-header';
 import { ConsumerTabBar } from './consumer-tab-bar';
 import { type ReactNode as RN } from 'react';
 
@@ -12,13 +13,12 @@ import { type ReactNode as RN } from 'react';
  * Mobile (< 1024px): AppBar (shop name + open/closed + help) + single column
  *   with sticky frosted bottom PriceBar + persistent ConsumerTabBar
  *   (Home · Shops · Scan · Orders · Account) on every consumer screen.
- * Desktop (≥ 1024px): the same ConsumerTabBar as the slim 88px left rail
- *   (identical desktop navigation to every consumer app screen) + optional
- *   two-pane layout (left content, right sticky sidebar), content max 1120px,
- *   canvas padded left (`lg:pl-[88px]`) so nothing hides behind the rail.
- *   The AppBar stays at the top of the content column and coexists with
- *   the rail (it carries the shop identity + back button, not the five
- *   app tabs).
+ * Desktop (≥ 1024px): the ConsumerDesktopHeader (sticky horizontal top nav
+ *   with the five app tabs + account actions) + optional two-pane layout
+ *   (left content, right sticky sidebar), content max 1120px. The AppBar
+ *   stays at the top of the content column (mobile-only on destination
+ *   pages; flow pages with onBack keep it on every viewport) and carries
+ *   the shop identity + back button, not the five app tabs.
  *
  * No hamburger. One primary action per screen.
  */
@@ -42,7 +42,8 @@ interface CustomerShellProps {
 
 export function CustomerShell({ shopName, status, subtitle, children, sidebar, priceBar, onBack }: CustomerShellProps) {
   return (
-    <div className="rv min-h-[100dvh] bg-[var(--ground)] lg:pl-[88px]">
+    <div className="rv min-h-[100dvh] bg-[var(--ground)]">
+      <ConsumerDesktopHeader />
       {/* AppBar — mobile-only on destination pages; flow pages (onBack)
           keep it on every viewport. On desktop it coexists with the rail
           (identity/back at the top of the content column). */}
@@ -82,9 +83,9 @@ export function CustomerShell({ shopName, status, subtitle, children, sidebar, p
         </div>
       )}
 
-      {/* Persistent navigation on every consumer screen: flat bottom bar
-          on mobile, the slim left rail on desktop. */}
-      <ConsumerTabBar desktopVisible />
+      {/* Persistent navigation: flat bottom bar on mobile; the
+          ConsumerDesktopHeader above is the desktop top nav. */}
+      <ConsumerTabBar />
     </div>
   );
 }

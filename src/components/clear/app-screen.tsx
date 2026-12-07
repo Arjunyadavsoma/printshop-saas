@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { ConsumerDesktopHeader } from '@/components/clear/consumer-desktop-header';
 import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
 
 /**
@@ -20,10 +21,10 @@ import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
  * Responsive faces:
  *  - Mobile + tablet (< 1024px): the mockup canvas EXACTLY as sent — 640px
  *    column, flat ConsumerTabBar pinned to the bottom.
- *  - Desktop (≥ 1024px): a real desktop canvas — the tab bar becomes the
- *    slim left rail (88px), the column widens (default 1060px, per-page via
- *    `desktopWidthClass`), paddings breathe, the title steps up to 32px.
- *    Pages add their own `lg:` grids inside for two-column layouts.
+ *  - Desktop (≥ 1024px): the ConsumerDesktopHeader (sticky horizontal top
+ *    nav) + a real desktop canvas — the column widens (default 1060px,
+ *    per-page via `desktopWidthClass`), paddings breathe, the title steps
+ *    up to 32px. Pages add their own `lg:` grids inside for two-column layouts.
  *
  * Pages opt into the pieces they need; anything they don't pass is omitted
  * exactly as in the mockups (e.g. Scan has no top action, Orders has the
@@ -63,7 +64,8 @@ export function AppScreen({
   desktopWidthClass = 'lg:max-w-[1060px]',
 }: AppScreenProps) {
   return (
-    <div className="app-screen flex min-h-dvh flex-col bg-[var(--ground)] text-[var(--label)] lg:pl-[88px]">
+    <div className="app-screen flex min-h-dvh flex-col bg-[var(--ground)] text-[var(--label)]">
+      <ConsumerDesktopHeader />
       <main
         className={[
           'mx-auto w-full max-w-[640px] flex-1 px-4 pt-6',
@@ -71,8 +73,8 @@ export function AppScreen({
           // Written as a full literal so Tailwind's source scanner sees the
           // candidate — template interpolation would hide it.
           'pb-[calc(64px+env(safe-area-inset-bottom)+16px)]',
-          // Desktop: no bottom bar (the rail is the nav) — breathe instead.
-          'lg:px-8 lg:pt-10 lg:pb-16',
+          // Desktop: no bottom bar — breathe instead (header is sticky above).
+          'lg:px-8 lg:pt-8 lg:pb-16',
           desktopWidthClass,
           className,
         ].join(' ')}
@@ -97,7 +99,7 @@ export function AppScreen({
         )}
         {children}
       </main>
-      <ConsumerTabBar desktopVisible />
+      <ConsumerTabBar />
     </div>
   );
 }
