@@ -175,21 +175,25 @@ model PlatformSetting {
 // a shopkeeper sees under /shop/customers. That model is unrelated to
 // sign-in; this one is the consumer's Google account.
 //
-// Customers have no password and no shop: Google sign-in IS the signup
-// (Clerk SSO creates the row on first sign-in, exactly like the
-// shopkeeper flow). `name`/`phone` are filled from the Clerk profile
-// when available and editable via PATCH /api/v1/customer/me — the
-// checkout form prefills them. Guest ordering is untouched: an order
-// only gains a `customerId` when it is placed while signed in.
+// Customers' primary sign-in is Google (Clerk SSO creates the row on
+// first sign-in, exactly like the shopkeeper flow). Email + password is
+// the SECONDARY path (2026-12-07 account-separation work):
+// `passwordHash` holds the CUSTOMER password hash (null for Google-only
+// accounts) and is completely independent of any shopkeeper `User`
+// password. `name`/`phone` are filled from the Clerk profile when
+// available and editable via PATCH /api/v1/customer/me — the checkout
+// form prefills them. Guest ordering is untouched: an order only gains
+// a `customerId` when it is placed while signed in.
 model CustomerAccount {
-  id        String   @id @default(uuid())
-  email     String   @unique
-  name      String?
-  phone     String?
-  clerkId   String?  @unique // Clerk user id (user_…) when linked to Clerk sign-in
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-  orders    Order[]
+  id            String   @id @default(uuid())
+  email         String   @unique
+  name          String?
+  phone         String?
+  clerkId       String?  @unique // Clerk user id (user_…) when linked to Clerk sign-in
+  passwordHash  String? // Customer email+password hash (null = Google-only account)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  orders        Order[]
 
   @@index([clerkId])
 }

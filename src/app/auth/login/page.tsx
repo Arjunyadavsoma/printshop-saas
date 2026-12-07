@@ -73,9 +73,17 @@ export default function AuthLoginPage() {
     setSubmitting(true);
     setError(null);
     try {
+      // ACCOUNT SEPARATION (2026-12-07): this page signs in CUSTOMERS ONLY,
+      // via the dedicated customer endpoint. The old form posted to
+      // /api/v1/auth/login — the SHOKEEPER endpoint — so a shopkeeper
+      // signing in here landed in the shopkeeper portal straight from the
+      // consumer app (the "combined accounts" problem). The customer
+      // endpoint reads only the CustomerAccount table: shopkeeper
+      // credentials simply fail with "Invalid email or password" here, and
+      // customer credentials can never open the shopkeeper portal.
       const r = await api.request<{ success?: boolean; data?: LoginResponse; error?: { message?: string } }>(
         'POST',
-        '/api/v1/auth/login',
+        '/api/v1/auth/customer/login',
         { body: { email: email.trim(), password } },
       );
       const inner = r.data?.data;
@@ -84,17 +92,13 @@ export default function AuthLoginPage() {
         setError(msg);
         return;
       }
-      const role = inner.user?.role ?? 'owner';
+      const role = inner.user?.role ?? 'customer';
       api.setAuth(inner.accessToken, inner.refreshToken ?? '', role, inner.user?.email ?? email.trim());
 
-      // Role-aware redirect — the explicit differentiation the user asked
-      // for: a customer signing in by email lands on the consumer home
-      // (shops); a shopkeeper/staff lands on the shop dashboard; an admin
-      // lands on the platform admin portal. (Customers normally sign in
-      // with Google via /profile?signin=1, but this path is defensive for
-      // any customer who authenticates by email.)
-      const dest = role === 'admin' ? '/admin' : role === 'customer' ? '/' : '/shop/dashboard';
-      router.replace(`/auth/success?email=${encodeURIComponent(inner.user?.email ?? email.trim())}&role=${role}&next=${encodeURIComponent(dest)}`);
+      // Customers land on the consumer home. The consumer page NEVER
+      // redirects to /shop/dashboard or /admin — see the separation note
+      // above.
+      router.replace(`/auth/success?email=${encodeURIComponent(inner.user?.email ?? email.trim())}&role=${role}&next=${encodeURIComponent('/')}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error — check your connection and try again.');
     } finally {

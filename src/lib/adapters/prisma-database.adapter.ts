@@ -44,6 +44,50 @@ type PrismaDelegate = {
 
 const ROLLBACK_SENTINEL = '__ROLLBACK__';
 
+/**
+ * Connection-error retry (production resilience, 2026-12-07).
+ *
+ * Supabase free-tier Postgres PAUSES after ~1 week of inactivity. The first
+ * query after a pause is what wakes the database — and that query itself
+ * fails with P1001/P1002 ("Can't reach database server") while the wake-up
+ * is still in progress. Every DB-backed route then returns the generic
+ * "Internal server error" envelope, which is exactly what the shopkeeper
+ * saw on the Reports page (screenshot 2026-12-07 175739).
+ *
+ * This wrapper retries a failed operation ONCE after a short delay when the
+ * error looks like a connectivity failure (Prisma P1001 database offline,
+ * P1002 connection refused/busy, P1017 server closed the connection). By
+ * the retry, the wake-up has usually completed and the query succeeds —
+ * the shopkeeper sees their data instead of a 500.
+ *
+ * Non-connection errors (P2002 unique constraint, P2025 record not found,
+ * validation errors) are rethrown immediately — only transient
+ * infrastructure failures are retried.
+ */
+const RETRYABLE_PRISMA_CODES = new Set(['P1001', 'P1002', 'P1017']);
+const CONNECTION_RETRY_DELAY_MS = 1200;
+
+function isConnectionError(cause: unknown): boolean {
+  if (!cause || typeof cause !== 'object') return false;
+  const code = (cause as { code?: string }).code;
+  if (typeof code === 'string' && RETRYABLE_PRISMA_CODES.has(code)) return true;
+  // Raw driver text fallback — covers error shapes without a .code.
+  const msg = (cause as { message?: string }).message ?? '';
+  return /can't reach database server|connection (refused|terminated|closed)|server has gone away/i.test(msg);
+}
+
+async function withConnectionRetry<T>(op: () => Promise<T>): Promise<T> {
+  try {
+    return await op();
+  } catch (cause) {
+    if (!isConnectionError(cause)) throw cause;
+    // One retry after the wake-up delay. If it fails again the error
+    // propagates normally (the envelope path handles it) — never loop.
+    await new Promise((r) => setTimeout(r, CONNECTION_RETRY_DELAY_MS));
+    return op();
+  }
+}
+
 export class PrismaDatabaseAdapter implements DatabaseAdapter {
   readonly provider = 'prisma';
   /**
@@ -127,7 +171,9 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
   }
 
   async findOne<T = Document>(table: string, filter: Filter): Promise<T | null> {
-    return (await this.delegate(table).findFirst({ where: this.sanitizeFilter(filter) })) as T | null;
+    return withConnectionRetry(() =>
+      this.delegate(table).findFirst({ where: this.sanitizeFilter(filter) }),
+    ).then((row) => (row ?? null) as T | null);
   }
 
   async findMany<T = Document>(
@@ -135,12 +181,14 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
     filter: Filter,
     opts?: { limit?: number; offset?: number; order?: [string, 'asc' | 'desc'] },
   ): Promise<T[]> {
-    return (await this.delegate(table).findMany({
-      where: this.sanitizeFilter(filter),
-      take: opts?.limit ?? 100,
-      skip: opts?.offset ?? 0,
-      orderBy: opts?.order ? { [opts.order[0]]: opts.order[1] } : undefined,
-    })) as T[];
+    return withConnectionRetry(() =>
+      this.delegate(table).findMany({
+        where: this.sanitizeFilter(filter),
+        take: opts?.limit ?? 100,
+        skip: opts?.offset ?? 0,
+        orderBy: opts?.order ? { [opts.order[0]]: opts.order[1] } : undefined,
+      }),
+    ).then((rows) => rows as T[]);
   }
 
   async insert<T = Document>(table: string, doc: Document): Promise<T> {
@@ -166,7 +214,9 @@ export class PrismaDatabaseAdapter implements DatabaseAdapter {
   }
 
   async count(table: string, filter: Filter): Promise<number> {
-    return this.delegate(table).count({ where: this.sanitizeFilter(filter) });
+    return withConnectionRetry(() =>
+      this.delegate(table).count({ where: this.sanitizeFilter(filter) }),
+    );
   }
 
   async transaction<T>(work: (tx: TxLike) => Promise<T>): Promise<T> {

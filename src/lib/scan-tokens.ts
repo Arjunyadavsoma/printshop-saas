@@ -56,13 +56,23 @@ function normaliseToken(segment: string, fromUrl: boolean): string | null {
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,60}$/i;
 
 /** Extract a shop slug from a QR payload (full URL or bare slug).
- *  Returns the slug, or null if the payload is not a shop QR. */
+ *  Returns the slug, or null if the payload is not a shop QR.
+ *
+ *  Accepts BOTH path shapes:
+ *    - /s/<slug>       — the canonical consumer route (current QRs)
+ *    - /shops/<slug>   — the LEGACY route. Shop QRs printed before the
+ *                        2026-12-07 fix encode this path; paper posters at
+ *                        real shops must keep scanning forever, so the
+ *                        scanner recognises both. (The /shops/[slug] page
+ *                        still redirects to /s/[slug] for browser opens.) */
 export function extractShopSlug(payload: string): string | null {
   const raw = payload.trim();
   if (!raw) return null;
   try {
     const url = new URL(raw);
-    const match = url.pathname.match(/^\/s\/([a-z0-9][a-z0-9-]{1,60})\/?$/i);
+    const match =
+      url.pathname.match(/^\/s\/([a-z0-9][a-z0-9-]{1,60})\/?$/i) ??
+      url.pathname.match(/^\/shops\/([a-z0-9][a-z0-9-]{1,60})\/?$/i);
     if (match) return match[1].toLowerCase();
     return null;
   } catch {

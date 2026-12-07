@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider } from '@/components/auth/auth-ui';
 import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
 import { isClerkEnabled } from '@/lib/clerk';
+import { useApiClient } from '@/components/portal/use-api-client';
 
 /**
  * SCREEN 6 — Get Started / Sign Up (reference image 6).
@@ -40,6 +41,7 @@ function validate(email: string, phone: string, password: string, name: string) 
 
 export default function AuthSignupPage() {
   const router = useRouter();
+  const api = useApiClient();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -68,16 +70,36 @@ export default function AuthSignupPage() {
 
     setSubmitting(true);
     try {
-      // Carry the validated account fields into the existing wizard —
-      // the wizard calls the real register endpoint and surfaces the
-      // backend's 409 "account exists, log in instead" error itself.
-      sessionStorage.setItem('printelyx:signup-prefill', JSON.stringify({
-        name: name.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone.replace(/[\s-]/g, ''),
-        password,
-      }));
-      router.push('/shop/register?from=auth');
+      // CUSTOMER signup (account separation, 2026-12-07): the dedicated
+      // consumer endpoint creates a CustomerAccount row (never a
+      // shopkeeper User row), hashes the password server-side, and
+      // returns a customer JWT pair so signup completes directly into a
+      // signed-in session. Previously this form prefilled the SHOPKEEPER
+      // wizard (/shop/register) — combining the two account types.
+      const r = await api.request<{
+        success?: boolean;
+        data?: { accessToken?: string; refreshToken?: string; user?: { id: string; email: string; name: string | null } };
+        error?: { message?: string };
+      }>(
+        'POST',
+        '/api/v1/auth/customer/register',
+        {
+          body: {
+            name: name.trim(),
+            email: email.trim().toLowerCase(),
+            phone: phone.replace(/[\s-]/g, ''),
+            password,
+          },
+        },
+      );
+      const inner = r.data?.data;
+      if ((r.status !== 200 && r.status !== 201) || !inner?.accessToken) {
+        const msg = r.data?.error?.message ?? 'Could not create your account — please try again.';
+        setError(msg);
+        return;
+      }
+      api.setAuth(inner.accessToken, inner.refreshToken ?? '', 'customer', inner.user?.email ?? email.trim());
+      router.replace(`/auth/success?email=${encodeURIComponent(inner.user?.email ?? email.trim())}&role=customer&next=${encodeURIComponent('/')}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -91,7 +113,7 @@ export default function AuthSignupPage() {
       illustrationAlt="A person standing next to a giant smartphone holding printed papers"
     >
       <AuthIllustration src="/auth/signup-hero.png" alt="A person holding printed papers" hideOnDesktop />
-      <AuthHeader title="Get Started" subtitle="Customers: sign up with Google to order prints. Shopkeepers: register your print shop below." />
+      <AuthHeader title="Get Started" subtitle="Create your customer account to order prints and track them in one place." />
 
       <form className="au-form" onSubmit={submit} noValidate>
         {error && <AuthBanner kind="error">{error}</AuthBanner>}
@@ -108,7 +130,7 @@ export default function AuthSignupPage() {
               className="au-btn"
               label="Sign up with Google"
             />
-            <AuthDivider label="or register a print shop (shopkeeper)" />
+            <AuthDivider label="or sign up with email" />
           </>
         )}
 
@@ -171,18 +193,21 @@ export default function AuthSignupPage() {
         </label>
 
         <PrimaryAuthButton loading={submitting}>
-          {submitting ? 'Creating account…' : 'Create Account'}
+          {submitting ? 'Creating account…' : 'Create customer account'}
         </PrimaryAuthButton>
 
         <p className="au-hint" style={{ textAlign: 'center', padding: '2px 8px' }}>
-          {/* Defect-14 fix (Feature 6): this hint previously said "Next,
-              you'll set up your print shop…" to EVERY visitor — confusing
-              customers. The form below is the shopkeeper path; customers
-              only need the Google button above (or no account at all —
-              guest ordering works via tracking links). */}
-          Customers: no account needed — order as a guest or use Google above.{' '}
-          Shopkeepers: next, you&apos;ll set up your shop — name, pricing and UPI. It takes about two minutes.
+          No account needed to print — guest ordering works from any shop QR.
+          An account keeps your order history and details handy.
         </p>
+
+        {/* The shopkeeper path — clearly separated from the customer
+            signup above. This form previously prefilled /shop/register,
+            which combined the two account types into one funnel. */}
+        <AuthDivider label="own a print shop?" />
+        <Link href="/shop/register" className="au-btn au-btn-light" style={{ textDecoration: 'none' }}>
+          Register your print shop (shopkeeper)
+        </Link>
       </form>
 
       <div className="au-footer">

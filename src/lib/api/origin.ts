@@ -44,13 +44,20 @@ export function getDeploymentOrigin(req?: NextRequest | Request | null): string 
 
 /**
  * Build the customer-facing URL for a shop (e.g.
- * `https://printshop-saas-three.vercel.app/shops/quickprint`). This is what the
- * shop QR code encodes — scanning it opens the shop's customer-facing page
- * on whatever deployment the shopkeeper is currently using.
+ * `https://printelyx.cc.cd/s/quickprint`). This is what the shop QR code
+ * encodes — scanning it opens the shop's customer-facing page on whatever
+ * deployment the shopkeeper is currently using.
+ *
+ * FIX (2026-12-07, "Shop not found" after QR scan): this used to build
+ * `/shops/<slug>` — the LEGACY route. The in-app scanner's
+ * `extractShopSlug()` only recognises `/s/<slug>`, so scanning the shop QR
+ * never matched and the customer landed on "Shop not found". The canonical
+ * consumer route is `/s/<slug>`; the scanner now ALSO accepts the legacy
+ * `/shops/<slug>` path so paper QRs printed before this fix keep working.
  */
 export function getShopCustomerUrl(
   shopSlug: string,
   req?: NextRequest | Request | null,
 ): string {
-  return `${getDeploymentOrigin(req)}/shops/${shopSlug}`;
+  return `${getDeploymentOrigin(req)}/s/${shopSlug}`;
 }
