@@ -3,8 +3,7 @@
 import { type ReactNode } from 'react';
 import { AppBar } from './app-bar';
 import { PriceBar } from './price-bar';
-import { ConsumerTabBar, CONSUMER_TAB_BAR_OFFSET } from './consumer-tab-bar';
-import { DesktopTopNav } from './desktop-top-nav';
+import { ConsumerTabBar } from './consumer-tab-bar';
 import { type ReactNode as RN } from 'react';
 
 /**
@@ -12,10 +11,14 @@ import { type ReactNode as RN } from 'react';
  *
  * Mobile (< 1024px): AppBar (shop name + open/closed + help) + single column
  *   with sticky frosted bottom PriceBar + persistent ConsumerTabBar
- *   (Home · Near Me · Scan QR · Orders · Profile) on every consumer screen.
- * Desktop (≥ 1024px): DesktopTopNav (Find Shops, Scan QR Code, Track Order,
- *   How It Works, Detect Location, Register, Shopkeeper login, My Orders)
- *   + two-pane layout (left content, right sticky sidebar), content max 1120px.
+ *   (Home · Shops · Scan · Orders · Account) on every consumer screen.
+ * Desktop (≥ 1024px): the same ConsumerTabBar as the slim 88px left rail
+ *   (identical desktop navigation to every consumer app screen) + optional
+ *   two-pane layout (left content, right sticky sidebar), content max 1120px,
+ *   canvas padded left (`lg:pl-[88px]`) so nothing hides behind the rail.
+ *   The AppBar stays at the top of the content column and coexists with
+ *   the rail (it carries the shop identity + back button, not the five
+ *   app tabs).
  *
  * No hamburger. One primary action per screen.
  */
@@ -39,13 +42,10 @@ interface CustomerShellProps {
 
 export function CustomerShell({ shopName, status, subtitle, children, sidebar, priceBar, onBack }: CustomerShellProps) {
   return (
-    <div className="rv min-h-[100dvh] bg-[var(--ground)]">
-      {/* Desktop top navigation (≥1024px). Flow pages keep the compact
-          AppBar with their back button instead. */}
-      {!onBack && <DesktopTopNav />}
-
+    <div className="rv min-h-[100dvh] bg-[var(--ground)] lg:pl-[88px]">
       {/* AppBar — mobile-only on destination pages; flow pages (onBack)
-          keep it on every viewport. */}
+          keep it on every viewport. On desktop it coexists with the rail
+          (identity/back at the top of the content column). */}
       <div className={onBack ? '' : 'lg:hidden'}>
         <AppBar title={shopName} subtitle={subtitle} status={status} onBack={onBack} />
       </div>
@@ -68,18 +68,23 @@ export function CustomerShell({ shopName, status, subtitle, children, sidebar, p
       {/* Sticky frosted PriceBar. With a sidebar the desktop CTA lives in
           the sidebar, so the bar is mobile-only then (lg:hidden); without
           a sidebar it is the CTA on every viewport. Offset above the
-          persistent consumer tab bar (mobile). */}
+          persistent consumer tab bar on mobile; on desktop there is no
+          bottom bar (the rail is the nav) so it rests 24px from the edge. */}
       {priceBar && (
         <div
-          className={sidebar ? 'sticky z-10 lg:hidden' : 'sticky z-10'}
-          style={{ bottom: `calc(${CONSUMER_TAB_BAR_OFFSET}px + env(safe-area-inset-bottom))` }}
+          className={
+            sidebar
+              ? 'sticky z-10 bottom-[calc(64px+env(safe-area-inset-bottom))] lg:hidden'
+              : 'sticky z-10 bottom-[calc(64px+env(safe-area-inset-bottom))] lg:bottom-6'
+          }
         >
           <PriceBar caption={priceBar.caption} total={priceBar.total} action={priceBar.action} />
         </div>
       )}
 
-      {/* Persistent bottom navigation — every consumer screen (mobile). */}
-      <ConsumerTabBar />
+      {/* Persistent navigation on every consumer screen: flat bottom bar
+          on mobile, the slim left rail on desktop. */}
+      <ConsumerTabBar desktopVisible />
     </div>
   );
 }

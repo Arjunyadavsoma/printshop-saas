@@ -13,7 +13,9 @@
  *   - Numeric quotas are additive (registry keys; enforcement is Phase H —
  *     carrying them now is the point of the catalogue).
  *   - Each plan is published as PlanVersion 1 with its price book: free =
- *     monthly 0; the paid plans = monthly + yearly, integer paise.
+ *     monthly 0; the paid plans = monthly + yearly, integer paise
+ *     (3-tier India-market ladder: Growth ₹199/mo ₹1,999/yr, Pro ₹499/mo
+ *     ₹4,999/yr).
  *   - SUBSCRIPTIONS_ENABLED=true is seeded so the catalogue surface starts
  *     in the documented default state (absent also means true; seeding it
  *     makes the flag VISIBLE in Admin → Settings from day one).
@@ -88,46 +90,62 @@ interface SeedPlan {
 
 /**
  * The four plans. Feature sets are pulled from the legacy map at module
- * scope (PLAN_FEATURES[key]) — restating them here would invite drift.
- * Quotas per the Phase-E brief: devices/printers 1/2/10/100, staff
- * 1/3/10/50. Prices per the brief: starter ₹299/mo ₹2999/yr, pro
- * ₹699/mo ₹6999/yr, enterprise ₹1999/mo ₹19999/yr, free ₹0 monthly.
+ *   scope (PLAN_FEATURES[key]) — restating them here would invite drift.
+ *   Quotas per the Phase-E brief: devices/printers 1/2/10/100, staff
+ *   1/3/10/50.
+ *
+ * DISPLAY METADATA (3-tier redesign): the internal keys stay frozen
+ *   (free/starter/pro/enterprise — the installed base, entitlement gates
+ *   and webhooks speak them); only the public BRANDING and list prices
+ *   moved to the India-market 3-tier ladder:
+ *
+ *   free        → "Starter"   ₹0 forever
+ *   starter     → "Growth"    ₹199/mo · ₹1,999/yr (≈ 2 months free)
+ *   pro         → "Pro"       ₹499/mo · ₹4,999/yr (≈ 2 months free)
+ *   enterprise  → hidden from the public pricing UI (custom contracts;
+ *     keeps resolving and billing exactly as before — the UI hides it via
+ *     tier-display.ts, the catalogue row stays published)
+ *
+ *   The UI ALSO maps keys→display names client-side (tier-display.ts), so
+ *   databases seeded before the redesign render the new branding without
+ *   any data migration — these seed values simply make fresh databases
+ *   consistent with the same 3-tier presentation.
  */
 export const SUBSCRIPTION_PLAN_SEED: readonly SeedPlan[] = [
   {
     key: 'free',
-    name: 'Free',
-    description: 'Basic print ordering — always available, no subscription needed.',
+    name: 'Starter',
+    description: 'Free forever — online shop page, unlimited orders, UPI payments with manual verification, one device.',
     features: PLAN_FEATURES.free,
     quotas: { maxDevices: 1, maxPrinters: 1, maxStaffUsers: 1 },
     prices: [{ billingPeriod: 'monthly', amountPaise: 0 }],
   },
   {
     key: 'starter',
-    name: 'Starter',
-    description: 'Analytics dashboard and daily reports for growing shops.',
+    name: 'Growth',
+    description: 'Analytics dashboard and daily reports for growing shops — up to 2 devices.',
     features: PLAN_FEATURES.starter,
     quotas: { maxDevices: 2, maxPrinters: 2, maxStaffUsers: 3 },
     prices: [
-      { billingPeriod: 'monthly', amountPaise: 29900 },
-      { billingPeriod: 'yearly', amountPaise: 299900 },
+      { billingPeriod: 'monthly', amountPaise: 19900 },
+      { billingPeriod: 'yearly', amountPaise: 199900 },
     ],
   },
   {
     key: 'pro',
     name: 'Pro',
-    description: 'Multiple devices, delivery tracking, analytics and daily reports.',
+    description: 'Up to 10 devices, delivery tracking, analytics and daily reports.',
     features: PLAN_FEATURES.pro,
     quotas: { maxDevices: 10, maxPrinters: 10, maxStaffUsers: 10 },
     prices: [
-      { billingPeriod: 'monthly', amountPaise: 69900 },
-      { billingPeriod: 'yearly', amountPaise: 699900 },
+      { billingPeriod: 'monthly', amountPaise: 49900 },
+      { billingPeriod: 'yearly', amountPaise: 499900 },
     ],
   },
   {
     key: 'enterprise',
     name: 'Enterprise',
-    description: 'Everything in Pro plus advanced pricing rules — high-volume print businesses.',
+    description: 'Custom contracts — everything in Pro plus advanced pricing rules. Hidden from the public pricing page; existing contracts keep working.',
     features: PLAN_FEATURES.enterprise,
     quotas: { maxDevices: 100, maxPrinters: 100, maxStaffUsers: 50 },
     prices: [

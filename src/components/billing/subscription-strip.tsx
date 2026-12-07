@@ -22,6 +22,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { CreditCard } from 'lucide-react';
 import { useApiClient } from '@/components/portal/use-api-client';
+import { tierDisplayName } from '@/components/billing/tier-display';
 
 interface SummaryPayload {
   tier: string;
@@ -114,8 +115,15 @@ export function SubscriptionStrip() {
   if (!state) return null;
 
   const { summary, sub } = state;
-  const isFree = (sub && sub.occupying ? sub.planKey : summary.effectiveTier) === 'free';
-  const planName = isFree ? 'Free plan' : (summary.planName ?? (sub?.planKey ?? summary.tier));
+  // 3-tier display mapping (tier-display.ts): the internal key resolves to
+  // Starter/Growth/Pro; unknown/custom keys fall back to the catalogue's
+  // stored plan name. The FREE tier keeps an explicit "free" hint so the
+  // rebrand ("Starter") never reads as a paid plan.
+  const planKey = sub && sub.occupying ? sub.planKey : (summary.effectiveTier ?? summary.tier);
+  const isFree = planKey === 'free';
+  const planName = isFree
+    ? 'Starter — free'
+    : tierDisplayName(planKey, summary.planName ?? planKey);
 
   return (
     <Link

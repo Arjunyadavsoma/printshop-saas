@@ -46,7 +46,6 @@ import {
 import {
   Receipt,
   CreditCard,
-  BadgeCheck,
   Tag,
   Clock,
   AlertCircle,
@@ -59,6 +58,21 @@ import {
   loadRazorpayCheckout,
   type RazorpayCheckoutInstance,
 } from '@/components/billing/load-razorpay';
+import {
+  TierPricingCards,
+  type TierCardModel,
+  type TierFeatureItem,
+} from '@/components/billing/tier-pricing-cards';
+import {
+  HIGHLIGHTED_TIER_KEY,
+  PUBLIC_TIER_KEYS,
+  TIER_FEATURE_COMPARISON,
+  isPublicTier,
+  periodPriceSuffix,
+  tierCtaLabel,
+  tierDisplayName,
+  tierRank,
+} from '@/components/billing/tier-display';
 
 // ── API payload types (the exact wire shapes the Phase E–G routes return) ──
 
@@ -744,6 +758,89 @@ export default function ShopBillingPage() {
     [api, loadAll],
   );
 
+  // ── The 3-tier plan cards (subscription 3-tier redesign) ────────────────
+  /** TierCardModel[] for TierPricingCards: the PUBLIC tiers only (enterprise
+   *  is hidden from the buy list but keeps resolving for shops on it), in
+   *  Starter → Growth → Pro order. Presentation only — every price is the
+   *  server's own price-book row for the selected period (sale ?? list,
+   *  formatted with formatINRFromPaise), every feature flag is the server's
+   *  entitlement payload, and the CTA reuses the existing selectPlan flow. */
+  const tierCards = useMemo<TierCardModel[]>(() => {
+    if (!plansData) return [];
+    const currentKey = plansData.currentPlanKey ?? effectivePlanKey;
+    return plansData.plans
+      .filter((plan) => isPublicTier(plan.key))
+      .sort((a, b) => tierRank(a.key) - tierRank(b.key) || a.sortOrder - b.sortOrder)
+      .map((plan): TierCardModel => {
+        const price =
+          plan.prices.find((p) => p.billingPeriod === period) ?? null;
+        const displayPaise = price ? (price.saleAmountPaise ?? price.amountPaise) : null;
+        const rank = tierRank(plan.key);
+
+        // Feature matrix — derived from the SERVER's entitlement payload.
+        // Device limits render as quota rows (the value ladder), so the
+        // multi_device boolean is intentionally not a row of its own.
+        const features: TierFeatureItem[] = [];
+        if (rank > 0) {
+          const prevKey = PUBLIC_TIER_KEYS[Math.max(0, rank - 1)];
+          features.push({ label: `Everything in ${tierDisplayName(prevKey)}`, included: true });
+        } else {
+          features.push({ label: 'Online shop page + unlimited orders', included: true });
+        }
+        for (const f of TIER_FEATURE_COMPARISON) {
+          if (f.key === 'multi_device') continue; // shown as the quota row below
+          features.push({
+            label: f.label,
+            included: plan.entitlements.features.includes(f.key),
+          });
+        }
+        const q = plan.entitlements.quotas;
+        features.push({
+          label:
+            q.maxDevices == null
+              ? 'Unlimited connected devices'
+              : `Up to ${q.maxDevices} connected device${q.maxDevices === 1 ? '' : 's'}`,
+          included: true,
+        });
+        features.push({
+          label: `Up to ${q.maxPrinters ?? '∞'} printers · ${q.maxStaffUsers ?? '∞'} staff accounts`,
+          included: true,
+        });
+
+        const isCurrent = plan.isCurrent;
+        const ctaLabel = isCurrent
+          ? plan.key === 'free'
+            ? 'Current plan'
+            : 'Renew / change period'
+          : tierCtaLabel(plan.key, currentKey);
+
+        return {
+          key: plan.key,
+          name: tierDisplayName(plan.key, plan.name),
+          tagline: plan.description ?? '',
+          badge: plan.key === HIGHLIGHTED_TIER_KEY ? 'Most popular' : null,
+          isCurrent,
+          isSelected: selectedPlan?.id === plan.id,
+          priceLabel: displayPaise === null ? null : formatINRFromPaise(displayPaise),
+          listLabel:
+            price && price.saleAmountPaise !== null
+              ? formatINRFromPaise(price.amountPaise)
+              : null,
+          priceSuffix: periodPriceSuffix(period),
+          notOfferedNote: `Not offered ${periodLabel(period).toLowerCase()}`,
+          regionNote: price?.regionCode ? `Regional price for ${price.regionCode}` : null,
+          features,
+          cta: {
+            label: ctaLabel,
+            // Same gating as before: a period with no price row cannot be
+            // bought; the free tier never needs a quote/checkout.
+            disabled: !price || (isCurrent && plan.key === 'free'),
+            onSelect: () => selectPlan(plan),
+          },
+        };
+      });
+  }, [plansData, period, selectedPlan, effectivePlanKey, selectPlan]);
+
   // ── Render ─────────────────────────────────────────────────────────────
 
   const providerOptions = useMemo(() => {
@@ -827,13 +924,22 @@ export default function ShopBillingPage() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-lg font-semibold text-[var(--label)]">
+                      {/* 3-tier display mapping (tier-display.ts): the internal
+                          key resolves to Starter/Growth/Pro; a custom key falls
+                          back to the catalogue's stored name. */}
                       {subscription?.occupying
-                        ? (currentPlanCard?.name ?? subscription.planKey)
-                        : (summary.planName ?? (isFreeTier ? 'Free plan' : summary.tier))}
+                        ? tierDisplayName(
+                            currentPlanCard?.key ?? subscription.planKey,
+                            currentPlanCard?.name ?? subscription.planKey,
+                          )
+                        : tierDisplayName(
+                            summary.effectiveTier ?? summary.tier,
+                            summary.planName ?? summary.tier,
+                          )}
                     </p>
                     <p className="text-xs text-[var(--label-2)]">
                       {isFreeTier
-                        ? 'The base Printelyx plan — pay nothing, upgrade any time.'
+                        ? 'Free forever — pay nothing, upgrade any time.'
                         : `Billed ${periodLabel(subscription?.billingPeriod ?? 'monthly')} · manage below.`}
                     </p>
                   </div>
@@ -996,7 +1102,7 @@ export default function ShopBillingPage() {
           <div ref={plansSectionRef} tabIndex={-1} className="focus:outline-none">
             <Group title="Available plans">
               {plansData ? (
-                plansData.plans.length === 0 ? (
+                tierCards.length === 0 ? (
                   <EmptyState
                     icon={<CreditCard className="size-7" />}
                     title="No plans published yet"
@@ -1012,96 +1118,11 @@ export default function ShopBillingPage() {
                         options={periods.map((p) => ({ value: p, label: periodLabel(p) }))}
                       />
                     ) : null}
-                    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                      {plansData.plans.map((plan) => {
-                        const price = plan.prices.find((p) => p.billingPeriod === period) ?? null;
-                        const isCurrent = plan.isCurrent;
-                        return (
-                          <div
-                            key={plan.id}
-                            className={[
-                              'flex flex-col gap-3 rounded-[var(--radius-group)] border bg-[var(--surface)] p-4',
-                              isCurrent ? 'border-[var(--accent)]' : 'border-[var(--hairline)]',
-                              selectedPlan?.id === plan.id ? 'ring-2 ring-[var(--accent)]' : '',
-                            ].join(' ')}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <p className="text-base font-semibold text-[var(--label)]">{plan.name}</p>
-                                <p className="text-xs text-[var(--label-2)]">{plan.description ?? ''}</p>
-                              </div>
-                              {isCurrent ? (
-                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--accent-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-tint-text)]">
-                                  <BadgeCheck className="size-3.5" aria-hidden="true" />
-                                  Current plan
-                                </span>
-                              ) : null}
-                            </div>
-
-                            {/* Price: the server's price-book row for the
-                                selected period. Sale price shown as the
-                                advertised price with the list struck
-                                through — same convention the resolver
-                                uses ("list = sale ?? amount"). */}
-                            <div aria-live="polite">
-                              {price ? (
-                                <p className="text-2xl font-bold tabular-nums text-[var(--label)]">
-                                  {price.saleAmountPaise !== null ? (
-                                    <>
-                                      <span className="mr-1.5 align-middle text-sm font-normal text-[var(--label-2)] line-through">
-                                        {formatINRFromPaise(price.amountPaise)}
-                                      </span>
-                                      {formatINRFromPaise(price.saleAmountPaise)}
-                                    </>
-                                  ) : (
-                                    formatINRFromPaise(price.amountPaise)
-                                  )}
-                                  <span className="ml-1 text-xs font-normal text-[var(--label-2)]">
-                                    / {periodLabel(period)}
-                                  </span>
-                                </p>
-                              ) : (
-                                <p className="text-sm text-[var(--label-2)]">
-                                  Not offered {periodLabel(period).toLowerCase()}
-                                </p>
-                              )}
-                              {price?.regionCode ? (
-                                <p className="text-xs text-[var(--label-2)]">
-                                  Regional price for {price.regionCode}
-                                </p>
-                              ) : null}
-                            </div>
-
-                            {/* Entitlements — registry labels, parsed
-                                server-side (never raw keys). */}
-                            <ul className="flex flex-col gap-1.5" aria-label={`Included in ${plan.name}`}>
-                              {plan.entitlements.featureLabels.map((label) => (
-                                <li key={label} className="flex items-start gap-2 text-sm text-[var(--label)]">
-                                  <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[var(--success-text)]" aria-hidden="true" />
-                                  {label}
-                                </li>
-                              ))}
-                              <li className="text-xs text-[var(--label-2)]">
-                                Up to {plan.entitlements.quotas.maxDevices ?? '∞'} devices ·{' '}
-                                {plan.entitlements.quotas.maxPrinters ?? '∞'} printers ·{' '}
-                                {plan.entitlements.quotas.maxStaffUsers ?? '∞'} staff
-                              </li>
-                            </ul>
-
-                            <div className="mt-auto">
-                              <PrimaryButton
-                                size="compact"
-                                disabled={!price}
-                                aria-label={`Choose ${plan.name} (${periodLabel(period)})`}
-                                onClick={() => selectPlan(plan)}
-                              >
-                                {isCurrent ? 'Renew / change period' : 'Choose plan'}
-                              </PrimaryButton>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    {/* The 3-tier presentation (Starter / Growth / Pro).
+                        Presentation only — prices, features and the
+                        current-plan state all come from the plans payload,
+                        and each CTA opens the SAME quote flow as before. */}
+                    <TierPricingCards tiers={tierCards} variant="panel" ariaLabel="Available plans" />
                     <p className="text-xs leading-relaxed text-[var(--label-2)]">
                       Card prices are the platform&apos;s list prices. Your exact payable amount —
                       including any running campaign, coupon or negotiated contract — is computed

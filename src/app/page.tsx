@@ -19,7 +19,16 @@ import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
  *   header → hero → how it works → benefits (#why-printelyx) →
  *   product showcase → shopkeeper (#for-shops) → trust → FAQ →
  *   final CTA → footer (the shared SiteFooter used by every public page)
- *   → ConsumerTabBar on mobile, like every other consumer page.
+ *   → ConsumerTabBar: flat bottom bar on mobile, 88px left rail on
+ *   desktop (lg) — the same desktop navigation as every consumer app
+ *   screen (/orders, /track, /scan, /find-a-shop, /o/*, /s/*, /profile).
+ *
+ * Desktop coexistence: the rail owns the five app tabs (Home · Shops ·
+ * Scan · Orders · Account); the MarketingHeader keeps the marketing
+ * links (How it works, For print shops, Why Printelyx, Help) and the
+ * auth CTAs — none of which the rail duplicates. The canvas pads left
+ * (`lg:pl-[88px]`) so the sticky header and content never hide behind
+ * the fixed rail.
  *
  * Every CTA targets a real, verified route:
  *   /find-a-shop  /shop/register  /shop/login  /auth/login
@@ -87,7 +96,7 @@ const structuredData = {
 
 export default function HomePage() {
   return (
-    <div className="flex min-h-screen flex-col bg-white">
+    <div className="flex min-h-screen flex-col bg-white lg:pl-[88px]">
       <script
         type="application/ld+json"
         // Static, developer-authored JSON — no user input is interpolated.
@@ -122,8 +131,9 @@ export default function HomePage() {
       <SiteFooter />
       {/* Mobile bottom navigation, same as every other consumer page.
           The footer already carries 84px of bottom padding on mobile,
-          so it clears the 64px tab bar. */}
-      <ConsumerTabBar />
+          so it clears the 64px tab bar. Desktop: the same five tabs as
+          the slim left rail, consistent with every app screen. */}
+      <ConsumerTabBar desktopVisible />
     </div>
   );
 }

@@ -114,13 +114,13 @@ export default function ShopSetupPage() {
       {
         key: 'profile',
         label: 'Shop profile',
-        href: '/shop/settings#profile',
+        href: '/shop/shop-profile#profile',
         done: Boolean(shop?.name?.trim() && shop?.phone?.trim()),
       },
       {
         key: 'upi',
         label: 'UPI ID',
-        href: '/shop/settings#payment',
+        href: '/shop/shop-profile#payment',
         done: Boolean(shop?.upiId?.trim()),
       },
       {

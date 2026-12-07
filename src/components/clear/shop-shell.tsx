@@ -17,6 +17,7 @@ import {
   Receipt,
   ShieldCheck,
   Settings,
+  Store,
   PanelLeft,
   PanelLeftClose,
   MoreHorizontal,
@@ -78,6 +79,11 @@ const NAV_SECTIONS: NavSection[] = [
   {
     heading: 'Manage',
     items: [
+      // IA restructure: every shop-management option (identity,
+      // location, hours, payment details, UPI QR, shop QR) lives on
+      // this ONE page — they used to be tabs on /shop/settings, which
+      // is now website/account settings only.
+      { href: '/shop/shop-profile', label: 'Shop profile', icon: Store },
       { href: '/shop/reports', label: 'Reports', icon: BarChart3 },
       { href: '/shop/staff', label: 'Staff', icon: UserCog },
       { href: '/shop/billing', label: 'Billing', icon: Receipt },
@@ -95,6 +101,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/shop/customers': 'Customers',
   '/shop/services': 'Services',
   '/shop/devices': 'Devices',
+  '/shop/shop-profile': 'Shop profile',
   '/shop/reports': 'Reports',
   '/shop/staff': 'Staff',
   '/shop/billing': 'Billing',
@@ -213,7 +220,7 @@ export function ShopSidebar({
         <div className="h-3 shrink-0" aria-hidden="true" />
       )}
 
-      {/* Nav — compact spacing so all 12 destinations + section headers fit
+      {/* Nav — compact spacing so all 13 destinations + section headers fit
           a typical laptop viewport (h-[32px] rows, tight section rhythm).
           The scrollbar is hidden entirely (scrollbar-width + ::-webkit):
           content still scrolls with the wheel on unusually short screens,

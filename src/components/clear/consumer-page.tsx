@@ -9,9 +9,16 @@ import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
  * ConsumerPage — the single shared shell for every consumer-facing page.
  *
  * SiteHeader (+ optional back button / actions) → centred content column
- * → SiteFooter → ConsumerTabBar (mobile). This replaces the old
- * `.x .m` / `.x .d` dual-canvas pattern, where every page rendered its own
- * mobile + desktop markup with its own top bar.
+ * → SiteFooter → ConsumerTabBar (mobile bottom bar + desktop rail).
+ * This replaces the old `.x .m` / `.x .d` dual-canvas pattern, where every
+ * page rendered its own mobile + desktop markup with its own top bar.
+ *
+ * Desktop (≥ lg): the ConsumerTabBar becomes the slim 88px left rail —
+ * the same navigation every consumer app screen shows on desktop — and
+ * the canvas pads left (`lg:pl-[88px]`) so nothing hides behind it. The
+ * SiteHeader stays and coexists with the rail: it carries the page
+ * identity (shop name + open status) and the Track/Pricing/Help links,
+ * which the rail's five app tabs don't duplicate.
  *
  * Column: 640px by default (single-column flow pages: track, scan, orders,
  * profile, order tracking). `wide` gives the 1120px container for pages
@@ -44,7 +51,7 @@ export function ConsumerPage({
   children,
 }: ConsumerPageProps) {
   return (
-    <div className="flex min-h-dvh flex-col bg-[var(--ground)] text-[var(--label)]">
+    <div className="flex min-h-dvh flex-col bg-[var(--ground)] text-[var(--label)] lg:pl-[88px]">
       <SiteHeader shopName={shopName} status={status} onBack={onBack} actions={actions} />
       <main
         className={
@@ -56,7 +63,9 @@ export function ConsumerPage({
         {children}
       </main>
       <SiteFooter />
-      <ConsumerTabBar />
+      {/* Mobile: flat bottom bar. Desktop: the 88px left rail (same
+          navigation as every consumer app screen). */}
+      <ConsumerTabBar desktopVisible />
     </div>
   );
 }

@@ -14,13 +14,16 @@ import { Home, MapPin, Printer, ScanLine, ReceiptText, User } from 'lucide-react
  *    tab in the app blue (icon + label), inactive in ink. Rendered on every
  *    consumer page that asks for it.
  *
- *  - Desktop (≥ lg, app screens only): a slim vertical rail pinned to the
- *    left edge — the desktop face of the same five tabs. The app screens
- *    (/orders, /track, /scan, /find-a-shop, /o/*) have no site header, so
- *    the tab bar IS the navigation; on desktop it becomes the rail so the
- *    page gets a real desktop canvas instead of a stretched phone bar.
- *    Non-app pages (home, /s/*, profile) keep their own desktop headers
- *    and never render the rail.
+ *  - Desktop (≥ lg, consumer app screens): a slim vertical rail pinned to
+ *    the left edge — the desktop face of the same five tabs. EVERY consumer
+ *    app screen renders it (app screens via AppScreen; home, /s/*, /profile
+ *    via their shells — see consumer-page.tsx / page.tsx), so navigation is
+ *    identical across the whole app on desktop. Screens that keep their own
+ *    top header on desktop (home's MarketingHeader, the SiteHeader inside
+ *    ConsumerPage) coexist with the rail: the rail owns the five app tabs,
+ *    the header keeps its marketing/help links. Shells offset their content
+ *    with `lg:pl-[88px]` so nothing hides behind the rail. Marketing/info
+ *    pages (InfoShell: /about, /help, /pricing, …) never render the rail.
  *
  * Five tabs per the reference mockups (Orders / Track / Scan / Shops screens):
  *
@@ -126,7 +129,7 @@ export function ConsumerTabBar({ desktopVisible = false }: { desktopVisible?: bo
                     className={[
                       'relative flex w-full flex-col items-center gap-1 rounded-[14px] px-1 py-2.5',
                       'transition-colors duration-150',
-                      !isActive && 'hover:bg-[var(--fill)]',
+                      isActive ? '' : 'hover:bg-[var(--fill)]',
                       'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--accent)]',
                     ].join(' ')}
                   >
