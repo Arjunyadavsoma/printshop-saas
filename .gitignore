@@ -103,4 +103,3 @@ prisma/dev-local-sqlite.prisma
 
 # Working artifacts (screenshots, design exports, VLM analysis)
 upload/
-*.db
