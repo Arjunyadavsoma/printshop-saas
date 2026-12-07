@@ -270,6 +270,27 @@ export default function ProfilePage() {
                 {saving ? 'Saving…' : 'Save details'}
               </TintedButton>
               {clerkEnabled && <CustomerSignOutButton />}
+              {!clerkEnabled && (
+                /* Email-password customers (the 2026-12-07 account-separation
+                   path) need a sign-out too — CustomerSignOutButton only
+                   renders under Clerk, and without this an email customer
+                   could never end their session. */
+                <TintedButton
+                  type="button"
+                  size="compact"
+                  onClick={() => {
+                    // Await the server-side refresh-token revocation before
+                    // navigating (a bare void + immediate navigation could
+                    // cancel the in-flight request). Same pattern as
+                    // CustomerSignOutButton, minus the Clerk call.
+                    void api.logout().finally(() => {
+                      window.location.href = '/profile';
+                    });
+                  }}
+                >
+                  Sign out
+                </TintedButton>
+              )}
             </div>
           </div>
 
@@ -328,20 +349,36 @@ export default function ProfilePage() {
         </div>
       ) : (
         <div className={`${cardPadClass} mt-6`}>
-          <p className="text-base font-semibold text-[var(--label)]">Sign in with Google</p>
-          <small className="mt-0.5 block text-sm text-[var(--label-2)]">One tap — this also creates your account.</small>
+          <p className="text-base font-semibold text-[var(--label)]">Sign in to your customer account</p>
+          <small className="mt-0.5 block text-sm text-[var(--label-2)]">Keep your orders in one place across devices.</small>
           <p className="mt-3 text-sm text-[var(--label-2)]">
             Signing in keeps your orders in one place across devices and prefills your details at checkout. You don&apos;t need an account to print — every order you place is saved on this device and tracked with its own link.
           </p>
-          <div className="mt-4">
+          <div className="mt-4 flex flex-col gap-2">
             {clerkEnabled ? (
               <>
                 <CustomerGoogleButton />
                 <CustomerSessionSync />
               </>
             ) : (
-              <p className="text-sm text-[var(--label-2)]">Google sign-in isn&apos;t set up on this deployment yet.</p>
+              /* Email sign-in path (2026-12-07 account separation): with
+                 Clerk unconfigured the signed-out profile previously showed
+                 a dead end ("Google sign-in isn't set up"). Customers can
+                 always sign in (or create an account) with email + password
+                 via the consumer auth pages. */
+              <Link
+                href="/auth/login"
+                className="flex min-h-[48px] items-center justify-center rounded-full bg-[var(--accent)] px-6 text-sm font-semibold text-white"
+              >
+                Sign in with email
+              </Link>
             )}
+            <Link
+              href="/auth/signup"
+              className="flex min-h-[48px] items-center justify-center rounded-full border border-[var(--hairline)] bg-[var(--surface)] px-6 text-sm font-semibold text-[var(--label)]"
+            >
+              Create a customer account
+            </Link>
           </div>
         </div>
       )}

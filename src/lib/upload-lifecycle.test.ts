@@ -238,7 +238,11 @@ describe('CSP middleware — Supabase origin in connect-src (ROOT CAUSE FIX)', (
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(res.headers.get('X-Frame-Options')).toBe('DENY');
     expect(res.headers.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin');
-    expect(res.headers.get('Permissions-Policy')).toBe('camera=(), microphone=(), geolocation=(self)');
+    // camera=(self) — the 2026-12-07 camera fix: /scan's QR scanner needs
+    // getUserMedia, and `camera=()` hard-blocked it in every browser (the
+    // "camera not turning on" report). (self) scopes the grant to our own
+    // origin only; microphone stays fully blocked.
+    expect(res.headers.get('Permissions-Policy')).toBe('camera=(self), microphone=(), geolocation=(self)');
   });
 
   it('handles an invalid SUPABASE_URL gracefully (no crash, no Supabase in CSP)', async () => {
