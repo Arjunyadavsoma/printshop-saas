@@ -1086,6 +1086,23 @@ export default function FindAShopPage() {
                   Clear filters
                 </button>
               )}
+              {/* Nearby search came up empty and the radius can still widen —
+                  offer the one-tap fix. Shops just outside the default 10 km
+                  (the common case in a young marketplace) looked like "the
+                  page isn't loading" — this makes the next step explicit. */}
+              {location && !usedFallback && radiusKm < RADII[RADII.length - 1] && (
+                <button
+                  type="button"
+                  onClick={() => setRadiusKm(RADII[RADII.length - 1])}
+                  className={[
+                    'mt-2 inline-flex min-h-[44px] items-center rounded-full bg-[var(--accent)] px-5 text-[13px] font-semibold text-white',
+                    'transition-colors hover:bg-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
+                    filterSummary.length === 0 ? 'mt-4' : '',
+                  ].join(' ')}
+                >
+                  Widen search to {RADII[RADII.length - 1]} km
+                </button>
+              )}
             </AppCard>
           ) : (
             <>

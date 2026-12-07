@@ -35,25 +35,32 @@ export function orderPillStatus(
 ): 'pending' | 'printing' | 'ready' | 'collected' | 'error' {
   switch (s) {
     case 'awaiting_payment':
+    case 'payment_submitted':
+    case 'draft':
       return 'pending';
     // Phase 10 fix (issue: red status for paid orders): a PAID order is
     // money-received and queued for print — the sky "in flight" accent
     // pill, NEVER the red error pill. The missing case previously fell
     // through to default: 'error'.
     case 'paid':
+    case 'queued':
     case 'printing':
+    case 'partially_printed':
       return 'printing';
     case 'ready':
+    case 'paid_on_pickup':
       return 'ready';
     case 'collected':
       return 'collected';
     case 'cancelled':
+    case 'failed':
+    case 'expired':
     case 'refunded':
       return 'error';
     default: {
       // Unknown-but-in-flight production states the pipeline can emit
-      // (e.g. 'queued', 'partially_printed') read as "in flight", never
-      // as the red error pill — red is reserved for money-back outcomes.
+      // read as "in flight", never as the red error pill — red is
+      // reserved for money-back outcomes.
       const str = String(s);
       if (/fail|cancel|refund|reject/i.test(str)) return 'error';
       if (/collected|complete|done/i.test(str)) return 'collected';
@@ -68,16 +75,29 @@ export function orderStatusLabel(s: OrderStatus): string {
   switch (s) {
     case 'awaiting_payment':
       return 'To confirm';
+    case 'payment_submitted':
+      return 'To confirm';
+    case 'draft':
+      return 'Draft';
     case 'paid':
+    case 'queued':
       return 'Queued';
     case 'printing':
       return 'Printing';
+    case 'partially_printed':
+      return 'Partially printed';
     case 'ready':
       return 'Ready';
+    case 'paid_on_pickup':
+      return 'Pay on pickup';
     case 'collected':
       return 'Collected';
     case 'cancelled':
       return 'Cancelled';
+    case 'failed':
+      return 'Failed';
+    case 'expired':
+      return 'Expired';
     case 'refunded':
       return 'Refunded';
     default: {

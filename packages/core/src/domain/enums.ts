@@ -40,20 +40,34 @@ export const PAYMENT_PROVIDERS: readonly PaymentProvider[] = [
 
 /** Lifecycle of an order, from draft to collected. */
 export type OrderStatus =
+  | 'draft'
   | 'awaiting_payment'
+  | 'payment_submitted'
   | 'paid'
+  | 'queued'
   | 'printing'
+  | 'partially_printed'
   | 'ready'
   | 'collected'
+  | 'paid_on_pickup'
   | 'cancelled'
+  | 'failed'
+  | 'expired'
   | 'refunded';
 export const ORDER_STATUSES: readonly OrderStatus[] = [
+  'draft',
   'awaiting_payment',
+  'payment_submitted',
   'paid',
+  'queued',
   'printing',
+  'partially_printed',
   'ready',
   'collected',
+  'paid_on_pickup',
   'cancelled',
+  'failed',
+  'expired',
   'refunded',
 ] as const;
 

@@ -66,12 +66,19 @@ interface OrderRow {
   customerToken: string;
   tokenNumber?: string | null;
   status:
+    | 'draft'
     | 'awaiting_payment'
+    | 'payment_submitted'
     | 'paid'
+    | 'queued'
     | 'printing'
+    | 'partially_printed'
     | 'ready'
     | 'collected'
+    | 'paid_on_pickup'
     | 'cancelled'
+    | 'failed'
+    | 'expired'
     | 'refunded';
   totalAmountPaise: number;
   createdAt: string;
@@ -293,7 +300,13 @@ export default function ShopDashboardPage() {
 
   // ── Derived metrics (real data only) ──
   const paymentQueue = useMemo(
-    () => orders.filter((o) => o.status === 'awaiting_payment'),
+    // payment_submitted = the customer submitted a UTR and is waiting on
+    // the shopkeeper — that IS the payment-action queue (awaiting_payment
+    // alone missed every submitted payment).
+    () =>
+      orders.filter(
+        (o) => o.status === 'awaiting_payment' || o.status === 'payment_submitted',
+      ),
     [orders],
   );
 const todaysOrders = useMemo(
@@ -323,7 +336,14 @@ const todaysOrders = useMemo(
     [agents],
   );
   const nextInQueue = useMemo(() => {
-    const queued = orders.filter((o) => o.status === 'paid' || o.status === 'awaiting_payment');
+    // The print queue: confirmed payments land in 'queued' (the task
+    // builder runs paid → queued); 'paid' is the transient in-between.
+    const queued = orders.filter(
+      (o) =>
+        o.status === 'paid' ||
+        o.status === 'queued' ||
+        o.status === 'awaiting_payment',
+    );
     queued.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
     return queued.slice(0, 5);
   }, [orders]);
@@ -371,9 +391,9 @@ const todaysOrders = useMemo(
               <ClipboardList className="size-4" strokeWidth={1.75} />
             </span>
           </div>
-          <p className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+          <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={todaysOrders.length} />}
-          </p>
+          </div>
         </Group>
         <Group>
           <div className="flex items-start justify-between gap-2">
@@ -382,9 +402,9 @@ const todaysOrders = useMemo(
               <IndianRupee className="size-4" strokeWidth={1.75} />
             </span>
           </div>
-          <p className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+          <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? <SkeletonBox width={88} height={28} /> : formatINRFromPaise(collectedTodayPaise)}
-          </p>
+          </div>
         </Group>
         <Group>
           <div className="flex items-start justify-between gap-2">
@@ -393,9 +413,9 @@ const todaysOrders = useMemo(
               <Contrast className="size-4" strokeWidth={1.75} />
             </span>
           </div>
-          <p className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+          <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? <SkeletonBox width={64} height={28} /> : analytics?.popular?.bw == null ? <span className="text-[var(--label-3)]">—</span> : <CountUp value={analytics.popular.bw} />}
-          </p>
+          </div>
         </Group>
         <Group>
           <div className="flex items-start justify-between gap-2">
@@ -404,9 +424,9 @@ const todaysOrders = useMemo(
               <Palette className="size-4" strokeWidth={1.75} />
             </span>
           </div>
-          <p className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+          <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
             {loading ? <SkeletonBox width={64} height={28} /> : analytics?.popular?.color == null ? <span className="text-[var(--label-3)]">—</span> : <CountUp value={analytics.popular.color} />}
-          </p>
+          </div>
         </Group>
       </div>
 

@@ -149,14 +149,20 @@ export function middleware(req: NextRequest) {
   res.headers.set('X-Frame-Options', 'DENY');
   res.headers.set('X-Permitted-Cross-Domain-Policies', 'none');
   res.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  // Permissions-Policy: camera and microphone stay fully disabled, but
-  // geolocation MUST be allowed for our own origin — /find-a-shop's
-  // "Detect my location" uses navigator.geolocation, and `geolocation=()`
-  // makes getCurrentPosition fail instantly with PERMISSION_DENIED on
-  // every browser (no prompt is ever shown). That header was the reason
-  // location detection never worked on real phones. No third-party
-  // origin gets geolocation access — (self) only.
-  res.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
+  // Permissions-Policy: microphone stays fully disabled (no feature uses
+  // it), but geolocation AND camera must be allowed for our own origin:
+  //   - geolocation: /find-a-shop's "Detect my location" uses
+  //     navigator.geolocation, and `geolocation=()` makes getCurrentPosition
+  //     fail instantly with PERMISSION_DENIED on every browser (no prompt is
+  //     ever shown). That header was the reason location detection never
+  //     worked on real phones.
+  //   - camera: /scan's QR scanner uses getUserMedia, and `camera=()` made
+  //     it fail instantly with NotAllowedError — no permission prompt, the
+  //     camera could NEVER turn on (reported 2026-12-07). (self) allows the
+  //     camera on our own pages only; no third-party frame gets it
+  //     (frame-ancestors 'none' + X-Frame-Options DENY block embedding
+  //     anyway).
+  res.headers.set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
   // HSTS — enforce HTTPS for 2 years (includes subdomains). Vercel already
   // sets this, but being explicit here ensures it's always present even
   // if the Vercel config changes.

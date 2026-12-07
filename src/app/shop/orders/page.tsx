@@ -45,12 +45,19 @@ interface OrderRow {
   tokenNumber?: string | null;
   customerName?: string | null;
   status:
+    | 'draft'
     | 'awaiting_payment'
+    | 'payment_submitted'
     | 'paid'
+    | 'queued'
     | 'printing'
+    | 'partially_printed'
     | 'ready'
     | 'collected'
+    | 'paid_on_pickup'
     | 'cancelled'
+    | 'failed'
+    | 'expired'
     | 'refunded';
   totalAmountPaise: number;
   createdAt: string;
@@ -73,12 +80,22 @@ const COLUMN_DEFS: { key: Column; label: string }[] = [
 function bucketFor(status: OrderRow['status']): Column | null {
   switch (status) {
     case 'awaiting_payment':
+    case 'payment_submitted':
+      // payment_submitted = the customer submitted a UTR — it needs the
+      // shopkeeper's confirmation, so it belongs with the payment-action
+      // column (previously it fell to `default` and vanished from the
+      // kanban entirely).
       return 'awaiting';
+    case 'draft':
+      return null; // walk-in drafts are not on the board until placed
     case 'paid':
+    case 'queued':
       return 'queued';
     case 'printing':
+    case 'partially_printed':
       return 'printing';
     case 'ready':
+    case 'paid_on_pickup':
     case 'collected':
       return 'ready';
     default:
@@ -178,11 +195,26 @@ export default function ShopOrdersPage() {
   const mobileRows = useMemo(() => {
     switch (tab) {
       case 'waiting':
-        return searched.filter((o) => o.status === 'awaiting_payment');
+        // Payment-action queue: unpaid orders AND submitted payments
+        // awaiting the shopkeeper's confirmation.
+        return searched.filter(
+          (o) => o.status === 'awaiting_payment' || o.status === 'payment_submitted',
+        );
       case 'printing':
-        return searched.filter((o) => o.status === 'printing');
+        // Work in progress: queued + printing + partially printed.
+        return searched.filter(
+          (o) =>
+            o.status === 'queued' ||
+            o.status === 'printing' ||
+            o.status === 'partially_printed',
+        );
       case 'done':
-        return searched.filter((o) => o.status === 'ready' || o.status === 'collected');
+        return searched.filter(
+          (o) =>
+            o.status === 'ready' ||
+            o.status === 'paid_on_pickup' ||
+            o.status === 'collected',
+        );
       case 'all':
         return searched;
       default:
@@ -193,7 +225,10 @@ export default function ShopOrdersPage() {
   // The sort in `searched` is authoritative — no re-sorting here (the old
   // re-sort silently discarded the Sort-by control on desktop).
   const tableRows = useMemo(() => {
-    if (tableFilter === 'unpaid') return searched.filter((o) => o.status === 'awaiting_payment');
+    if (tableFilter === 'unpaid')
+      return searched.filter(
+        (o) => o.status === 'awaiting_payment' || o.status === 'payment_submitted',
+      );
     return searched;
   }, [searched, tableFilter]);
 
@@ -214,9 +249,21 @@ export default function ShopOrdersPage() {
 
   const counts = useMemo(
     () => ({
-      waiting: orders.filter((o) => o.status === 'awaiting_payment').length,
-      printing: orders.filter((o) => o.status === 'printing').length,
-      done: orders.filter((o) => o.status === 'ready' || o.status === 'collected').length,
+      waiting: orders.filter(
+        (o) => o.status === 'awaiting_payment' || o.status === 'payment_submitted',
+      ).length,
+      printing: orders.filter(
+        (o) =>
+          o.status === 'queued' ||
+          o.status === 'printing' ||
+          o.status === 'partially_printed',
+      ).length,
+      done: orders.filter(
+        (o) =>
+          o.status === 'ready' ||
+          o.status === 'paid_on_pickup' ||
+          o.status === 'collected',
+      ).length,
       all: orders.length,
     }),
     [orders],

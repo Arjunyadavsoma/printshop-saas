@@ -35,11 +35,17 @@ export const POST = withAuth<{ id: string }>(async (req, ctx, principal) => {
     );
   }
 
-  // CONDITIONAL UPDATE — the WHERE status='paid' precondition is the
+  // CONDITIONAL UPDATE — the WHERE status=<current> precondition is the
   // atomic guard. If a concurrent /start already flipped the order to
   // 'printing', this returns null (0 rows) → we still enqueue files (the
   // enqueueFilePrint helper is idempotent) + return the current state.
-  const updated = await repos.orders.transitionStatus(order.id, shop.id, 'paid', {
+  // 2026-12-07 fix: this was hard-coded to 'paid', but the normal flow
+  // lands orders in 'queued' after payment confirmation (confirmPayment
+  // runs paid → queued + builds tasks) — for a queued order the conditional
+  // matched 0 rows, the order silently STAYED 'queued' while the response
+  // claimed 'printing'. Transition from the freshly-fetched status (either
+  // 'paid' or 'queued', both legal → printing per the state machine).
+  const updated = await repos.orders.transitionStatus(order.id, shop.id, order.status, {
     status: 'printing',
   });
 

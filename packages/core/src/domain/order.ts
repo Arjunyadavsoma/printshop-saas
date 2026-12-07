@@ -82,19 +82,57 @@ export const OrderSchema = z.object({
   updatedAt: z.date(),
 });
 
-/** Allowed transitions to keep the state machine honest. */
+/**
+ * Allowed transitions to keep the state machine honest.
+ *
+ * 2026-12-07 fix (reported as "internal error when I click on any order"):
+ * this map previously knew only the original 7 statuses (awaiting_payment,
+ * paid, printing, ready, collected, cancelled, refunded) while the running
+ * system had long since grown the full Phase-3 machine (see
+ * src/lib/orders/state-machine.ts): draft, payment_submitted, queued,
+ * partially_printed, paid_on_pickup, failed, expired. Orders confirmed for
+ * payment land in `queued`, so `canTransitionOrder('queued', …)` read
+ * `ALLOWED_ORDER_TRANSITIONS['queued']` → undefined → `.includes()` threw
+ * TypeError → HTTP 500 "Internal server error" on /start, /cancel, /ready,
+ * /complete, /verify-payment and /print for every queued order. This map is
+ * now the UNION of the legacy map and the Phase-3 machine so no
+ * previously-legal transition breaks and every real status is covered.
+ */
 export const ALLOWED_ORDER_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
-  awaiting_payment: ['paid', 'cancelled'],
-  paid: ['printing', 'cancelled', 'refunded'],
-  printing: ['ready', 'cancelled'],
-  ready: ['collected', 'cancelled'],
+  // PRINT_THEN_PAY shops go straight to the queue; UPI_THEN_PAY goes
+  // through awaiting_payment first (Phase-3 machine).
+  draft: ['awaiting_payment', 'queued', 'cancelled'],
+  awaiting_payment: ['payment_submitted', 'paid', 'cancelled', 'expired'],
+  // UTR rejected → resubmit stays/bounces within payment_submitted.
+  payment_submitted: [
+    'paid',
+    'awaiting_payment',
+    'cancelled',
+    'expired',
+    'payment_submitted',
+  ],
+  // Legacy: paid → printing (manual /start on a transiently-paid order);
+  // refunded (refund flow). Phase-3: paid → queued (task builder).
+  paid: ['queued', 'printing', 'cancelled', 'refunded'],
+  // queued → ready is legal: with a fast agent the server may only observe
+  // the terminal task state; queued → printing is the manual /start path.
+  queued: ['printing', 'ready', 'cancelled'],
+  printing: ['partially_printed', 'ready', 'failed', 'cancelled'],
+  partially_printed: ['ready', 'failed', 'cancelled'],
+  ready: ['collected', 'paid_on_pickup', 'cancelled'],
+  paid_on_pickup: ['collected'],
   collected: [],
   cancelled: [],
+  failed: ['queued' /* retry after operator action */],
+  expired: [],
   refunded: [],
 };
 
 /** @returns true if moving from→to is a legal transition. */
 export function canTransitionOrder(from: OrderStatus, to: OrderStatus): boolean {
+  // Null-safe: an unknown `from` (e.g. a status added before this map is
+  // updated) must answer false, never throw — a thrown TypeError here
+  // surfaces as HTTP 500 "Internal server error" for the shopkeeper.
   const allowed = ALLOWED_ORDER_TRANSITIONS[from];
-  return allowed.includes(to);
+  return allowed != null && allowed.includes(to);
 }

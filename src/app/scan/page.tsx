@@ -123,16 +123,22 @@ export default function ScanPage() {
       <div className="lg:grid lg:grid-cols-2 lg:gap-8">
         <div className="contents lg:block">
       {/* ── Camera viewport — dark square with white viewfinder brackets ── */}
+      {/* The <video> element is ALWAYS mounted (hidden until live): the
+          camera pipeline needs videoRef.current DURING 'starting' to attach
+          the getUserMedia stream — conditionally rendering it only when
+          'live' left the ref null, so startCamera() bailed at its
+          `if (!video) return` guard and the UI was stuck on "Starting the
+          camera…" forever with the stream running (reported 2026-12-07).
+          The spinner / off states overlay on top of the hidden video. */}
       <div className="relative mt-5 aspect-square w-full overflow-hidden rounded-[24px] bg-[#111214]">
-        {live ? (
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            className="size-full object-cover"
-            aria-label="Camera preview"
-          />
-        ) : (
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          className={`size-full object-cover${live ? '' : ' invisible'}`}
+          aria-label="Camera preview"
+        />
+        {!live && (
           <div className="absolute inset-0 flex items-center justify-center">
             {cameraState === 'starting' && (
               <div className="flex flex-col items-center gap-3" role="status">

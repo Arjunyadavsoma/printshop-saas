@@ -64,12 +64,19 @@ interface OrderDetail {
   customerToken: string;
   tokenNumber?: string | null;
   status:
+    | 'draft'
     | 'awaiting_payment'
+    | 'payment_submitted'
     | 'paid'
+    | 'queued'
     | 'printing'
+    | 'partially_printed'
     | 'ready'
     | 'collected'
+    | 'paid_on_pickup'
     | 'cancelled'
+    | 'failed'
+    | 'expired'
     | 'refunded';
   totalAmountPaise: number;
   paymentProvider?: string | null;
@@ -312,7 +319,15 @@ export default function ShopOrderDetailPage() {
     );
   }
 
-  const isAwaitingPayment = order.status === 'awaiting_payment';
+  // 2026-12-07 fix: the confirm-payment card used to show for
+  // 'awaiting_payment' — but that endpoint REQUIRES a Payment row, which
+  // only exists after the customer submits (UTR / counter choice) from
+  // their tracking page, and THAT moves the order to 'payment_submitted'.
+  // The old condition was inverted: the card never appeared for orders
+  // with a submitted payment (confirm would have worked) and appeared for
+  // unpaid orders (confirm 404s "No payment for this order").
+  const hasSubmittedPayment = order.status === 'payment_submitted';
+  const isAwaitingCustomerPayment = order.status === 'awaiting_payment';
 
   return (
     <div className="flex flex-col gap-4">
@@ -507,7 +522,21 @@ export default function ShopOrderDetailPage() {
       </div>
 
       {/* Actions */}
-      {isAwaitingPayment ? (
+      {isAwaitingCustomerPayment ? (
+        /* The customer hasn't paid yet — there is nothing to confirm (the
+           confirm endpoint requires a submitted Payment row). Honest state
+           + where the counter flows live. */
+        <Group title="Waiting for payment">
+          <p className="text-sm text-[var(--label-2)]">
+            The customer hasn&apos;t submitted a payment yet. They can pay from their order
+            tracking page (QR / UPI reference), or you can take payment at the counter from the{' '}
+            <Link href="/shop/payments" className="font-semibold text-[var(--accent)] hover:underline">
+              Payments
+            </Link>{' '}
+            page once they have submitted.
+          </p>
+        </Group>
+      ) : hasSubmittedPayment ? (
         <Group title="Confirm payment">
           <div className="flex flex-col gap-3">
             <ShopSelect
@@ -559,7 +588,11 @@ export default function ShopOrderDetailPage() {
             </div>
           </div>
         </Group>
-      ) : order.status === 'paid' ? (
+      ) : order.status === 'paid' || order.status === 'queued' ? (
+        /* queued is where confirmed orders actually sit (confirm-payment
+           runs paid → queued + builds print tasks). Without this branch the
+           detail page showed NO next step for queued orders — the shopkeeper
+           had no way to advance them when no print agent is connected. */
         <Group title="Next step">
           <div className="flex flex-col gap-2 sm:flex-row">
             <PrimaryButton
@@ -572,10 +605,12 @@ export default function ShopOrderDetailPage() {
             </PrimaryButton>
           </div>
           <p className="pt-2 text-xs text-[var(--label-2)]">
-            Payment is confirmed. Starting printing moves the order to the print queue.
+            {order.status === 'queued'
+              ? 'Payment is confirmed and the print tasks are queued. Start printing to work on them at the counter, or let a connected printer pick them up automatically.'
+              : 'Payment is confirmed. Starting printing moves the order to the print queue.'}
           </p>
         </Group>
-      ) : order.status === 'printing' ? (
+      ) : order.status === 'printing' || order.status === 'partially_printed' ? (
         <Group title="Next step">
           <div className="flex flex-col gap-2 sm:flex-row">
             <PrimaryButton
@@ -587,7 +622,7 @@ export default function ShopOrderDetailPage() {
             </PrimaryButton>
           </div>
         </Group>
-      ) : order.status === 'ready' ? (
+      ) : order.status === 'ready' || order.status === 'paid_on_pickup' ? (
         <Group title="Next step">
           <div className="flex flex-col gap-2 sm:flex-row">
             <PrimaryButton
