@@ -105,3 +105,4 @@ prisma/dev-local-sqlite.prisma
 upload/
 .shots/
 storage-data/
+!docs/audit/screenshots/*.png
