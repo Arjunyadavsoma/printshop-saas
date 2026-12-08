@@ -216,28 +216,53 @@ function validateCacheProvider(): string {
 
 /**
  * Validate the PAYMENT_ENCRYPTION_KEY format (must be 32 bytes base64).
+ *
+ * FAIL-CLOSED in production: a missing or invalid key is a FATAL startup
+ * error. The app must NOT boot with a weak/dev fallback key — that would
+ * encrypt payment credentials with a publicly-known key (Buffer.alloc(32,
+ * 0x41)), making them trivially decryptable. The previous behavior warned
+ * and continued, giving a false sense of security while every credential
+ * was encrypted with the dev key.
+ *
+ * In development/test, the dev fallback (Buffer.alloc(32, 0x41)) is used
+ * when no key is set — local dev without a configured key still works.
+ *
+ * Routes that don't need encryption (e.g. shopkeeper self-registration
+ * with empty credentials) are unaffected: shop.repository.ts skips the
+ * encryptor entirely for empty credential objects.
  */
 function validateEncryptionKey(): void {
   const key = process.env.PAYMENT_ENCRYPTION_KEY;
+  const isProd = process.env.NODE_ENV === 'production';
+
   if (!key) {
-    // Previously this threw FATAL in production, crashing the entire app
-    // (every API request returned 500 — including shopkeeper registration,
-    // which doesn't even need encryption). Now we warn + continue with the
-    // dev fallback key. The app boots + works; payment credential saving
-    // will use the weak dev key until PAYMENT_ENCRYPTION_KEY is set.
-    // The shopkeeper should set it ASAP via Vercel env vars.
-    if (process.env.NODE_ENV === 'production') {
-      console.error('[container] WARNING: PAYMENT_ENCRYPTION_KEY not set in production. Using weak dev fallback key. Set it via: openssl rand 32 | base64 → Vercel → Settings → Environment Variables → PAYMENT_ENCRYPTION_KEY. Payment credentials will be encrypted with the weak dev key until this is configured.');
+    if (isProd) {
+      throw new Error(
+        'FATAL: PAYMENT_ENCRYPTION_KEY is not set in production. ' +
+        'Generate with: openssl rand 32 | base64 ' +
+        '→ Vercel → Settings → Environment Variables → PAYMENT_ENCRYPTION_KEY. ' +
+        'The app refuses to start without a valid encryption key ' +
+        '(payment credentials would be encrypted with a publicly-known dev key).',
+      );
     }
-    return; // dev: no key = use the dev default (Buffer.alloc(32, 0x41))
+    return; // dev/test: no key = use the dev default (Buffer.alloc(32, 0x41))
   }
+
   try {
     const decoded = Buffer.from(key, 'base64');
     if (decoded.length !== 32) {
       throw new Error(`must be 32 bytes (got ${decoded.length})`);
     }
   } catch (e) {
-    console.error(`[container] WARNING: PAYMENT_ENCRYPTION_KEY is invalid: ${(e as Error).message}. Generate with: openssl rand 32 | base64. Using dev fallback.`);
+    const msg = (e as Error).message;
+    if (isProd) {
+      throw new Error(
+        `FATAL: PAYMENT_ENCRYPTION_KEY is invalid: ${msg}. ` +
+        'Generate with: openssl rand 32 | base64. ' +
+        'The app refuses to start with an invalid encryption key.',
+      );
+    }
+    console.error(`[container] WARNING: PAYMENT_ENCRYPTION_KEY is invalid: ${msg}. Using dev fallback (non-production).`);
   }
 }
 
