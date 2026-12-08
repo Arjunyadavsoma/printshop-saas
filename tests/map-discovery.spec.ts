@@ -80,7 +80,7 @@ async function openMapWithLocation(page: Page) {
   await expect
     .poll(async () => page.locator('main').innerText(), { timeout: 15_000 })
     .toContain('km');
-  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await page.getByRole('radio', { name: 'Map', exact: true }).click();
   await expect(page.locator('.maplibregl-canvas')).toBeVisible({ timeout: 15_000 });
 }
 
@@ -199,7 +199,7 @@ test.describe('ShopMap (MapCN) — /find-a-shop', () => {
       timeout: 15_000,
     });
     // The fallback list still renders real shops (no location needed).
-    await expect(page.getByRole('button', { name: 'Map', exact: true })).toBeVisible();
+    await expect(page.getByRole('radio', { name: 'Map', exact: true })).toBeVisible();
     expect(consoleErrors, 'page errors').toEqual([]);
     await ctx.close();
   });
@@ -222,7 +222,7 @@ test.describe('ShopMap (MapCN) — /find-a-shop', () => {
     await expect(page.locator('.maplibregl-canvas')).toBeVisible();
     expect(consoleErrors, 'page errors').toEqual([]);
     // …and the shop list remains one tap away and fully functional.
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await page.getByRole('radio', { name: 'List', exact: true }).click();
     await expect(page.locator('a[href^="/s/"] h3').first()).toBeVisible({
       timeout: 10_000,
     });
@@ -258,7 +258,7 @@ test.describe('ShopMap (MapCN) — /find-a-shop', () => {
     );
 
     await page.goto(`${BASE}/find-a-shop`, { waitUntil: 'networkidle' });
-    await page.getByRole('button', { name: 'Map', exact: true }).click();
+    await page.getByRole('radio', { name: 'Map', exact: true }).click();
     await expect(page.getByText('No located shops yet')).toBeVisible();
     await expect(
       page.getByText('None of the shops listed have shared a map location yet'),

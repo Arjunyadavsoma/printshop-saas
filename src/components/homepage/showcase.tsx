@@ -266,7 +266,7 @@ export function ProductShowcase() {
 
         <div className="mt-10 grid gap-8 sm:mt-12 md:grid-cols-3 md:gap-6 lg:gap-8">
           {VIGNETTES.map((vignette, i) => (
-            <article key={vignette.id} aria-labelledby={`showcase-${vignette.id}-heading`}>
+            <article key={vignette.id} aria-labelledby={`showcase-${vignette.id}-heading`} className="min-w-0">
               <h3
                 id={`showcase-${vignette.id}-heading`}
                 className="flex items-baseline gap-2 font-display text-[16px] font-bold text-[var(--label)]"

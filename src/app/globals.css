@@ -274,7 +274,7 @@
   --shop-bg: #F5F7FA;             /* page background — light neutral ground */
   --shop-ink: #172033;            /* Ink — headings, labels (15.6:1 on white) */
   --shop-ink-2: #475569;          /* Ink Muted — descriptions, meta (7.4:1) */
-  --shop-ink-3: #64748B;          /* accessible tertiary text (4.8:1) */
+  --shop-ink-3: #586783;          /* accessible tertiary text (5.4:1 on shop-bg) */
   --shop-border: #E2E8F0;         /* Outline — card borders, table rows */
   --shop-side-border: rgba(255, 255, 255, 0.10);
   --shop-side-text: rgba(255, 255, 255, 0.72);   /* 5.3:1 on steel */
