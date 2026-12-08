@@ -13,12 +13,20 @@
  * Order.[shopId, customerToken] drift) failed silently on every build.
  * "Build succeeded" must never again mean "auth is broken in production".
  *
- * What is checked (the minimum for login + session refresh + logout):
+ * What is checked (the minimum for login + session refresh + logout +
+ * admin MFA + support ticketing):
  *   1. User."isAdmin", User."adminPermissions", User."isSuperAdmin" columns
  *      — queried by EVERY login (SELECT of all model columns) and by
  *        withAuth on every authenticated request.
  *   2. The "RefreshToken" table — written by every successful login
  *      (issueRefreshToken) and consumed by /auth/refresh rotation.
+ *   3. The four admin-auth tables — AdminMfa, AdminBackupCode,
+ *      AdminAuthChallenge, AdminSession — required by the admin login
+ *      pipeline (TOTP enrollment/verification, backup-code redemption,
+ *      challenge tracking, server-side session revocation). Without them
+ *      every admin login 500s (Prisma P2021).
+ *   4. The "SupportTicket" table — written by every /contact submission
+ *      and read by the status-check endpoint.
  *
  * Usage: bun scripts/verify-auth-schema.mjs
  *   exits 0  = schema present.
@@ -84,13 +92,26 @@ try {
     if (!present.has(col)) missing.push(`User."${col}"`);
   }
 
-  // 2. The RefreshToken rotation table.
+  // 2. The RefreshToken rotation table + the four admin-auth tables +
+  //    SupportTicket — all required by the login + admin MFA + support
+  //    submission paths. A missing table means Prisma P2021 at runtime.
   const tables = await client.query(`
     SELECT table_name
     FROM information_schema.tables
-    WHERE table_schema = 'public' AND table_name = 'RefreshToken'
+    WHERE table_schema = 'public' AND table_name IN (
+      'RefreshToken',
+      'AdminMfa', 'AdminBackupCode', 'AdminAuthChallenge', 'AdminSession',
+      'SupportTicket'
+    )
   `);
-  if (tables.rows.length === 0) missing.push('table "RefreshToken"');
+  const presentTables = new Set(tables.rows.map((r) => r.table_name));
+  for (const t of [
+    'RefreshToken',
+    'AdminMfa', 'AdminBackupCode', 'AdminAuthChallenge', 'AdminSession',
+    'SupportTicket',
+  ]) {
+    if (!presentTables.has(t)) missing.push(`table "${t}"`);
+  }
 } catch (err) {
   console.error(
     `  ✗ verify-auth-schema: database check failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -113,5 +134,5 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-console.log('  ✓ verify-auth-schema: auth-path schema verified (User admin columns + RefreshToken)');
+console.log('  ✓ verify-auth-schema: auth-path schema verified (User admin columns + RefreshToken + AdminMfa/BackupCode/AuthChallenge/Session + SupportTicket)');
 process.exit(0);

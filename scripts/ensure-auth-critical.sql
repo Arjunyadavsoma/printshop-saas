@@ -19,6 +19,13 @@
 --      every successful login by issueRefreshToken).
 --   3. PasswordResetToken table guard (Nov 18 chain; exists in production
 --      but guarded here so a fresh/rebuilt database converges too).
+--   4. Admin authentication tables — AdminMfa, AdminBackupCode,
+--      AdminAuthChallenge, AdminSession — required by the admin login
+--      pipeline (TOTP enrollment/verification, backup-code redemption,
+--      pending-2FA challenge tracking, server-side session revocation).
+--      Without them every admin login returns 500 (Prisma P2021).
+--   5. SupportTicket table — written by every /contact submission and
+--      read by the public status-check endpoint.
 --
 -- Everything is IF NOT EXISTS-guarded: a no-op on databases that already
 -- have the objects, exact otherwise. Additive only — never drops, never
@@ -78,3 +85,103 @@ DO $$ BEGIN
             FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
     END IF;
 END $$;
+
+-- ── 4. Admin authentication tables (admin MFA + sessions) ──────────────
+-- These four tables back the admin login pipeline (src/lib/admin-auth/).
+-- They match migration 20261208000000 exactly; the IF NOT EXISTS guards
+-- make this a no-op on databases that already have them (production via
+-- db push, or a fresh migrate deploy that applied the migration).
+
+-- AdminMfa: one row per administrator (TOTP secret as AES-256-GCM
+-- ciphertext, replay-prevention counter, lockout state).
+CREATE TABLE IF NOT EXISTS "AdminMfa" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "username" TEXT,
+    "totpSecretEnc" TEXT,
+    "enrolledAt" TIMESTAMP(3),
+    "lastTotpCounter" INTEGER,
+    "failedOtpCount" INTEGER NOT NULL DEFAULT 0,
+    "failedLoginCount" INTEGER NOT NULL DEFAULT 0,
+    "lockedUntil" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+
+    CONSTRAINT "AdminMfa_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "AdminMfa_userId_key" ON "AdminMfa"("userId");
+CREATE UNIQUE INDEX IF NOT EXISTS "AdminMfa_username_key" ON "AdminMfa"("username");
+CREATE INDEX IF NOT EXISTS "AdminMfa_userId_idx" ON "AdminMfa"("userId");
+
+-- AdminBackupCode: single-use recovery codes (SHA-256 hash only).
+CREATE TABLE IF NOT EXISTS "AdminBackupCode" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "codeHash" TEXT NOT NULL,
+    "usedAt" TIMESTAMP(3),
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "AdminBackupCode_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "AdminBackupCode_userId_idx" ON "AdminBackupCode"("userId");
+CREATE UNIQUE INDEX IF NOT EXISTS "AdminBackupCode_userId_codeHash_key" ON "AdminBackupCode"("userId", "codeHash");
+
+-- AdminAuthChallenge: short-lived pending-2FA challenge (tokenHash =
+-- SHA-256 of the bearer token; never the raw token).
+CREATE TABLE IF NOT EXISTS "AdminAuthChallenge" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "purpose" TEXT NOT NULL,
+    "tokenHash" TEXT NOT NULL,
+    "attempts" INTEGER NOT NULL DEFAULT 0,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "consumedAt" TIMESTAMP(3),
+    "ip" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "AdminAuthChallenge_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "AdminAuthChallenge_tokenHash_key" ON "AdminAuthChallenge"("tokenHash");
+CREATE INDEX IF NOT EXISTS "AdminAuthChallenge_userId_idx" ON "AdminAuthChallenge"("userId");
+
+-- AdminSession: server-side fully-authenticated session (jti = row id;
+-- revocation is a DB delete/update — logout, password change).
+CREATE TABLE IF NOT EXISTS "AdminSession" (
+    "id" TEXT NOT NULL,
+    "userId" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "expiresAt" TIMESTAMP(3) NOT NULL,
+    "revokedAt" TIMESTAMP(3),
+    "ip" TEXT,
+    "userAgent" TEXT,
+
+    CONSTRAINT "AdminSession_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX IF NOT EXISTS "AdminSession_userId_idx" ON "AdminSession"("userId");
+CREATE INDEX IF NOT EXISTS "AdminSession_expiresAt_idx" ON "AdminSession"("expiresAt");
+
+-- ── 5. SupportTicket (P0 support system) ───────────────────────────────
+-- Customers submit from /contact; the public ref + access token pair
+-- gates the status-check endpoint. Matches migration 20261208000000.
+CREATE TABLE IF NOT EXISTS "SupportTicket" (
+    "id" TEXT NOT NULL,
+    "ticketRef" TEXT NOT NULL,
+    "accessToken" TEXT NOT NULL,
+    "name" TEXT NOT NULL,
+    "email" TEXT NOT NULL,
+    "phone" TEXT,
+    "category" TEXT NOT NULL,
+    "orderRef" TEXT,
+    "subject" TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "status" TEXT NOT NULL DEFAULT 'open',
+    "internalNote" TEXT,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL,
+    "resolvedAt" TIMESTAMP(3),
+
+    CONSTRAINT "SupportTicket_pkey" PRIMARY KEY ("id")
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "SupportTicket_ticketRef_key" ON "SupportTicket"("ticketRef");
+CREATE INDEX IF NOT EXISTS "SupportTicket_status_createdAt_idx" ON "SupportTicket"("status", "createdAt");
+CREATE INDEX IF NOT EXISTS "SupportTicket_email_createdAt_idx" ON "SupportTicket"("email", "createdAt");
