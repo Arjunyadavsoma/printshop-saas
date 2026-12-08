@@ -4,6 +4,9 @@ import { getContainer } from '@/lib/container';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { AppError } from '@platform/core/errors';
 import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
+import {
+  readRefreshCookie, setRefreshCookie, clearRefreshCookie, isSameOriginOrAbsent,
+} from '@/lib/auth/refresh-cookie';
 
 const RefreshSchema = z.object({ refreshToken: z.string().min(1) });
 
@@ -43,6 +46,17 @@ export function refreshFailureToAppError(reason: RefreshFailureReason): AppError
 /**
  * POST /api/v1/auth/refresh — rotate a single-use refresh token.
  *
+ * Token sources (cookie first, body fallback — Phase 5 hardening):
+ *   1. HttpOnly `printshop_refresh` cookie (browser sessions). SameSite=Lax
+ *      means a cross-site POST never carries it; an explicit same-origin
+ *      check is defence in depth.
+ *   2. JSON body `{ refreshToken }` (Android native bridge, curl, tests —
+ *      byte-identical to the pre-cookie contract).
+ *
+ * The response JSON still carries BOTH tokens (backward compatible); in
+ * cookie mode the new refresh token is ALSO set as an HttpOnly cookie that
+ * replaces the consumed one atomically with the rotation.
+ *
  * Error codes (2026-12-01 incident follow-up — every failure is still a 401;
  * the CODE is what distinguishes them for triage, never the status):
  *   DEVICE_REFRESH_INVALID  — the token was never issued, was revoked, or its
@@ -54,12 +68,32 @@ export function refreshFailureToAppError(reason: RefreshFailureReason): AppError
  *                             client-side). The winner's rotation is
  *                             authoritative — sign in again if this persists.
  *   DEVICE_REFRESH_EXPIRED  — the token's TTL has passed; sign in again.
- *
- * Messages stay backward compatible with existing clients that match text.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
+  // Cookie mode only: same-origin enforcement (Lax already blocks cross-site
+  // POSTs from carrying the cookie — this is layered defence).
+  const cookieToken = readRefreshCookie(req);
+  if (cookieToken !== null && !isSameOriginOrAbsent(req)) {
+    return fail(toAppError(new AppError(
+      'Cross-origin refresh rejected',
+      'DEVICE_REFRESH_INVALID',
+      401,
+    )));
+  }
+
+  let refreshToken: string;
+  if (cookieToken !== null) {
+    refreshToken = cookieToken;
+  } else {
+    const body = RefreshSchema.safeParse(await req.json().catch(() => null));
+    if (!body.success) {
+      return fail(refreshFailureToAppError('invalid'));
+    }
+    refreshToken = body.data.refreshToken;
+  }
+  const usedCookie = cookieToken !== null;
+
   try {
-    const { refreshToken } = RefreshSchema.parse(await req.json());
     const auth = getContainer().auth;
     // The detailed rotation is implemented by the JWT adapter; any other
     // adapter falls back to the pair-or-null contract.
@@ -71,7 +105,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             ? { ok: true as const, ...pair }
             : { ok: false as const, reason: 'invalid' as const };
         })();
-    if (!outcome.ok) throw refreshFailureToAppError(outcome.reason);
+    if (!outcome.ok) {
+      // A cookie that fails rotation is dead state — expire it so the
+      // browser's next hydrate doesn't replay it forever.
+      if (usedCookie) return clearRefreshCookie(fail(refreshFailureToAppError(outcome.reason)));
+      throw refreshFailureToAppError(outcome.reason);
+    }
 
     // ── Admin refresh refusal (2FA enforcement) ──────────────────────
     // Admins authenticate ONLY through the dedicated two-step flow and
@@ -81,6 +120,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // stolen refresh token cannot outlive the 2FA cutover.
     const claims = await auth.verifyAccessToken(outcome.access);
     if (claims?.role === 'admin') {
+      if (usedCookie) clearRefreshCookie(new NextResponse());
       throw new AppError(
         'Refresh token is invalid, expired, or already used',
         'DEVICE_REFRESH_INVALID',
@@ -88,7 +128,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       );
     }
 
-    return ok({ accessToken: outcome.access, refreshToken: outcome.refresh });
+    const res = ok({ accessToken: outcome.access, refreshToken: outcome.refresh });
+    if (usedCookie) setRefreshCookie(res, outcome.refresh);
+    return res;
   } catch (cause) {
     return fail(toAppError(cause));
   }
