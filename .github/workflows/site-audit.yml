@@ -58,6 +58,12 @@ jobs:
           bun prisma/seed.ts
       - run: bunx playwright install chromium --with-deps
       - name: Build production bundle
+        env:
+          PAYMENT_ENCRYPTION_KEY: Z0NlRGQwMWQyZjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+          JWT_ACCESS_SECRET: ci-secret-not-for-production
+          JWT_REFRESH_SECRET: ci-secret-not-for-production
+          DEVICE_TOKEN_PEPPER: ci-secret-not-for-production
+          REALTIME_EMIT_SECRET: ci-secret-not-for-production
         run: bun run build
       - name: Start production server (in-memory test data)
         run: |
