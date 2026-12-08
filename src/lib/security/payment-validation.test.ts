@@ -240,11 +240,12 @@ describe('Payment validation — duplicate UTR across same shop', () => {
     void first;
   });
 
-  it('allows the SAME UTR for orders in DIFFERENT shops (cross-shop is not fraud)', async () => {
-    // The customer used one UPI payment to pay two DIFFERENT shops (legit
-    // scenario — two separate payments happen to share a UPI ref because
-    // the UTR space is 12 digits = 10^12 and collisions are rare but legal
-    // across shops). The duplicate check is per-shop.
+  it('blocks the SAME UTR for orders in DIFFERENT shops (one UTR = one payment)', async () => {
+    // A UPI transaction reference (UTR) is unique to ONE payment to ONE
+    // payee. The same UTR cannot legitimately pay two different shops.
+    // The DB partial unique index Payment_utr_unique enforces this at the
+    // database level (global, not per-shop). The application-layer check
+    // gives a clean error message before the insert hits the constraint.
     const o1 = await makeOrder(50000);
     await submitPayment(o1.token, {
       method: 'upi',
@@ -305,23 +306,26 @@ describe('Payment validation — duplicate UTR across same shop', () => {
       orderNumber: '5001',
     } as never);
 
-    // Same UTR, different shop → must succeed.
-    const res = await submitPayment(o2.customerToken, {
-      method: 'upi',
-      utr: '444455556666',
-      declaredAmountPaise: 30000,
-    });
-    expect(res.paymentId).toBeTruthy();
+    // Same UTR, different shop → must be BLOCKED (one UTR = one payment).
+    await expect(
+      submitPayment(o2.customerToken, {
+        method: 'upi',
+        utr: '444455556666',
+        declaredAmountPaise: 30000,
+      }),
+    ).rejects.toThrow(/already submitted for another order/i);
   });
 
-  it('allows a REJECTED UTR to be resubmitted (the customer paid again)', async () => {
+  it('blocks a REJECTED UTR from being resubmitted (the customer must use the new UTR)', async () => {
     // The shopkeeper rejected the first submission (wrong amount). The
-    // customer re-paid with a NEW UPI transfer — the SAME UTR is impossible
-    // for a new transfer (UTRs are unique per UPI transaction), but a typo
-    // could cause the customer to re-enter it. The shop should let them
-    // proceed: the prior REJECTED payment is no longer blocking.
+    // customer re-paid with a NEW UPI transfer → they have a NEW UTR.
+    // If they typo and re-enter the OLD (rejected) UTR, the app blocks
+    // it with a clear message: "use the new UTR from your latest UPI
+    // payment." The DB partial unique index Payment_utr_unique (which
+    // does NOT exclude REJECTED) would reject the insert anyway — this
+    // app-layer check gives a clean error instead of a raw P2002 500.
     const o = await makeOrder(50000);
-    const first = await submitPayment(o.token, {
+    await submitPayment(o.token, {
       method: 'upi',
       utr: '777788889999',
       declaredAmountPaise: 50000,
@@ -331,13 +335,14 @@ describe('Payment validation — duplicate UTR across same shop', () => {
     await repos.payments.update(payment[0].id, { status: 'REJECTED', rejectReason: 'wrong amount' });
     await container.db.update('order', { id: o.id }, { status: 'awaiting_payment', paymentUtr: null });
 
-    // Customer resubmits the same UTR — should be allowed now.
-    const res = await submitPayment(o.token, {
-      method: 'upi',
-      utr: '777788889999',
-      declaredAmountPaise: 50000,
-    });
-    expect(res.paymentId).not.toBe(first.paymentId);
+    // Customer resubmits the same REJECTED UTR → must be BLOCKED.
+    await expect(
+      submitPayment(o.token, {
+        method: 'upi',
+        utr: '777788889999',
+        declaredAmountPaise: 50000,
+      }),
+    ).rejects.toThrow(/already submitted and rejected/i);
   });
 });
 
