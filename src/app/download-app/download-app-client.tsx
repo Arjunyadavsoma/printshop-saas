@@ -20,6 +20,7 @@ import {
   ArrowRight,
   CheckCircle2,
   ExternalLink,
+  Printer,
 } from 'lucide-react';
 
 
@@ -214,6 +215,51 @@ export function DownloadAppClient() {
                 </li>
               ))}
             </ol>
+          </CardContent>
+        </Card>
+
+        {/* PrintEXE Desktop Agent (Windows) — the shop PC print daemon */}
+        <Card className="border-border bg-surface shadow-sm mb-6" id="desktop-agent">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Printer className="size-5 text-brand" aria-hidden="true" />
+              PrintEXE Desktop Agent — Windows
+            </CardTitle>
+            <CardDescription>
+              Run this once on the shop PC and every paid order prints automatically on your printers — no browser tab, no clicks. Connects outbound-only; works behind any firewall.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <a href="/api/v1/downloads/native-printer" download>
+              <Button
+                className="w-full min-h-[48px] gap-2 bg-brand text-brand-foreground hover:bg-brand-hover"
+                size="lg"
+              >
+                <Download className="size-5" aria-hidden="true" />
+                Download Desktop Agent (ZIP)
+              </Button>
+            </a>
+            <ol className="space-y-3">
+              {[
+                { step: 'Install Node.js 22+', detail: 'One-time setup. Download from nodejs.org and run the installer.' },
+                { step: 'Extract the ZIP', detail: 'Move the native-printer folder somewhere permanent, e.g. C:\\Printelyx\\native-printer, then run npm install inside it.' },
+                { step: 'Pair with your shop', detail: 'Open your Shop dashboard → Devices → Add device and copy the pairing ticket. On the PC run: node index.js cloud --ticket=PASTE_TICKET --api=https://your-printelyx-site' },
+                { step: 'Leave it running', detail: 'The agent heartbeats every 15s, picks up new jobs in seconds, verifies every file checksum, and reports print outcomes back to the live queue board.' },
+              ].map((item, i) => (
+                <li key={i} className="flex gap-3">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground text-sm font-bold">
+                    {i + 1}
+                  </span>
+                  <div className="space-y-0.5 pt-0.5">
+                    <p className="text-sm font-medium text-foreground">{item.step}</p>
+                    <p className="text-sm text-muted-foreground">{item.detail}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+            <p className="text-xs text-muted-foreground">
+              On Linux/macOS you can run the same agent with Bun: see mini-services/print-agent in the repository. macOS and Linux use the system CUPS printer queue.
+            </p>
           </CardContent>
         </Card>
 

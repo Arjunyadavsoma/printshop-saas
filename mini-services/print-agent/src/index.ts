@@ -1,24 +1,26 @@
 #!/usr/bin/env bun
 /**
- * print-agent — the shop's PC daemon (Phase 6).
+ * print-agent — the shop's PC daemon (Phase 6) — the PrintEXE desktop agent.
  *
  * Usage:
  *   print-agent setup          # interactive: shop slug, owner login → mint a device token
- *   print-agent start          # run the daemon (socket.io push + polling + heartbeat + disk queue)
+ *   print-agent pair-ticket    # pair via a ticket minted on /shop/devices (Gen-2 flow)
+ *   print-agent start          # run the daemon (socket.io push + polling + heartbeat + commands + disk queue)
  *   print-agent status         # show config + last-seen + pending-jobs count
  *   print-agent test-printer   # try the local print command on a test page
  *
  * Env:
- *   PRINT_AGENT_DEMO=1         # skip the real print command (sandbox: no printer)
- *   PRINT_AGENT_API_URL        # override the API base (e.g. http://127.0.0.1:81)
- *   PRINT_AGENT_REALTIME_URL   # override the realtime mini-service base
- *   PRINT_AGENT_DEVICE_TOKEN   # non-interactive setup: a pre-minted device token
- *   PRINT_AGENT_NAME           # non-interactive setup: agent name
- *   PRINTER_NAME               # target a specific CUPS/printer queue
+ *   PRINT_AGENT_DEMO=1              # skip the real print command (sandbox: no printer)
+ *   PRINT_AGENT_API_URL             # override the API base (e.g. http://127.0.0.1:81)
+ *   PRINT_AGENT_REALTIME_URL        # override the realtime mini-service base
+ *   PRINT_AGENT_DEVICE_TOKEN        # non-interactive setup: a pre-minted device token
+ *   PRINT_AGENT_PAIRING_TICKET      # non-interactive pair-ticket: ticket from /shop/devices
+ *   PRINT_AGENT_NAME                # non-interactive setup: agent name
+ *   PRINTER_NAME                    # target a specific CUPS/printer queue
  *
  * Talks OUTBOUND only. No inbound ports. Works behind any NAT/firewall.
  */
-import { platform, hostname } from 'node:os';
+import { platform } from 'node:os';
 import { loadConfig, saveConfig, defaultName, VERSION, CONFIG_PATH_RESOLVED } from './config.js';
 import { runAgent } from './agent.js';
 import { printFile, writeToTemp } from './printer.js';
@@ -49,6 +51,38 @@ async function setup(): Promise<void> {
   const realtimeUrl = process.env.PRINT_AGENT_REALTIME_URL ?? 'http://127.0.0.1:3003';
   saveConfig({ shopSlug, apiUrl, realtimeUrl, deviceToken: reg.data.deviceToken, agentId: reg.data.agentId, name, version: VERSION });
   console.log('✓ agent registered. Run `print-agent start`.');
+}
+
+/**
+ * Gen-2 pairing: consume a single-use ticket minted by the shopkeeper on
+ * /shop/devices (POST /api/v1/companion/pairing/begin) and receive a
+ * long-lived device token. This is the SAME flow the PrintEXE Windows app
+ * uses — one ticket pairs exactly one agent and expires in 5 minutes.
+ */
+async function pairTicket(): Promise<void> {
+  console.log('=== print-agent pair-ticket ===');
+  const apiUrl = process.env.PRINT_AGENT_API_URL ?? (await prompt('API URL (the website/gateway)', 'http://127.0.0.1:81'));
+  const ticket = process.env.PRINT_AGENT_PAIRING_TICKET
+    ?? (await prompt('Pairing ticket (from Shop dashboard → Devices → Add device)', ''));
+  if (!ticket) { console.error('No ticket provided.'); process.exit(1); }
+  const name = process.env.PRINT_AGENT_NAME ?? (await prompt('Agent name', defaultName()));
+  const realtimeUrl = process.env.PRINT_AGENT_REALTIME_URL ?? 'http://127.0.0.1:3003';
+
+  const res = await fetch(`${apiUrl}/api/v1/companion/pair`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ticket, deviceName: name, version: VERSION, os: platform(), printerName: process.env.PRINTER_NAME ?? undefined }),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    console.error(`pairing failed (${res.status}): ${text || res.statusText}`);
+    console.error('Tickets are single-use and expire after 5 minutes — mint a fresh one on the Devices page.');
+    process.exit(1);
+  }
+  const j = (await res.json()) as { data?: { deviceToken?: string; agentId?: string } };
+  if (!j.data?.deviceToken || !j.data?.agentId) { console.error('unexpected pairing response', j); process.exit(1); }
+  saveConfig({ shopSlug: 'paired', apiUrl, realtimeUrl, deviceToken: j.data.deviceToken, agentId: j.data.agentId, name, version: VERSION });
+  console.log('✓ paired. This PC now prints jobs for your shop. Run `print-agent start`.');
 }
 
 async function status(): Promise<void> {
@@ -82,17 +116,19 @@ async function prompt(label: string, def: string): Promise<string> {
 async function main(): Promise<void> {
   switch (cmd) {
     case 'setup': return setup();
+    case 'pair-ticket': return pairTicket();
     case 'start': return runAgent();
     case 'status': return status();
     case 'test-printer': return testPrinter();
     default:
-      console.log('print-agent — the shop PC print daemon\n');
+      console.log('print-agent — the shop PC print daemon (PrintEXE)\n');
       console.log('Commands:');
       console.log('  setup         interactive wizard (mints a device token)');
+      console.log('  pair-ticket   pair via a ticket from the web Devices page (recommended)');
       console.log('  start         run the daemon');
       console.log('  status        show config + pending-jobs count');
       console.log('  test-printer  try the local print command');
-      console.log(`\nEnv: PRINT_AGENT_DEMO=1, PRINT_AGENT_DEVICE_TOKEN=…, PRINTER_NAME=…`);
+      console.log(`\nEnv: PRINT_AGENT_DEMO=1, PRINT_AGENT_DEVICE_TOKEN=…, PRINT_AGENT_PAIRING_TICKET=…, PRINTER_NAME=…`);
   }
 }
 

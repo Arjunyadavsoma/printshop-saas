@@ -406,9 +406,25 @@ export async function applyPaymentTransition(
       // Each statement is independently atomic; no check-then-act race on
       // the financial effects. A rollback of the winner leaves NO event row,
       // so the provider's retry re-processes safely (invariant 4).
-      isolationLevel: 'ReadCommitted' as any,
+      //
+      // LOCAL DEV (SQLite): the SQLite connector does not support isolation
+      // levels at all — passing one fails the whole transaction with
+      // "Conversion error: READ COMMITTED" (discovered running the paid-order
+      // E2E against the local dev database: every webhook 500'd and the
+      // payment was held for retry). SQLite transactions are serialized by
+      // the single-writer lock anyway, so the arbitration guards above are
+      // sufficient — omit the option entirely.
+      ...(isPostgresDatabase() ? { isolationLevel: 'ReadCommitted' as any } : {}),
     },
   );
+}
+
+/** True when the Prisma datasource is PostgreSQL (the production target).
+ * SQLite (`file:` URLs) and the in-memory dev fallback must not receive
+ * transaction isolation options. */
+function isPostgresDatabase(): boolean {
+  const url = process.env.DATABASE_URL ?? '';
+  return /^postgres(ql)?:\/\//i.test(url);
 }
 
 // ─── Reconciliation support ────────────────────────────────────────────

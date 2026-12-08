@@ -55,14 +55,49 @@ const SHOP_EVENTS = [
 ] as const;
 
 /**
+ * Queue / device events published by queue-events.ts, the agent status
+ * endpoint, and the companion command channel. Together with SHOP_EVENTS
+ * these cover every mutation an operator can observe live on the print
+ * queue board, the orders board, and the devices page.
+ */
+const QUEUE_AND_DEVICE_EVENTS = [
+  'queue.updated',
+  'task.claimed',
+  'task.released',
+  'task.priority.changed',
+  'task.held',
+  'task.status',
+  'printer.status',
+  'agent.status',
+  'agent.heartbeat',
+  'device.revoked',
+  'device.kicked',
+  'job.dispatch',
+  'job.printing',
+  'job.completed',
+  'job.failed',
+  'job.needs_review',
+  'delivery.received',
+] as const;
+
+export type ShopRealtimeEvent = (typeof SHOP_EVENTS)[number] | (typeof QUEUE_AND_DEVICE_EVENTS)[number];
+
+/**
  * @param token  The shop-owner JWT access token (null when logged out).
  * @param onEvent Called when a shop event arrives. Use it to trigger a
  *                server refetch (idempotent). Stored in a ref -- changing
  *                the callback does NOT re-create the socket.
+ * @param events Optional subset of events to subscribe to. Defaults to
+ *                the order lifecycle events + every queue/job/device
+ *                event (the live print-queue board needs them all).
+ *                Passing an explicit list filters delivery so a page that
+ *                only cares about `order:*` is not re-rendered by printer
+ *                heartbeats.
  */
 export function useShopRealtime(
   token: string | null,
-  onEvent: (event: string) => void,
+  onEvent: (event: ShopRealtimeEvent) => void,
+  events?: readonly ShopRealtimeEvent[],
 ): ShopRealtimeState {
   const [state, setState] = useState<ShopRealtimeState>({
     connected: false,
@@ -77,11 +112,18 @@ export function useShopRealtime(
     onEventRef.current = onEvent;
   }, [onEvent]);
 
+  // Freeze the event subscription list into a stable key so a caller
+  // passing a fresh array literal every render does not re-create the
+  // socket (the effect depends on the JOINED key, not the array identity).
+  const eventsKey = (events ?? [...SHOP_EVENTS, ...QUEUE_AND_DEVICE_EVENTS]).join(',');
+
   useEffect(() => {
     if (!token) {
       setState({ connected: false, authed: false, lastEvent: null });
       return;
     }
+
+    const subscribed: readonly string[] = eventsKey ? eventsKey.split(',') : [...SHOP_EVENTS, ...QUEUE_AND_DEVICE_EVENTS];
 
     const socket: Socket = io('/?XTransformPort=3003', {
       transports: ['websocket', 'polling'],
@@ -114,10 +156,10 @@ export function useShopRealtime(
     socket.on('auth-ok', handleAuthOk);
     socket.on('auth-error', handleAuthError);
 
-    for (const ev of SHOP_EVENTS) {
+    for (const ev of subscribed) {
       socket.on(ev, () => {
         setState((s) => ({ ...s, lastEvent: { event: ev, ts: Date.now() } }));
-        onEventRef.current(ev);
+        onEventRef.current(ev as ShopRealtimeEvent);
       });
     }
 
@@ -125,7 +167,7 @@ export function useShopRealtime(
       socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [token]);
+  }, [token, eventsKey]);
 
   return state;
 }

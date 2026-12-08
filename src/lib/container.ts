@@ -73,6 +73,22 @@ const DEV_DEFAULTS = new Set([
 ]);
 
 /**
+ * Dev fallback per secret KEY. Without this, a missing key returned the
+ * FIRST dev default ('dev-access-secret-change-me') for EVERY secret — so
+ * the realtime relay adapter signed its /emit calls with the WRONG header
+ * while the realtime mini-service expects 'dev-emit-secret' (its own
+ * fallback). Every server-side realtime publish was silently rejected 401
+ * (discovered running the live print-queue E2E: the agent completed jobs
+ * but the operator board never refreshed). Keyed defaults keep dev
+ * booting with zero env setup while matching each consumer's expectation.
+ */
+const DEV_SECRET_BY_KEY: Record<string, string> = {
+  JWT_ACCESS_SECRET: 'dev-access-secret-change-me',
+  JWT_REFRESH_SECRET: 'dev-refresh-secret-change-me',
+  REALTIME_EMIT_SECRET: 'dev-emit-secret',
+};
+
+/**
  * Fail-fast in production if a required secret is missing or still the dev
  * default. Better to refuse to boot than to run with guessable secrets.
  */
@@ -84,7 +100,7 @@ function requireSecret(key: string): string {
         `FATAL: ${key} is missing or still the dev default — set a strong secret before deploying.`,
       );
     }
-    return v || DEV_DEFAULTS.values().next().value!;
+    return v || (DEV_SECRET_BY_KEY[key] ?? DEV_DEFAULTS.values().next().value!);
   }
   return v;
 }

@@ -46,10 +46,11 @@
  */
 
 import { createServer } from 'node:http';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hostname } from 'node:os';
 
 // ─── Configuration ──────────────────────────────────────────────────
 const PORT = 32192;
@@ -81,6 +82,138 @@ const jobs = new Map();
 
 // Rate limiting (sliding window)
 const jobTimestamps = [];
+
+// ─── CLI: CLOUD MODE (Gen-2 pairing + cloud job pull) ───────────────
+// Usage: node index.js cloud --ticket=<ticket-from-devices-page> --api=<site-url> [--name=...] [--demo]
+//
+// This is the modern PrintEXE pairing flow: the shopkeeper mints a
+// single-use ticket on the website (/shop/devices → Add device), the exe
+// consumes it and receives a long-lived device token, then the daemon
+// pulls jobs from the cloud — outbound-only HTTPS, no inbound ports.
+// The local-HTTP /v1/* surface below still works for legacy setups.
+if (process.argv[2] === 'cloud') {
+  const arg = (name) => {
+    const a = process.argv.find((x) => x.startsWith(`--${name}=`));
+    return a ? a.split('=').slice(1).join('=') : null;
+  };
+  const cloudMain = async () => {
+    const api = arg('api') ?? process.env.PRINTEXE_API_URL;
+    const ticket = arg('ticket') ?? process.env.PRINTEXE_PAIRING_TICKET;
+    const demo = arg('demo') === '1' || process.env.PRINTEXE_DEMO === '1';
+    const TOKEN_FILE = join(__dirname, '.cloud-token.json');
+    let deviceToken = null;
+    let agentName = arg('name') ?? `Windows-${hostname().split('.')[0]}`;
+
+    if (ticket) {
+      if (!api) { console.error('cloud mode: --api=<website-url> is required with --ticket'); process.exit(1); }
+      console.log('[printexe] pairing with the website…');
+      const res = await fetch(`${api}/api/v1/companion/pair`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ticket, deviceName: agentName, version: '1.2.0-cloud', os: 'win32' }),
+      });
+      if (!res.ok) {
+        console.error(`[printexe] pairing failed (${res.status}): ${await res.text().catch(() => res.statusText)}`);
+        console.error('[printexe] tickets are single-use and expire in 5 minutes — mint a fresh one on the Devices page.');
+        process.exit(1);
+      }
+      const j = await res.json();
+      deviceToken = j?.data?.deviceToken;
+      if (!deviceToken) { console.error('[printexe] unexpected pairing response'); process.exit(1); }
+      writeFileSync(TOKEN_FILE, JSON.stringify({ deviceToken, api, agentName }, null, 2));
+      console.log('[printexe] paired ✓ — token saved (restarts reuse it; no re-pairing needed)');
+    } else {
+      if (!existsSync(TOKEN_FILE)) {
+        console.error('cloud mode: not paired yet. Run: node index.js cloud --ticket=<ticket> --api=<url>');
+        process.exit(1);
+      }
+      const saved = JSON.parse(readFileSync(TOKEN_FILE, 'utf8'));
+      deviceToken = saved.deviceToken;
+      if (!api) { /* fall back to saved api */ }
+      console.log(`[printexe] using saved token (${saved.api})`);
+    }
+    const apiBase = api ?? JSON.parse(readFileSync(TOKEN_FILE, 'utf8')).api;
+    const authed = (init = {}) => ({ ...init, headers: { ...(init.headers ?? {}), Authorization: `Bearer ${deviceToken}`, 'Content-Type': 'application/json' } });
+
+    // Load the native printer library (skipped in demo mode).
+    if (!demo) await loadLibrary();
+    if (!demo && !PDFPrinter) { console.error('[printexe] windows-pdf-printer-native unavailable — run npm install, or use --demo=1'); process.exit(1); }
+
+    const printCloudJob = async (bytes, filename, settings) => {
+      if (demo) { await new Promise((r) => setTimeout(r, 500)); return '(demo)'; }
+      const printer = settings.printerName ? new PDFPrinter(settings.printerName) : new PDFPrinter();
+      const options = {};
+      if (settings.copies) options.copies = Math.min(Math.max(1, settings.copies), 10);
+      if (settings.duplex) options.duplex = mapDuplex(settings.duplex === true ? 'long-edge' : settings.duplex);
+      if (settings.paperSize) options.paperSize = mapPaperSize(settings.paperSize);
+      if (settings.colorMode) options.color = mapColor(settings.colorMode);
+      await printer.printRaw(Buffer.from(bytes), filename || 'document.pdf', options);
+      return settings.printerName ?? '(default)';
+    };
+
+    const reportStatus = async (jobId, status, extra = {}) => {
+      const r = await fetch(`${apiBase}/api/v1/agents/jobs/${jobId}/status`, { method: 'POST', ...authed(), body: JSON.stringify({ status, ...extra }) });
+      if (r.ok) { const j = await r.json().catch(() => ({})); return { ok: true, skipped: j?.data?.skipped === true }; }
+      return { ok: false };
+    };
+
+    const handleCloudJob = async (job) => {
+      const claim = await reportStatus(job.jobId, 'printing');
+      if (!claim.ok || claim.skipped) return;
+      const useTask = Boolean(job.taskDownloadUrl);
+      const url = job.taskDownloadUrl ?? job.downloadUrl;
+      const settings = {
+        copies: job.task?.copies ?? job.copies ?? 1,
+        colorMode: job.task?.colorMode ?? job.colorMode,
+        duplex: job.task?.duplex ?? job.duplex,
+        paperSize: job.task?.paperSize ?? job.paperSize,
+      };
+      console.log(`[printexe] → ${job.filename}${useTask ? ' [imposed task]' : ''} (${settings.copies}× ${settings.colorMode ?? 'auto'})`);
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`download failed: ${res.status}`);
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const expected = useTask ? job.taskPdfSha256 : job.pdfSha256;
+        if (expected) {
+          const actual = createHash('sha256').update(bytes).digest('hex');
+          if (actual !== expected) throw new Error('checksum mismatch');
+        }
+        const printerUsed = await printCloudJob(bytes, job.filename, settings);
+        await reportStatus(job.jobId, 'completed', { printerName: printerUsed });
+        console.log(`[printexe] ✓ ${job.filename} completed`);
+      } catch (e) {
+        console.error(`[printexe] ✗ ${job.filename} failed: ${e.message}`);
+        await reportStatus(job.jobId, 'failed', { lastError: e.message }).catch(() => {});
+      }
+    };
+
+    // Heartbeat 15s + pending jobs 3s + commands 10s.
+    const beat = () => fetch(`${apiBase}/api/v1/agents/heartbeat`, { method: 'POST', ...authed(), body: JSON.stringify({ version: '1.2.0-cloud', os: 'win32' }) }).catch(() => {});
+    void beat(); setInterval(beat, 15000);
+    setInterval(async () => {
+      try {
+        const r = await fetch(`${apiBase}/api/v1/agents/jobs/pending`, { headers: { Authorization: `Bearer ${deviceToken}` } });
+        if (!r.ok) return;
+        const j = await r.json();
+        for (const job of j?.data?.jobs ?? []) void handleCloudJob(job);
+      } catch { /* retry next tick */ }
+    }, 3000);
+    setInterval(async () => {
+      try {
+        const r = await fetch(`${apiBase}/api/v1/companion/commands`, { headers: { Authorization: `Bearer ${deviceToken}` } });
+        if (!r.ok) return;
+        const j = await r.json();
+        for (const cmd of j?.data?.commands ?? []) {
+          void fetch(`${apiBase}/api/v1/companion/commands`, { method: 'POST', ...authed(), body: JSON.stringify({ commandId: cmd.commandId, status: cmd.commandType === 'test_print' ? 'succeeded' : 'rejected', result: { note: 'cloud agent' } }) }).catch(() => {});
+        }
+      } catch { /* retry next tick */ }
+    }, 10000);
+
+    console.log(`[printexe] cloud agent running (${demo ? 'demo — no real printing' : 'live'}) against ${apiBase}. Ctrl-C to stop.`);
+    setInterval(() => {}, 1 << 30);
+  };
+  cloudMain().catch((e) => { console.error('[printexe] fatal:', e.message); process.exit(1); });
+} else
 
 // ─── CLI: pairing command ───────────────────────────────────────────
 if (process.argv[2] === 'pair') {
@@ -604,7 +737,9 @@ async function parseMultipart(req) {
 }
 
 // ─── Start the server ───────────────────────────────────────────────
-server.listen(PORT, HOST, () => {
+// Cloud mode runs its own daemon loop — the local HTTP server must not
+// also start (it would hold port 32192 pointlessly and log noise).
+if (process.argv[2] !== 'cloud') server.listen(PORT, HOST, () => {
   console.log('══════════════════════════════════════════════════════');
   console.log('  PrintShop Native Printer service running');
   console.log(`  → http://${HOST}:${PORT}`);

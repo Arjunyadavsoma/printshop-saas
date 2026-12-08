@@ -2,9 +2,9 @@ import type { Metadata } from 'next';
 import { DownloadAppClient } from './download-app-client';
 
 export const metadata: Metadata = {
-  title: 'Download the Android Companion App',
+  title: 'Download the apps — Android Companion & PrintEXE Desktop Agent',
   description:
-    'Install the Printelyx Companion Android app for native camera scanning, UPI payment, and order-ready notifications.',
+    'Install the Printelyx Companion Android app (camera scanning, UPI, notifications) and the PrintEXE Desktop Agent for Windows that auto-prints every paid order on your shop PC.',
   robots: { index: true, follow: true },
   alternates: { canonical: '/download-app' },
 };

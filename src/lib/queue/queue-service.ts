@@ -60,6 +60,25 @@ export async function getQueue(shopId: string): Promise<QueueItem[]> {
     order: ['isHeld', 'asc'],
     limit: 200,
   });
+  // Apply the documented composite queue order that the repository layer
+  // cannot express (it supports a single [field, dir] pair):
+  //   isHeld ASC → priority DESC → position ASC → createdAt ASC
+  // Without this, the queue snapshot returned a partially-ordered list
+  // (isHeld only) and urgent tasks / operator reorders were ignored.
+  tasks.sort((a: Record<string, unknown>, b: Record<string, unknown>) => {
+    const heldA = (a.isHeld as boolean) ? 1 : 0;
+    const heldB = (b.isHeld as boolean) ? 1 : 0;
+    if (heldA !== heldB) return heldA - heldB;
+    const prioA = (a.priority as number) ?? 0;
+    const prioB = (b.priority as number) ?? 0;
+    if (prioA !== prioB) return prioB - prioA;
+    const posA = String(a.position ?? 'a0');
+    const posB = String(b.position ?? 'a0');
+    if (posA !== posB) return posA < posB ? -1 : 1;
+    const createdA = (a.createdAt as Date)?.getTime() ?? 0;
+    const createdB = (b.createdAt as Date)?.getTime() ?? 0;
+    return createdA - createdB;
+  });
   // Phase 4 (integration program) — `orderId` used to report the FILE id
   // (TODO left in code). PrintJob has no orderId column; resolve it through
   // the file with ONE batched lookup (not 200 per-row joins).

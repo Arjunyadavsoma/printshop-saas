@@ -18,12 +18,13 @@
  *     table's "All orders" filter include them.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { orderPillStatus, orderStatusLabel, timeAgoShort } from '@/components/portal/order-format';
+import { useShopRealtime } from '@/lib/hooks/use-shop-realtime';
 import {
   Group,
   SegmentedControl,
@@ -130,9 +131,10 @@ export default function ShopOrdersPage() {
     if (phone) setSearch(phone);
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  const load = useCallback(async (opts?: { silent?: boolean }) => {
+    // Silent refresh (realtime/polling) keeps the current rows on screen.
+    if (!opts?.silent) setLoading(true);
+    if (!opts?.silent) setError(null);
     try {
       const r = await api.request<{ data?: OrderRow[] }>(
         'GET',
@@ -142,11 +144,11 @@ export default function ShopOrdersPage() {
       else if (r.status === 401) {
         router.replace('/shop/login');
         return;
-      } else setError('Could not load orders.');
+      } else if (!opts?.silent) setError('Could not load orders.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Network error');
+      if (!opts?.silent) setError(err instanceof Error ? err.message : 'Network error');
     } finally {
-      setLoading(false);
+      if (!opts?.silent) setLoading(false);
     }
   }, [api, router]);
 
@@ -154,6 +156,31 @@ export default function ShopOrdersPage() {
     if (!api.token) return;
     void load();
   }, [api.token, load]);
+
+  // ── Realtime: order lifecycle events (new/paid/ready/cancelled) refresh
+  // the board silently. Falls back to a 30s poll while the relay is down.
+  const loadRef = useRef(load);
+  useEffect(() => { loadRef.current = load; }, [load]);
+  const realtime = useShopRealtime(api.token, () => { void loadRef.current({ silent: true }); });
+
+  // Live badge in the header mirrors connection state (same pattern as the
+  // dashboard + print queue board).
+  const realtimeBadge = realtime.authed ? (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--success-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--success-text)]" title="Live updates connected">
+      <span className="relative flex size-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-60" /><span className="relative inline-flex size-1.5 rounded-full bg-current" /></span>
+      Live
+    </span>
+  ) : realtime.connected ? (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-tint)] px-2 py-0.5 text-[11px] font-semibold text-[var(--accent-tint-text)]">Connecting…</span>
+  ) : (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--fill)] px-2 py-0.5 text-[11px] font-semibold text-[var(--label-2)]" title="Live relay unreachable — refreshing every 30s">30s refresh</span>
+  );
+
+  useEffect(() => {
+    if (!api.token || realtime.authed) return;
+    const t = setInterval(() => { void loadRef.current({ silent: true }); }, 30000);
+    return () => clearInterval(t);
+  }, [api.token, realtime.authed]);
 
   const searched = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -273,6 +300,7 @@ export default function ShopOrdersPage() {
     <div className="flex flex-col gap-4">
       <ShopPageHeader
         title="Orders"
+        badge={realtimeBadge}
         description={
           <span aria-live="polite">
             {loading ? 'Loading…' : `${orders.length} order${orders.length === 1 ? '' : 's'}`}
