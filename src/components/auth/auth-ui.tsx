@@ -3,6 +3,7 @@
 import { type ReactNode, type InputHTMLAttributes, type ButtonHTMLAttributes, useId, useState } from 'react';
 import Link from 'next/link';
 import { Eye, EyeOff, Mail, Phone, User, AlertCircle, CheckCircle2, Info, ArrowRight, ArrowLeft } from 'lucide-react';
+import { GoogleMark } from '@/components/clear/provider-marks';
 
 /**
  * Printelyx unified auth UI kit — v2.
@@ -464,5 +465,132 @@ export function NextButton({ onClick, label = 'Next', disabled }: { onClick: () 
     <button type="button" className="au-next" onClick={onClick} aria-label={label} disabled={disabled}>
       <ArrowRight strokeWidth={2.25} aria-hidden="true" />
     </button>
+  );
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+ * CANONICAL v3 API LAYER
+ *
+ * The named component surface requested by the unified-auth spec. Every
+ * component below is a thin, documented extension of the SAME design
+ * system above — identical tokens, geometry and CSS. There is no second
+ * visual language: these are aliases and small composites so consumer
+ * and shopkeeper screens compose one kit under canonical names.
+ * ══════════════════════════════════════════════════════════════════════ */
+
+/* ── AuthPageLayout / AuthResponsiveShell — canonical names for AuthShell ── */
+/** Canonical page layout (alias of AuthShell — same props, same system). */
+export const AuthPageLayout = AuthShell;
+/** Canonical responsive shell (alias of AuthShell — mobile column, desktop split). */
+export const AuthResponsiveShell = AuthShell;
+
+/* ── AuthBrand — standalone brand header (P mark + wordmark + portal) ── */
+export function AuthBrand({ portal }: { portal?: string }) {
+  return (
+    <div className="au-brand">
+      <span className="au-brand-mark" aria-hidden="true">P</span>
+      <div>
+        <p className="au-brand-name">Printelyx</p>
+        {portal && <p className="au-brand-portal">{portal}</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ── AuthCard — bordered content surface (grouped sub-sections) ─────── */
+export function AuthCard({ children, className }: { children: ReactNode; className?: string }) {
+  return <div className={`au-card${className ? ` ${className}` : ''}`}>{children}</div>;
+}
+
+/* ── AuthTabs — segmented control (view/role switching within one page) ── */
+export interface AuthTabItem {
+  id: string;
+  label: string;
+}
+export function AuthTabs({
+  items, active, onSelect, label,
+}: { items: readonly AuthTabItem[]; active: string; onSelect: (id: string) => void; label: string }) {
+  return (
+    <div className="au-tabs" role="tablist" aria-label={label}>
+      {items.map((item) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          className={`au-tab${item.id === active ? ' on' : ''}`}
+          aria-selected={item.id === active}
+          onClick={() => onSelect(item.id)}
+        >
+          {item.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/* ── PasswordVisibilityToggle — the standalone show/hide control ────── */
+export function PasswordVisibilityToggle({
+  visible, onToggle,
+}: { visible: boolean; onToggle: (next: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      className="au-input-action"
+      onClick={() => onToggle(!visible)}
+      aria-label={visible ? 'Hide password' : 'Show password'}
+      aria-pressed={visible}
+    >
+      {visible ? <EyeOff strokeWidth={2} aria-hidden="true" /> : <Eye strokeWidth={2} aria-hidden="true" />}
+    </button>
+  );
+}
+
+/* ── PasswordStrengthIndicator — canonical name for the strength meter ── */
+/** Canonical password strength indicator (alias of AuthStrengthMeter). */
+export const PasswordStrengthIndicator = AuthStrengthMeter;
+
+/* ── GoogleAuthButton — provider row with the official Google mark ──── */
+
+interface GoogleAuthButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'type'> {
+  label?: string;
+  /** Optional "Soon" pill — provider not yet configured. */
+  badge?: string;
+}
+export function GoogleAuthButton({ label = 'Continue with Google', badge, ...props }: GoogleAuthButtonProps) {
+  return (
+    <ProviderButton icon={<GoogleMark />} badge={badge} type="button" {...props}>
+      {label}
+    </ProviderButton>
+  );
+}
+
+/* ── AuthErrorMessage / AuthSuccessMessage — canonical banners ──────── */
+/** Canonical inline error message (role=alert). */
+export function AuthErrorMessage({ children }: { children: ReactNode }) {
+  return <AuthBanner kind="error">{children}</AuthBanner>;
+}
+/** Canonical inline success message (role=status). */
+export function AuthSuccessMessage({ children }: { children: ReactNode }) {
+  return <AuthBanner kind="success">{children}</AuthBanner>;
+}
+
+/* ── AuthLoadingState — centered spinner + message ──────────────────── */
+export function AuthLoadingState({ message = 'Loading…' }: { message?: string }) {
+  return (
+    <div className="au-loading" role="status" aria-live="polite">
+      <span className="au-spinner dark" aria-hidden="true" />
+      <span>{message}</span>
+    </div>
+  );
+}
+
+/* ── AuthLegalLinks — consistent privacy/terms row ──────────────────── */
+export function AuthLegalLinks({ className }: { className?: string }) {
+  return (
+    <p className={`au-legal${className ? ` ${className}` : ''}`}>
+      <Link href="/privacy" className="au-link">Privacy</Link>
+      <span aria-hidden="true">·</span>
+      <Link href="/terms" className="au-link">Terms</Link>
+    </p>
   );
 }

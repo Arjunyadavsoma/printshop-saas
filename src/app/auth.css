@@ -1025,3 +1025,115 @@
 }
 [data-auth] input:focus-visible { outline: none; /* border + ring handles it */ }
 [data-auth] .au-otp input:focus-visible { outline: none; }
+
+/* ══════════════════════════════════════════════════════════════════════
+ * CANONICAL v3 COMPONENTS + MOBILE HARDENING (2026-12-08 repair pass)
+ * ══════════════════════════════════════════════════════════════════════ */
+
+/* ── AuthCard — bordered content surface ────────────────────────────── */
+.au-card {
+  border: 1.5px solid var(--au-divider);
+  border-radius: var(--au-r-card);
+  background: var(--au-bg);
+  padding: 16px;
+}
+
+/* ── AuthTabs — segmented control ───────────────────────────────────── */
+.au-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--au-r-btn);
+  background: var(--au-input-bg);
+}
+.au-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  border: 0;
+  border-radius: calc(var(--au-r-btn) - 3px);
+  background: transparent;
+  color: var(--au-ink-2);
+  font: 600 14px var(--au-font);
+  cursor: pointer;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.15s ease, color 0.15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.au-tab:hover { color: var(--au-ink); }
+.au-tab.on {
+  background: var(--au-bg);
+  color: var(--au-accent-deep);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+/* ── AuthLoadingState — centered spinner + message ──────────────────── */
+.au-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 40px 16px;
+  font: var(--au-small);
+  color: var(--au-ink-2);
+  text-align: center;
+}
+.au-loading .au-spinner { width: 26px; height: 26px; }
+
+/* ── AuthLegalLinks — privacy/terms row ─────────────────────────────── */
+.au-legal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: 500 12px var(--au-font);
+  color: var(--au-ink-3);
+  margin: 0;
+}
+
+/* ── MOBILE HARDENING — 320px perfection pass ─────────────────────────
+   Reference widths: 320, 360, 375, 390, 430. The audit found the
+   4-step register wizard stepper overflowing at 320px (4×64px steps +
+   3×12px connectors = 292px minimum > 280px available). Below 480px the
+   steps flex proportionally and labels/track shrink to fit any count. */
+
+/* Comfortable side padding at the narrowest widths */
+@media (max-width: 400px) {
+  .au-col { padding: 0 20px 20px; }
+  .au-col.au-col-wide { padding: 0 18px 20px; }
+}
+
+/* Stepper: flex-proportional steps below 480px — no minimum widths to
+   overflow. Steps share the row; connectors absorb the remaining space. */
+@media (max-width: 479px) {
+  .au-steps { gap: 0; }
+  .au-step { flex: 1 1 0; min-width: 0; gap: 6px; }
+  .au-step-label {
+    font-size: 11px;
+    line-height: 1.25;
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+  .au-step-connector { min-width: 8px; margin-top: 15px; }
+}
+
+/* Tighten the h1 on very narrow screens so long titles wrap, not clip */
+@media (max-width: 359px) {
+  .au-header h1 { font-size: 26px; }
+  .au-panel-headline { font-size: 22px; }
+}
+
+/* Banner text can be long (error messages) — keep it inside the card at
+   the narrowest widths. */
+.au-banner { overflow-wrap: anywhere; }
+
+/* Long emails / refs in footer text must never force horizontal scroll */
+.au-footer, .au-hint, .au-pane-foot { overflow-wrap: anywhere; }
+
+/* Legal links inside a footer block — spaced below the swap links while
+   staying inside the footer's safe-area padding. */
+.au-legal.au-legal-footer { margin-top: 10px; }

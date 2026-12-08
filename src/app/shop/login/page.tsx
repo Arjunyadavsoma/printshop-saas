@@ -3,11 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { GoogleMark } from '@/components/clear/provider-marks';
 import { ClerkGoogleButton, ClerkSessionSync } from './clerk-signin';
 import {
   AuthShell, AuthHeader, AuthTextField, PasswordField, PrimaryAuthButton,
-  AuthBanner, AuthDivider, ProviderButton,
+  AuthBanner, AuthDivider, GoogleAuthButton, AuthLegalLinks, ProviderButton,
 } from '@/components/auth/auth-ui';
 import { Store, Mail, UserPlus, ArrowRight, ShieldCheck } from 'lucide-react';
 
@@ -147,13 +146,10 @@ export default function ShopLoginPage() {
         {clerkEnabled ? (
           <ClerkGoogleButton />
         ) : (
-          <ProviderButton
-            icon={<GoogleMark />}
+          <GoogleAuthButton
             badge="Soon"
             onClick={() => setUnavailableNote('google')}
-          >
-            Continue with Google
-          </ProviderButton>
+          />
         )}
         {clerkEnabled && <ClerkSessionSync />}
         <ProviderButton
@@ -247,12 +243,7 @@ export default function ShopLoginPage() {
         <br />
         Platform admin?{' '}
         <Link href="/admin/login" className="au-link">Admin login</Link>
-        <br />
-        <span style={{ fontSize: 12 }}>
-          <Link href="/privacy" className="au-link">Privacy</Link>
-          {' · '}
-          <Link href="/terms" className="au-link">Terms</Link>
-        </span>
+        <AuthLegalLinks className="au-legal-footer" />
       </div>
     </AuthShell>
   );

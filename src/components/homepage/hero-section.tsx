@@ -27,9 +27,12 @@ const TRUST_ITEMS: { icon: typeof IndianRupee; label: string }[] = [
 export function HeroSection() {
   return (
     <section aria-labelledby="hero-heading" className="bg-white">
-      <div className="mx-auto grid w-full max-w-[1120px] items-center gap-12 px-4 pb-16 pt-12 sm:pt-16 lg:grid-cols-2 lg:gap-10 lg:px-8 lg:pb-24 lg:pt-20">
+      {/* grid-cols-1 = minmax(0,1fr) — lets the track shrink below item
+          min-content at 320px instead of overflowing (grid blowout); both
+          items carry min-w-0 so their content wraps/truncates, not spills. */}
+      <div className="mx-auto grid w-full max-w-[1120px] grid-cols-1 items-center gap-12 px-4 pb-16 pt-12 sm:pt-16 lg:grid-cols-2 lg:gap-10 lg:px-8 lg:pb-24 lg:pt-20">
         {/* Copy column */}
-        <div className="max-w-xl">
+        <div className="max-w-xl min-w-0">
           <p className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-tint)] bg-white px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
             <span className="size-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
             Local printing, made simple
@@ -81,7 +84,7 @@ export function HeroSection() {
         </div>
 
         {/* Product column — the real order-tracking surface */}
-        <div className="lg:pl-4">
+        <div className="min-w-0 lg:pl-4">
           <HeroVisual />
         </div>
       </div>
