@@ -19,7 +19,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ShopCapabilities, StudioFile, StudioStep, Quote, PlacedOrder, PrintSettings, DEFAULT_SETTINGS, formatRupees } from './types';
+import { ShopCapabilities, StudioFile, StudioStep, Quote, PlacedOrder, PrintSettings, DEFAULT_SETTINGS, formatRupees, STEP_ORDER } from './types';
 import type { PaymentStatus } from './steps/StepConfirmation';
 import {
   startUpload, uploadChunk, cancelUpload, completeUpload, uploadStatus,
@@ -28,6 +28,8 @@ import {
 } from './studio-api';
 import { StudioStepper } from './StudioStepper';
 import { StudioSummary } from './StudioSummary';
+import { useUndoableRemove } from '@/components/interactions/animated-undo';
+import { DirectionalSlide } from '@/components/interactions/directional-slide';
 import { StepUpload } from './steps/StepUpload';
 import { StepPrintSettings } from './steps/StepPrintSettings';
 import { StepPreview } from './steps/StepPreview';
@@ -356,16 +358,46 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
     setFiles((fs) => fs.filter((f) => f.id !== fileId));
   }, [files]);
 
-  /* ── Remove a file (cancel + delete server-side) ────────────────────── */
-  const removeFile = useCallback((fileId: string) => {
-    const file = files.find((f) => f.id === fileId);
-    if (!file) return;
-    const aborter = abortersRef.current.get(fileId);
-    if (aborter) aborter.abort();
+  /* ── Remove a file: immediate state removal + a genuine 5s undo window
+     (motion pattern 13). The irreversible parts (abort in-flight chunks,
+     server-side delete, poll-timer teardown) are DEFERRED until the
+     window expires, so an Undo is a true no-op — nothing but the list
+     re-render ever happened. One window at a time; a second removal
+     finalizes the first immediately. Unmounting the studio with a window
+     open finalizes it (the removal was already user-confirmed). */
+  const finalizeFileRemoval = useCallback((file: StudioFile) => {
+    const aborter = abortersRef.current.get(file.id);
+    if (aborter) { aborter.abort(); abortersRef.current.delete(file.id); }
     if (file.uploadId) void cancelUpload(shop.slug, file.uploadId).catch(() => {});
-    pollTimersRef.current.get(fileId) && clearTimeout(pollTimersRef.current.get(fileId)!);
-    setFiles((fs) => fs.filter((f) => f.id !== fileId));
-  }, [files, shop.slug]);
+    const timer = pollTimersRef.current.get(file.id);
+    if (timer) { clearTimeout(timer); pollTimersRef.current.delete(file.id); }
+  }, [shop.slug]);
+
+  const fileRemoval = useUndoableRemove<StudioFile>({
+    windowMs: 5000,
+    resolve: (id) => {
+      const index = files.findIndex((f) => f.id === id);
+      if (index < 0) return undefined;
+      return { item: files[index], index };
+    },
+    onHide: (id) => setFiles((fs) => fs.filter((f) => f.id !== id)),
+    onRestore: (item, index) => setFiles((fs) => {
+      const next = [...fs];
+      next.splice(Math.min(index, next.length), 0, item);
+      return next;
+    }),
+    onCommit: (item) => finalizeFileRemoval(item),
+  });
+
+  /* Direction for step transitions (motion pattern 09): forward when
+     moving to a later step. Computed against the PREVIOUS step held in a
+     ref — the ref is updated in an effect AFTER render, so the render
+     that changes `step` still compares against the old value. Rapid
+     back-and-forth always resolves to the correct direction. */
+  const lastStepRef = useRef<StudioStep>(step);
+  const stepDirection: 1 | -1 =
+    STEP_ORDER.indexOf(step) >= STEP_ORDER.indexOf(lastStepRef.current) ? 1 : -1;
+  useEffect(() => { lastStepRef.current = step; }, [step]);
 
   /* ── Add files (from the picker / dropzone) ─────────────────────────── */
   const addFiles = useCallback((picked: FileList | File[]) => {
@@ -678,15 +710,23 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
               {error}
             </div>
           )}
+          {/* Directional step transitions (motion pattern 09): the new step
+              slides in from the direction of travel; the old step unmounts
+              instantly so navigation is never blocked. Keyed remount — rapid
+              switching just restarts from the correct state. */}
+          <DirectionalSlide key={step} direction={stepDirection}>
           {step === 'upload' && (
             <StepUpload
               files={files}
               shop={shop}
               onAddFiles={addFiles}
-              onRemove={removeFile}
+              onRemove={fileRemoval.request}
               onRetry={retryUpload}
               onNext={() => setStep('settings')}
               canNext={canGoSettings}
+              removal={fileRemoval.pending}
+              onUndoRemoval={fileRemoval.undo}
+              onDismissRemoval={fileRemoval.dismiss}
             />
           )}
           {step === 'settings' && (
@@ -739,6 +779,7 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
               </button>
             </div>
           )}
+          </DirectionalSlide>
         </div>
 
         {/* Sticky summary (desktop right rail). Hidden on the payment step

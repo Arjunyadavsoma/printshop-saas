@@ -2,9 +2,11 @@
 
 import { useRef, useState } from 'react';
 import { UploadCloud, FileText, X, RefreshCw, AlertCircle, Loader2, CheckCircle2 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import type { StudioFile, ShopCapabilities } from '../types';
 import { formatSize } from '../types';
 import { MAX_FILE_BYTES } from '../studio-api';
+import { UndoNotice } from '@/components/interactions/animated-undo';
 
 /**
  * Step 1 — Upload Documents.
@@ -15,9 +17,24 @@ import { MAX_FILE_BYTES } from '../studio-api';
  *
  * Reuses the existing chunked-upload system (init → chunk → complete → poll)
  * via the orchestrator's `onAddFiles` callback. Never simulates uploads.
+ *
+ * Motion (same design, higher interaction quality):
+ *  - Dropzone lifts 1% while a drag hovers (pattern 11) with a 240ms spring.
+ *  - File cards enter/exit with a fade + scale and reflow via layout
+ *    animation when a card is removed (pattern 10). Purely decorative —
+ *    the list state is the parent's and is never animation-gated. Under
+ *    prefers-reduced-motion the list renders statically (no wrapper).
+ *  - File removal shows an UndoNotice (pattern 13) when the orchestrator
+ *    passes `removal` state — a genuine pre-submission reversal only.
  */
+export interface StepUploadRemoval {
+  item: { name: string };
+  secondsLeft: number;
+}
+
 export function StepUpload({
   files, shop, onAddFiles, onRemove, onRetry, onNext, canNext,
+  removal, onUndoRemoval, onDismissRemoval,
 }: {
   files: StudioFile[];
   shop: ShopCapabilities;
@@ -26,9 +43,14 @@ export function StepUpload({
   onRetry: (id: string) => void;
   onNext: () => void;
   canNext: boolean;
+  /** Pending undo state from the orchestrator (pattern 13), if any. */
+  removal?: StepUploadRemoval | null;
+  onUndoRemoval?: () => void;
+  onDismissRemoval?: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
@@ -38,6 +60,10 @@ export function StepUpload({
 
   const readyCount = files.filter((f) => f.status === 'ready').length;
   const processingCount = files.filter((f) => f.status === 'uploading' || f.status === 'converting').length;
+
+  const fileCards = files.map((file) => (
+    <FileCard key={file.id} file={file} onRemove={() => onRemove(file.id)} onRetry={() => onRetry(file.id)} />
+  ));
 
   return (
     <div className="space-y-4 pb-24 lg:pb-0">
@@ -58,9 +84,10 @@ export function StepUpload({
         tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); inputRef.current?.click(); } }}
         className={[
-          'flex cursor-pointer flex-col items-center justify-center rounded-[14px] border-2 border-dashed px-6 py-10 text-center transition-colors',
+          'flex cursor-pointer flex-col items-center justify-center rounded-[14px] border-2 border-dashed px-6 py-10 text-center',
+          'transition-[color,background-color,border-color,transform] duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)]',
           dragOver
-            ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
+            ? 'border-[var(--accent)] bg-[var(--accent-tint)] scale-[1.01]'
             : 'border-[var(--hairline)] bg-[var(--surface)] hover:border-[var(--accent)]/40 hover:bg-[var(--ground)]',
         ].join(' ')}
         aria-label="Upload documents — click or drag files here"
@@ -84,12 +111,37 @@ export function StepUpload({
         </p>
       </div>
 
-      {/* File list */}
-      {files.length > 0 && (
+      {/* File list (+ pending undo notice). The undo notice renders even
+          when the list is empty (the user removed their last file) — the
+          window is 5s, the notice must survive that whole window. */}
+      {(files.length > 0 || (removal != null && removal.secondsLeft > 0)) && (
         <div className="space-y-3">
-          {files.map((file) => (
-            <FileCard key={file.id} file={file} onRemove={() => onRemove(file.id)} onRetry={() => onRetry(file.id)} />
-          ))}
+          {reduceMotion ? (
+            fileCards
+          ) : (
+            <AnimatePresence initial={false}>
+              {files.map((file) => (
+                <motion.div
+                  key={file.id}
+                  layout
+                  initial={{ opacity: 0, scale: 0.97 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0, scale: 0.97 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <FileCard file={file} onRemove={() => onRemove(file.id)} onRetry={() => onRetry(file.id)} />
+                </motion.div>
+              ))}
+            </AnimatePresence>
+          )}
+          {removal != null && removal.secondsLeft > 0 && onUndoRemoval != null && (
+            <UndoNotice
+              name={removal.item.name}
+              secondsLeft={removal.secondsLeft}
+              onUndo={onUndoRemoval}
+              onDismiss={onDismissRemoval ?? (() => {})}
+            />
+          )}
         </div>
       )}
 
@@ -110,7 +162,7 @@ export function StepUpload({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border border-[var(--hairline)] bg-[var(--surface)] px-5 text-[14px] font-semibold text-[var(--label)] hover:bg-[var(--ground)]"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] border border-[var(--hairline)] bg-[var(--surface)] px-5 text-[14px] font-semibold text-[var(--label)] transition-[background-color,transform] duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-[var(--ground)] active:scale-[0.97]"
           >
             <UploadCloud className="size-4" aria-hidden="true" /> Add more files
           </button>
@@ -118,7 +170,7 @@ export function StepUpload({
             type="button"
             onClick={onNext}
             disabled={!canNext || processingCount > 0}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-[var(--accent)] px-6 text-[14px] font-semibold text-white transition-colors hover:bg-[var(--accent-press)] disabled:opacity-50"
+            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-[var(--accent)] px-6 text-[14px] font-semibold text-white transition-[background-color,transform] duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-[var(--accent-press)] active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100"
           >
             {processingCount > 0 ? `Processing ${processingCount}…` : `Continue (${readyCount} ready)`}
           </button>
@@ -173,7 +225,7 @@ function FileCard({ file, onRemove, onRetry }: { file: StudioFile; onRemove: () 
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex min-h-[36px] items-center gap-1 rounded-[8px] border border-[var(--hairline)] px-2.5 text-[12px] font-semibold text-[var(--label)] hover:bg-[var(--ground)]"
+              className="inline-flex min-h-[36px] items-center gap-1 rounded-[8px] border border-[var(--hairline)] px-2.5 text-[12px] font-semibold text-[var(--label)] transition-[background-color,transform] duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-[var(--ground)] active:scale-[0.97]"
               aria-label="Re-upload this file"
             >
               <RefreshCw className="size-3.5" /> Re-add
@@ -182,7 +234,7 @@ function FileCard({ file, onRemove, onRetry }: { file: StudioFile; onRemove: () 
           <button
             type="button"
             onClick={onRemove}
-            className="inline-flex size-9 items-center justify-center rounded-[8px] text-[var(--label-3)] hover:bg-[var(--ground)] hover:text-[var(--danger)]"
+            className="inline-flex size-9 items-center justify-center rounded-[8px] text-[var(--label-3)] transition-[color,background-color,transform] duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-[var(--ground)] hover:text-[var(--danger)] active:scale-[0.94]"
             aria-label={`Remove ${file.name}`}
           >
             <X className="size-4" />
