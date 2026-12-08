@@ -4,6 +4,7 @@ import { type ReactNode, type InputHTMLAttributes, type ButtonHTMLAttributes, us
 import Link from 'next/link';
 import { Eye, EyeOff, Mail, Phone, User, AlertCircle, CheckCircle2, Info, ArrowRight, ArrowLeft } from 'lucide-react';
 import { GoogleMark } from '@/components/clear/provider-marks';
+import { MorphIcon } from '@/components/interactions/morph-icon';
 
 /**
  * Printelyx unified auth UI kit — v2.
@@ -295,7 +296,11 @@ export function PasswordField({ label, error, hint, id, ...inputProps }: Passwor
           aria-label={visible ? 'Hide password' : 'Show password'}
           aria-pressed={visible}
         >
-          {visible ? <EyeOff strokeWidth={2} aria-hidden="true" /> : <Eye strokeWidth={2} aria-hidden="true" />}
+          <MorphIcon
+            state={visible ? 'b' : 'a'}
+            iconA={<Eye strokeWidth={2} />}
+            iconB={<EyeOff strokeWidth={2} />}
+          />
         </button>
       </div>
       {error ? (
@@ -540,7 +545,11 @@ export function PasswordVisibilityToggle({
       aria-label={visible ? 'Hide password' : 'Show password'}
       aria-pressed={visible}
     >
-      {visible ? <EyeOff strokeWidth={2} aria-hidden="true" /> : <Eye strokeWidth={2} aria-hidden="true" />}
+      <MorphIcon
+        state={visible ? 'b' : 'a'}
+        iconA={<Eye strokeWidth={2} />}
+        iconB={<EyeOff strokeWidth={2} />}
+      />
     </button>
   );
 }

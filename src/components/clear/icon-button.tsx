@@ -63,7 +63,8 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       type={type}
       className={[
         'inline-flex items-center justify-center shrink-0',
-        'rounded-full transition-colors duration-150 ease-out',
+        'rounded-full transition-[color,background-color,transform] duration-[240ms]',
+        'ease-[cubic-bezier(0.34,1.56,0.64,1)] active:scale-[0.96]',
         'disabled:opacity-40 disabled:pointer-events-none',
         sizeClass,
         VARIANT_CLASSES[variant],

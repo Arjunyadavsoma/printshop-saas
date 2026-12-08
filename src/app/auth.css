@@ -423,8 +423,10 @@
   justify-content: center;
   color: var(--au-ink-2);
   cursor: pointer;
+  transition: color 0.18s ease-out, background-color 0.18s ease-out, transform 0.18s ease-out;
 }
 .au-input-action:hover { color: var(--au-ink); background: rgba(0, 0, 0, 0.04); }
+.au-input-action:active { transform: translateY(-50%) scale(0.96); }
 .au-input-action svg { width: 20px; height: 20px; }
 
 /* Textarea (register wizard) */
@@ -552,6 +554,7 @@
   border: 0;
   padding: 0;
   padding-block: 4px; /* touch area without inflating layout */
+  transition: color 0.18s ease-out;
 }
 .au-link:hover { text-decoration: underline; color: var(--au-accent-deep); }
 .au-link:disabled { color: var(--au-ink-3); cursor: not-allowed; text-decoration: none; }

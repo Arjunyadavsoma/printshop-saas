@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Menu, X, Search, Store, ChevronRight } from 'lucide-react';
+import { MorphIcon } from '@/components/interactions/morph-icon';
 
 /**
  * MarketingHeader — the homepage's primary navigation.
@@ -142,24 +143,26 @@ export function MarketingHeader() {
             aria-expanded={open}
             aria-controls={panelId}
             onClick={() => setOpen((v) => !v)}
-            className="inline-flex size-11 items-center justify-center rounded-md text-[var(--label)] transition-colors hover:bg-[var(--fill)]"
+            className="inline-flex size-11 items-center justify-center rounded-md text-[var(--label)] transition-[color,background-color,transform] duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-[var(--fill)] active:scale-[0.96]"
           >
-            {open ? (
-              <X className="size-5" strokeWidth={2} aria-hidden="true" />
-            ) : (
-              <Menu className="size-5" strokeWidth={2} aria-hidden="true" />
-            )}
+            <MorphIcon
+              state={open ? 'b' : 'a'}
+              iconA={<Menu className="size-5" strokeWidth={2} />}
+              iconB={<X className="size-5" strokeWidth={2} />}
+            />
             <span className="sr-only">{open ? 'Close menu' : 'Open menu'}</span>
           </button>
         </div>
       </div>
 
-      {/* Mobile slide-down panel */}
+      {/* Mobile slide-down panel. The `hidden` swap (display:none →
+          block) restarts the entrance animation on open; closing stays
+          instant, matching the existing behaviour. */}
       <div
         id={panelId}
         ref={panelRef}
         hidden={!open}
-        className="border-t border-[var(--hairline)] bg-white lg:hidden"
+        className="border-t border-[var(--hairline)] bg-white lg:hidden animate-in slide-in-from-top-2 duration-200 ease-out motion-reduce:animate-none"
       >
         <nav aria-label="Mobile" className="mx-auto w-full max-w-[1120px] px-4 py-3 lg:px-8">
           <ul className="flex flex-col divide-y divide-[var(--hairline)]">

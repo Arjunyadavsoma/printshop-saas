@@ -161,10 +161,11 @@ export function UploadDropzone({
         'flex flex-col items-center justify-center text-center gap-3',
         'rounded-[var(--radius-group)]',
         'border-2 border-dashed px-6 py-8',
-        'transition-colors duration-150',
+        'transition-[color,background-color,border-color,transform] duration-[240ms]',
+        'ease-[cubic-bezier(0.34,1.56,0.64,1)]',
         disabled ? 'opacity-50 pointer-events-none cursor-not-allowed' : 'cursor-pointer',
         isDragging
-          ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
+          ? 'border-[var(--accent)] bg-[var(--accent-tint)] scale-[1.01]'
           : 'border-[var(--hairline)] bg-[var(--surface)]',
         className,
       ].join(' ')}
