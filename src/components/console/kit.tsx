@@ -9,7 +9,8 @@
  * px-* design tokens (see console.css).
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -271,6 +272,13 @@ export function CountTabs<T extends string>({
   onChange: (v: T) => void;
   'aria-label'?: string;
 }) {
+  /* Motion pattern 02 — the active pill glides between tabs as a shared
+     element (framer layoutId), which stays correct even when the tab row
+     wraps to a second line (something a CSS translate indicator cannot
+     do). Under prefers-reduced-motion the pill renders statically in the
+     active tab — identical visuals, no movement. */
+  const group = useId();
+  const reduce = useReducedMotion();
   return (
     <div role="tablist" aria-label={ariaLabel} className="flex flex-wrap items-center gap-1">
       {tabs.map((t) => {
@@ -287,16 +295,28 @@ export function CountTabs<T extends string>({
             aria-selected={active}
             onClick={() => onChange(t.id)}
             className={cn(
-              'inline-flex h-[30px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-bold transition-colors',
+              'relative inline-flex h-[30px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-bold transition-colors',
               active
-                ? 'border-[var(--px-primary)] bg-[var(--px-primary-soft)] text-[var(--px-primary)]'
+                ? 'border-transparent bg-transparent text-[var(--px-primary)]'
                 : 'border-transparent text-[var(--px-ink-3)] hover:bg-[var(--px-neutral-soft)] hover:text-[var(--px-ink-2)]',
             )}
           >
+            {active && (
+              reduce ? (
+                <span aria-hidden="true" className="absolute inset-0 rounded-full border border-[var(--px-primary)] bg-[var(--px-primary-soft)]" />
+              ) : (
+                <motion.span
+                  aria-hidden="true"
+                  layoutId={`count-tabs-${group}`}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                  className="absolute inset-0 rounded-full border border-[var(--px-primary)] bg-[var(--px-primary-soft)]"
+                />
+              )
+            )}
             {t.label}
             {typeof t.count === 'number' && (
               <span
-                className={cn('px-num rounded-full px-1.5 text-[11px] leading-[17px] font-bold', active ? 'text-[var(--px-primary)]' : 'text-[var(--px-ink-3)]')}
+                className={cn('px-num relative rounded-full px-1.5 text-[11px] leading-[17px] font-bold', active ? 'text-[var(--px-primary)]' : 'text-[var(--px-ink-3)]')}
                 style={{ background: active ? 'var(--px-surface)' : countTone }}
               >
                 {t.count}

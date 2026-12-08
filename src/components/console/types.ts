@@ -17,6 +17,26 @@ export type ViewId =
   | 'settings'
   | 'account';
 
+/**
+ * Canonical navigation order (matches the sidebar NAV sequence). Used to
+ * give view switches a meaningful direction (motion pattern 09): moving
+ * down the list enters from the right, moving up re-enters from the left.
+ */
+export const VIEW_ORDER: ViewId[] = [
+  'overview',
+  'orders',
+  'queue',
+  'printers',
+  'devices',
+  'customers',
+  'pricing',
+  'reports',
+  'notifications',
+  'diagnostics',
+  'settings',
+  'account',
+];
+
 export interface ShopInfo {
   id: string;
   name: string;

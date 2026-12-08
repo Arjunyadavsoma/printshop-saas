@@ -18,6 +18,7 @@ import {
   RelativeTime, SectionCard, TableSkeleton, money,
 } from '../kit';
 import { DeviceStatus, JobStatus, OrderStatus, PaymentStatus, PrintStatus } from '../status';
+import { CountUp } from '@/components/interactions/count-up';
 import { useConsole } from '../data';
 import { OrderDetailDrawer } from './order-detail';
 import type { OrderRowDTO } from '../types';
@@ -72,25 +73,25 @@ export function OverviewView() {
 
       {/* ── Business metrics ── */}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <MetricCard label="Orders today" value={summary.today.orders} hint="Placed since midnight" icon={<ClipboardList className="size-4" />} />
+        <MetricCard label="Orders today" value={<CountUp value={summary.today.orders} />} hint="Placed since midnight" icon={<ClipboardList className="size-4" />} />
         <MetricCard
           label="Pending"
-          value={summary.pending.orders}
+          value={<CountUp value={summary.pending.orders} />}
           tone={summary.pending.orders > 0 ? 'warning' : 'default'}
           hint={`${summary.pending.awaitingPayment} unpaid · ${summary.pending.toPrint} to print`}
           icon={<Clock className="size-4" />}
         />
-        <MetricCard label="Completed today" value={summary.today.completed} hint="Collected by customers" icon={<CheckCircle2 className="size-4" />} />
+        <MetricCard label="Completed today" value={<CountUp value={summary.today.completed} />} hint="Collected by customers" icon={<CheckCircle2 className="size-4" />} />
         <MetricCard label="Revenue today" value={money(summary.today.revenuePaise)} tone="success" hint="Confirmed payments" icon={<Banknote className="size-4" />} />
         <MetricCard
           label="Queue"
-          value={summary.jobs.pending + summary.jobs.active}
+          value={<CountUp value={summary.jobs.pending + summary.jobs.active} />}
           hint={`${summary.jobs.pending} waiting · ${summary.jobs.active} printing`}
           icon={<ListOrdered className="size-4" />}
         />
         <MetricCard
           label="Failed jobs"
-          value={summary.jobs.failed + summary.jobs.unknown}
+          value={<CountUp value={summary.jobs.failed + summary.jobs.unknown} />}
           tone={summary.jobs.failed + summary.jobs.unknown > 0 ? 'danger' : 'default'}
           hint={`${summary.jobs.failed} failed · ${summary.jobs.unknown} unknown`}
           icon={<XCircle className="size-4" />}

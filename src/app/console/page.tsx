@@ -29,26 +29,44 @@ import { PricingView } from '@/components/console/views/pricing';
 import { ReportsView } from '@/components/console/views/reports';
 import { NotificationsView } from '@/components/console/views/notifications';
 import { DiagnosticsView } from '@/components/console/views/diagnostics';
+import { useEffect, useRef } from 'react';
 import { SettingsView } from '@/components/console/views/settings';
 import { AccountView } from '@/components/console/views/account';
+import { VIEW_ORDER, type ViewId } from '@/components/console/types';
+import { DirectionalSlide } from '@/components/interactions/directional-slide';
 
 function CurrentView() {
   const { view } = useConsole();
-  switch (view) {
-    case 'overview': return <OverviewView />;
-    case 'orders': return <OrdersView />;
-    case 'queue': return <QueueView />;
-    case 'printers': return <PrintersView />;
-    case 'devices': return <DevicesView />;
-    case 'customers': return <CustomersView />;
-    case 'pricing': return <PricingView />;
-    case 'reports': return <ReportsView />;
-    case 'notifications': return <NotificationsView />;
-    case 'diagnostics': return <DiagnosticsView />;
-    case 'settings': return <SettingsView />;
-    case 'account': return <AccountView />;
-    default: return <OverviewView />;
-  }
+  /* Motion pattern 09 — directional view entry. The direction comes from
+     the canonical VIEW_ORDER (sidebar sequence): navigating down the list
+     enters from the right, back up from the left. The outgoing view
+     unmounts instantly (nothing ever blocks the switch); rapid switching
+     restarts from the correct initial state. Reduced motion: fade only. */
+  const lastViewRef = useRef<ViewId>(view);
+  const viewDirection: 1 | -1 =
+    VIEW_ORDER.indexOf(view) >= VIEW_ORDER.indexOf(lastViewRef.current) ? 1 : -1;
+  useEffect(() => { lastViewRef.current = view; }, [view]);
+  return (
+    <DirectionalSlide key={view} direction={viewDirection}>
+      {(() => {
+        switch (view) {
+          case 'overview': return <OverviewView />;
+          case 'orders': return <OrdersView />;
+          case 'queue': return <QueueView />;
+          case 'printers': return <PrintersView />;
+          case 'devices': return <DevicesView />;
+          case 'customers': return <CustomersView />;
+          case 'pricing': return <PricingView />;
+          case 'reports': return <ReportsView />;
+          case 'notifications': return <NotificationsView />;
+          case 'diagnostics': return <DiagnosticsView />;
+          case 'settings': return <SettingsView />;
+          case 'account': return <AccountView />;
+          default: return <OverviewView />;
+        }
+      })()}
+    </DirectionalSlide>
+  );
 }
 
 function GatedConsole() {
