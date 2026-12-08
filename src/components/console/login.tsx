@@ -3,14 +3,22 @@
 /**
  * PRINTELYX operator console — sign-in gate.
  *
- * Renders while the console session is unauthenticated (Phase 2: every
- * /api/console/* endpoint now requires a server-verified JWT). Uses the
- * platform's real credential store via POST /api/v1/auth/login — the same
- * accounts as the main web app. No demo bypass.
+ * v2: renders the platform's UNIFIED auth system (AuthShell, tone=shop)
+ * — the same shell, inputs and buttons as the shopkeeper login page. The
+ * legacy console.css login-* classes are retired for this view.
+ *
+ * Logic is unchanged (Phase 2: every /api/console/* endpoint requires a
+ * server-verified JWT). Uses the platform's real credential store via
+ * POST /api/v1/auth/login — the same accounts as the main web app. No
+ * demo bypass.
  */
 
 import { useState, type FormEvent } from 'react';
+import { Terminal } from 'lucide-react';
 import { useAuth } from './auth';
+import {
+  AuthShell, AuthHeader, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner,
+} from '@/components/auth/auth-ui';
 
 export function LoginView() {
   const { signIn } = useAuth();
@@ -35,18 +43,35 @@ export function LoginView() {
   }
 
   return (
-    <main className="login-wrap" aria-label="Sign in to the PRINTELYX operator console">
-      <form className="login-card" onSubmit={onSubmit}>
-        <div className="login-brand" aria-hidden="true">PX</div>
-        <h1>PRINTELYX Console</h1>
-        <p className="login-sub">Sign in with your shopkeeper account.</p>
+    <AuthShell
+      tone="shop"
+      portal="Operator console"
+      panel={{
+        eyebrow: 'Operator console',
+        headline: 'The print shop control room.',
+        highlights: [
+          { icon: Terminal, text: 'Live orders, queue and printers at a glance' },
+          { icon: Terminal, text: 'Every action is audited' },
+        ],
+        copyright: 'Operator console',
+      }}
+    >
+      <AuthHeader
+        icon={<Terminal />}
+        title="Sign in to the console"
+        subtitle="Sign in with your shopkeeper account."
+      />
 
-        <label htmlFor="login-email" className="login-label">Email</label>
-        <input
-          id="login-email"
+      <form className="au-form" onSubmit={onSubmit}>
+        {error && <AuthBanner kind="error">{error}</AuthBanner>}
+
+        <AuthTextField
+          label="Email"
+          icon="mail"
           type="email"
+          inputMode="email"
           autoComplete="username"
-          className="login-input"
+          placeholder="you@example.com"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
@@ -54,32 +79,28 @@ export function LoginView() {
           disabled={busy}
         />
 
-        <label htmlFor="login-password" className="login-label">Password</label>
-        <input
-          id="login-password"
-          type="password"
+        <PasswordField
+          label="Password"
           autoComplete="current-password"
-          className="login-input"
+          placeholder="Your password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
           disabled={busy}
         />
 
-        {error && (
-          <p className="login-error" role="alert">
-            {error}
-          </p>
-        )}
-
-        <button type="submit" className="login-submit" disabled={busy || !email || !password}>
+        <PrimaryAuthButton loading={busy} disabled={!email || !password} style={{ marginTop: 4 }}>
           {busy ? 'Signing in…' : 'Sign in'}
-        </button>
+        </PrimaryAuthButton>
 
-        <p className="login-note">
+        <p className="au-hint" style={{ textAlign: 'center' }}>
           Access is restricted to shop owners, operators and staff. All actions are audited.
         </p>
       </form>
-    </main>
+
+      <div className="au-pane-foot" style={{ marginTop: 'auto', paddingTop: 24 }}>
+        Printelyx · Operator console
+      </div>
+    </AuthShell>
   );
 }

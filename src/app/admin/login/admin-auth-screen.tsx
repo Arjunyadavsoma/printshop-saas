@@ -1,17 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useRef, type ReactNode } from 'react';
-import Link from 'next/link';
-import { ArrowLeft, ShieldCheck, Smartphone, KeyRound, Lock } from 'lucide-react';
+import { ShieldCheck, Smartphone, KeyRound, Lock } from 'lucide-react';
+import { AuthShell, AuthBanner, AuthHeader, type AuthPanelHighlight } from '@/components/auth/auth-ui';
 
 /**
- * Shared premium shell for all six admin authentication screens.
+ * Shared shell for all six admin authentication screens.
  *
- * Design language: the admin console's steel identity — deep slate brand
- * panel (desktop) with the secure-session highlights, white content pane
- * with the form card. Mobile collapses to a single column with a compact
- * brand header. All touch targets ≥ 44px, visible focus states, semantic
- * landmarks, and the footer pinned to the bottom on short content.
+ * v2: renders the platform's UNIFIED auth system (AuthShell, tone=admin)
+ * — identical geometry and component family to the customer and
+ * shopkeeper auth pages. The admin identity is kept through the steel
+ * accent (#334E68), the violet P mark and the dark slate brand panel.
+ *
+ * The public API (screen / title / subtitle / children / footer /
+ * backHref / backLabel + AuthNotice + OtpInput) is unchanged — the six
+ * admin screens keep working without import changes.
  */
 
 interface AdminAuthScreenProps {
@@ -26,7 +29,7 @@ interface AdminAuthScreenProps {
   backLabel?: string;
 }
 
-const HIGHLIGHTS: Record<AdminAuthScreenProps['screen'], { icon: typeof ShieldCheck; text: string }[]> = {
+const HIGHLIGHTS: Record<AdminAuthScreenProps['screen'], AuthPanelHighlight[]> = {
   login: [
     { icon: ShieldCheck, text: 'Protected by mandatory two-factor authentication' },
     { icon: Smartphone, text: 'Microsoft Authenticator — time-based one-time codes' },
@@ -66,107 +69,34 @@ export function AdminAuthScreen({
   backHref,
   backLabel,
 }: AdminAuthScreenProps) {
-  const highlights = HIGHLIGHTS[screen];
-
   return (
-    <div className="flex min-h-screen flex-col bg-white">
-      <div className="flex flex-1 flex-col lg:flex-row">
-        {/* ── Brand panel (desktop) ─────────────────────────────── */}
-        <aside
-          className="relative hidden w-[42%] max-w-xl flex-col justify-between overflow-hidden p-10 lg:flex"
-          style={{ background: 'linear-gradient(160deg, #0F172A 0%, #1E293B 55%, #334E68 100%)' }}
-          aria-hidden="true"
-        >
-          <div className="flex items-center gap-3">
-            <span
-              className="flex size-11 items-center justify-center rounded-xl text-lg font-bold text-white"
-              style={{ background: '#5B4BC4' }}
-            >
-              P
-            </span>
-            <div>
-              <p className="text-lg font-semibold text-white">Printelyx</p>
-              <p className="text-xs font-medium tracking-wide text-slate-400">Platform Administration</p>
-            </div>
+    <AuthShell
+      tone="admin"
+      portal="Admin console"
+      panel={{
+        eyebrow: 'Platform Administration',
+        headline: 'The admin console is protected by defense in depth.',
+        highlights: HIGHLIGHTS[screen],
+        copyright: 'Admin access is restricted to the authorized administrator',
+      }}
+      backHref={backHref}
+      backLabel={backLabel ?? 'Back to admin login'}
+      bottom="Printelyx · Admin authentication · All sign-in attempts are audited"
+    >
+      <AuthHeader
+        icon={<ShieldCheck />}
+        title={title}
+        subtitle={subtitle}
+      />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 24 }}>
+        {children}
+        {footer && (
+          <div style={{ margin: 0, textAlign: 'center', font: 'var(--au-tiny)', lineHeight: 1.6, color: 'var(--au-ink-3)' }}>
+            {footer}
           </div>
-
-          <div className="space-y-5">
-            <h2 className="max-w-sm text-2xl font-semibold leading-snug text-white">
-              The admin console is protected by defense in depth.
-            </h2>
-            <ul className="space-y-4">
-              {highlights.map(({ icon: Icon, text }) => (
-                <li key={text} className="flex items-start gap-3">
-                  <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/10">
-                    <Icon className="size-4 text-slate-200" />
-                  </span>
-                  <span className="text-sm leading-relaxed text-slate-300">{text}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          <p className="text-xs text-slate-500">
-            © {new Date().getFullYear()} Printelyx · Admin access is restricted to the authorized administrator.
-          </p>
-        </aside>
-
-        {/* ── Content pane ───────────────────────────────────────── */}
-        <main className="flex flex-1 flex-col">
-          {/* Mobile brand header */}
-          <div className="flex items-center gap-3 px-6 pt-6 lg:hidden">
-            <span
-              className="flex size-9 items-center justify-center rounded-lg text-base font-bold text-white"
-              style={{ background: '#5B4BC4' }}
-            >
-              P
-            </span>
-            <div>
-              <p className="text-sm font-semibold text-slate-900">Printelyx Admin</p>
-              <p className="text-[11px] font-medium text-slate-500">Platform Administration</p>
-            </div>
-          </div>
-
-          <div className="flex flex-1 items-center justify-center px-5 py-8 sm:px-8">
-            <div className="w-full max-w-md">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-                <div
-                  className="mb-5 flex size-12 items-center justify-center rounded-xl"
-                  style={{ background: 'rgba(91, 75, 196, 0.08)' }}
-                >
-                  <ShieldCheck className="size-6" style={{ color: '#5B4BC4' }} aria-hidden="true" />
-                </div>
-                <h1 className="text-xl font-semibold tracking-tight text-slate-900 sm:text-2xl">{title}</h1>
-                {subtitle && (
-                  <p className="mt-2 text-sm leading-relaxed text-slate-500">{subtitle}</p>
-                )}
-                <div className="mt-6">{children}</div>
-              </div>
-
-              {footer && <div className="mt-5 text-center text-sm text-slate-500">{footer}</div>}
-
-              {backHref && (
-                <div className="mt-5 text-center">
-                  <Link
-                    href={backHref}
-                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md px-3 text-sm font-medium text-slate-500 transition-colors hover:text-slate-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
-                  >
-                    <ArrowLeft className="size-4" aria-hidden="true" />
-                    {backLabel ?? 'Back to admin login'}
-                  </Link>
-                </div>
-              )}
-            </div>
-          </div>
-        </main>
+        )}
       </div>
-
-      <footer className="mt-auto border-t border-slate-100 bg-slate-50/60 px-6 py-3">
-        <p className="text-center text-[11px] text-slate-400">
-          Printelyx · Admin authentication · All sign-in attempts are audited
-        </p>
-      </footer>
-    </div>
+    </AuthShell>
   );
 }
 
@@ -178,24 +108,13 @@ export function AuthNotice({
   tone: 'error' | 'info' | 'success';
   children: ReactNode;
 }) {
-  const tones = {
-    error: 'border-red-200 bg-red-50 text-red-700',
-    info: 'border-slate-200 bg-slate-50 text-slate-600',
-    success: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  } as const;
-  return (
-    <div
-      role="alert"
-      className={`rounded-lg border px-3.5 py-3 text-sm leading-relaxed ${tones[tone]}`}
-    >
-      {children}
-    </div>
-  );
+  return <AuthBanner kind={tone}>{children}</AuthBanner>;
 }
 
 /**
  * Six-digit OTP input — auto-advance, backspace, full-code paste,
- * numeric keyboard on mobile, accessible label per box.
+ * numeric keyboard on mobile, accessible label per box. Renders the
+ * shared au-otp styling (identical boxes to the customer /verify page).
  */
 export function OtpInput({
   value,
@@ -223,6 +142,7 @@ export function OtpInput({
     // Auto-focus the first empty box on mount.
     const firstEmpty = digits.findIndex((d) => d === ' ');
     focusBox(firstEmpty === -1 ? 5 : firstEmpty);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
   }, []);
 
   const setDigit = (index: number, digit: string) => {
@@ -235,7 +155,7 @@ export function OtpInput({
 
   return (
     <div
-      className="flex justify-between gap-2 sm:gap-3"
+      className="au-otp"
       role="group"
       aria-label={ariaLabel}
       onKeyDown={(e) => {
@@ -272,6 +192,7 @@ export function OtpInput({
           value={digit.trim()}
           aria-label={`Digit ${i + 1} of 6`}
           aria-invalid={invalid || undefined}
+          className={invalid ? 'au-error' : digit.trim() ? 'au-filled' : undefined}
           onChange={(e) => setDigit(i, e.target.value.replace(/\D/g, '').slice(-1))}
           onPaste={(e) => {
             e.preventDefault();
@@ -282,11 +203,6 @@ export function OtpInput({
             }
           }}
           onFocus={(e) => e.target.select()}
-          className={`h-14 w-full max-w-[64px] rounded-xl border text-center text-xl font-semibold tabular-nums text-slate-900 transition-colors focus:outline-none focus:ring-2 disabled:opacity-60 ${
-            invalid
-              ? 'border-red-300 focus:border-red-400 focus:ring-red-200'
-              : 'border-slate-300 bg-slate-50 focus:border-slate-500 focus:ring-slate-200'
-          }`}
         />
       ))}
     </div>

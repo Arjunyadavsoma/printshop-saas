@@ -2,24 +2,16 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { MailCheck, KeyRound, ArrowLeft } from 'lucide-react';
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-} from '@/components/ui/card';
-import { Loader2, ArrowLeft, ArrowRight, MailCheck } from 'lucide-react';
+  AuthShell, AuthHeader, AuthTextField, PrimaryAuthButton, AuthBanner,
+} from '@/components/auth/auth-ui';
 
 /**
  * /shop/forgot-password — the email-entry step of the password-reset flow.
  *
- * H16: this page + /shop/reset-password + the /api/v1/auth/forgot-password
- * and /api/v1/auth/reset-password endpoints together form the password-reset
- * flow that was previously entirely missing from the app.
+ * v2: renders the platform's UNIFIED auth system (AuthShell, tone=shop).
+ * Logic is unchanged:
  *
  * The page ALWAYS shows the "if your email exists, a reset link has been
  * sent" success message after submit, regardless of whether the email
@@ -59,125 +51,80 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <div className="relative flex min-h-dvh items-center justify-center bg-[var(--shop-bg)] px-4 py-10">
+    <AuthShell
+      tone="shop"
+      portal="For print shops"
+      panel={{
+        eyebrow: 'For print shops',
+        headline: 'Secure password recovery.',
+        highlights: [
+          { icon: KeyRound, text: 'Reset links are single-use and expire in 15 minutes' },
+          { icon: MailCheck, text: 'Works entirely over email — no phone or OTP needed' },
+        ],
+        copyright: 'For print shops',
+      }}
+    >
+      <AuthHeader
+        icon={<KeyRound />}
+        title="Reset your password"
+        subtitle="Enter your shop account email and we'll send you a link to choose a new password. The link lasts 15 minutes and can only be used once."
+      />
 
-      <div className="w-full max-w-md">
-        <Link
-          href="/"
-          className="mb-4 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline"
-        >
-          ← Back to Printelyx
-        </Link>
-        <Card className="border-border bg-surface shadow-sm">
-          <CardHeader className="space-y-3">
-            <div className="flex items-center gap-2.5">
-              <div
-                className="flex size-12 items-center justify-center rounded-xl bg-brand text-brand-foreground shadow-sm"
-                aria-hidden="true"
-              >
-                <span className="text-xl font-bold">P</span>
-              </div>
-              <span className="text-lg font-bold tracking-tight text-foreground">Printelyx</span>
-            </div>
-            <div className="space-y-1">
-              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Printelyx for shops
-              </p>
-              {/* Single h1 — CardTitle renders a div; the page previously
-                  had zero headings (screen readers had no page title). */}
-              <h1 className="text-lg font-semibold text-foreground">Reset your password</h1>
-              <CardDescription className="text-sm text-muted-foreground">
-                Enter your shop account email and we&apos;ll send you a link to choose a new password.
-                The link lasts 15 minutes and can only be used once.
-              </CardDescription>
-            </div>
-          </CardHeader>
-
-          {submitted ? (
-            <CardContent className="space-y-4">
-              <div className="flex items-start gap-3 rounded-md border border-brand-border bg-brand-soft p-4">
-                <MailCheck className="mt-0.5 size-5 shrink-0 text-brand" aria-hidden="true" />
-                <div className="space-y-1">
-                  <p className="text-sm font-medium text-foreground">Check your email</p>
-                  <p className="text-sm text-muted-foreground">
-                    If an account exists for <span className="font-medium text-foreground">{email}</span>,
-                    you&apos;ll receive a reset link within a few minutes. The link expires in 15 minutes.
-                  </p>
-                </div>
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Didn&apos;t get the email? Check your spam and promotions folders — the link
-                expires 15 minutes after it is sent. If it still hasn&apos;t arrived after a
-                few minutes, you can request a new one (up to 5 requests every 15 minutes), then{' '}
-                <button
-                  type="button"
-                  onClick={() => setSubmitted(false)}
-                  className="font-medium text-brand hover:underline"
-                >
-                  try again
-                </button>
-                .
-              </p>
-            </CardContent>
-          ) : (
-            <form onSubmit={submit}>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="email" className="text-sm font-medium">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@example.com"
-                    autoComplete="email"
-                    required
-                    disabled={submitting}
-                    className="h-11 text-base"
-                    autoFocus
-                  />
-                </div>
-                {error && (
-                  <div
-                    role="alert"
-                    className="rounded-md border border-danger-border bg-danger-soft px-3 py-2 text-sm text-danger"
-                  >
-                    {error}
-                  </div>
-                )}
-              </CardContent>
-              <CardFooter className="flex flex-col gap-3">
-                <Button
-                  type="submit"
-                  className="min-h-[44px] w-full gap-2 bg-brand text-brand-foreground hover:bg-brand-hover"
-                  disabled={submitting}
-                >
-                  {submitting ? (
-                    <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <ArrowRight className="size-4" aria-hidden="true" />
-                  )}
-                  {submitting ? 'Sending…' : 'Send reset link'}
-                </Button>
-              </CardFooter>
-            </form>
-          )}
-        </Card>
-
-        <div className="mt-4 text-center text-xs text-muted-foreground">
-          <Link
-            href="/shop/login"
-            className="inline-flex items-center gap-1 font-medium text-brand hover:underline"
-          >
-            <ArrowLeft className="size-3" aria-hidden="true" />
-            Back to sign in
-          </Link>
-          {' · '}
-          <Link href="/" className="font-medium text-brand hover:underline">
-            Back to Printelyx
-          </Link>
+      {submitted ? (
+        <div className="au-form">
+          <AuthBanner kind="success">
+            <strong>Check your email.</strong> If an account exists for{' '}
+            <strong>{email}</strong>, you&apos;ll receive a reset link within a few
+            minutes. The link expires in 15 minutes.
+          </AuthBanner>
+          <p className="au-hint" style={{ lineHeight: 1.6 }}>
+            Didn&apos;t get the email? Check your spam and promotions folders — the link
+            expires 15 minutes after it is sent. If it still hasn&apos;t arrived after a
+            few minutes, you can request a new one (up to 5 requests every 15 minutes), then{' '}
+            <button
+              type="button"
+              onClick={() => setSubmitted(false)}
+              className="au-link"
+              style={{ display: 'inline', padding: 0 }}
+            >
+              try again
+            </button>
+            .
+          </p>
         </div>
+      ) : (
+        <form onSubmit={submit} className="au-form" noValidate={false}>
+          {error && <AuthBanner kind="error">{error}</AuthBanner>}
+
+          <AuthTextField
+            label="Email"
+            icon="mail"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            disabled={submitting}
+            autoFocus
+          />
+
+          <PrimaryAuthButton loading={submitting} style={{ marginTop: 4 }}>
+            {submitting ? 'Sending…' : 'Send reset link'}
+          </PrimaryAuthButton>
+        </form>
+      )}
+
+      <div className="au-footer">
+        <Link href="/shop/login" className="au-link">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <ArrowLeft className="size-3" aria-hidden="true" /> Back to sign in
+          </span>
+        </Link>
+        {' · '}
+        <Link href="/" className="au-link">Back to Printelyx</Link>
       </div>
-    </div>
+    </AuthShell>
   );
 }

@@ -40,7 +40,7 @@ function SuccessInner() {
   if (!email) return null;
 
   return (
-    <div data-auth>
+    <div data-auth data-tone="consumer">
       <div className="au-screen safe">
         <div className="au-col" style={{ justifyContent: 'center', textAlign: 'center', gap: 4 }}>
           {/* Check badge */}

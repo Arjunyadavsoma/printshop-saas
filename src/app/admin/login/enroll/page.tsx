@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, Copy, Check, ShieldCheck, Smartphone } from 'lucide-react';
 import { AdminAuthScreen, AuthNotice, OtpInput } from '@/app/admin/login/admin-auth-screen';
+import { PrimaryAuthButton } from '@/components/auth/auth-ui';
 import { useApiClient } from '@/components/portal/use-api-client';
 import {
   apiErrorDetail,
@@ -46,8 +47,8 @@ export default function AdminEnrollPage() {
   }, [mounted, needsFailed, router]);
   if (!mounted || needsFailed) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white">
-        <Loader2 className="size-5 animate-spin text-slate-400" aria-hidden="true" />
+      <div data-auth data-tone="admin" className="flex min-h-dvh items-center justify-center bg-white">
+        <Loader2 className="size-5 animate-spin text-slate-400 motion-reduce:animate-none" aria-hidden="true" />
       </div>
     );
   }
@@ -132,64 +133,65 @@ export default function AdminEnrollPage() {
       backHref="/admin/login"
       backLabel="Back to admin login"
     >
-      <div className="flex flex-col gap-5">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         {error && <AuthNotice tone="error">{error}</AuthNotice>}
 
-        <ol className="space-y-2 text-sm text-slate-600">
-          <li className="flex items-start gap-2">
-            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-600">1</span>
-            Install Microsoft Authenticator on your phone (iOS · Android).
+        <ol className="au-panel-highlights" style={{ marginTop: 0, color: 'var(--au-ink-2)', gap: 10 }}>
+          <li>
+            <span className="au-panel-chip" style={{ background: 'var(--au-input-bg)', color: 'var(--au-ink-2)' }}>1</span>
+            <span>Install Microsoft Authenticator on your phone (iOS · Android).</span>
           </li>
-          <li className="flex items-start gap-2">
-            <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-bold text-slate-600">2</span>
-            In the app, tap <strong>Add account → Other account</strong> and scan this QR code.
+          <li>
+            <span className="au-panel-chip" style={{ background: 'var(--au-input-bg)', color: 'var(--au-ink-2)' }}>2</span>
+            <span>In the app, tap <strong>Add account → Other account</strong> and scan this QR code.</span>
           </li>
         </ol>
 
         {provisioning && (
-          <div className="flex flex-col items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-5">
-            
+          <div className="au-review" style={{ alignItems: 'center', display: 'flex', flexDirection: 'column', gap: 12 }}>
+            {/* eslint-disable-next-line @next/next/no-img-element -- data URL QR */}
             <img
               src={provisioning.qrDataUrl}
               alt="QR code for Microsoft Authenticator — Printelyx admin account"
               width={200}
               height={200}
-              className="rounded-lg border border-slate-200 bg-white p-2"
+              style={{ borderRadius: 10, border: '1.5px solid var(--au-divider)', background: '#fff', padding: 8 }}
             />
-            <p className="flex items-center gap-1.5 text-xs text-slate-500">
+            <p className="au-hint" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <Smartphone className="size-3.5" aria-hidden="true" />
               Scan with Microsoft Authenticator
             </p>
           </div>
         )}
 
-        <details className="rounded-xl border border-slate-200 bg-white">
-          <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium text-slate-700">
+        <details className="au-review" style={{ padding: 0, overflow: 'hidden' }}>
+          <summary style={{ cursor: 'pointer', userSelect: 'none', padding: '12px 16px', font: '600 14px var(--au-font)', color: 'var(--au-ink)' }}>
             Can&apos;t scan? Enter the code manually
           </summary>
-          <div className="border-t border-slate-100 px-4 py-3">
-            <p className="mb-2 text-xs leading-relaxed text-slate-500">
+          <div style={{ borderTop: '1.5px solid var(--au-divider)', padding: '12px 16px' }}>
+            <p className="au-hint" style={{ marginBottom: 8, lineHeight: 1.6 }}>
               In Microsoft Authenticator choose <strong>other account</strong>, then
               <strong> enter code manually</strong> and type this secret:
             </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 break-all rounded-lg bg-slate-50 px-3 py-2.5 text-sm font-semibold tracking-wide text-slate-800">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <code style={{ flex: 1, wordBreak: 'break-all', background: 'var(--au-input-bg)', borderRadius: 10, padding: '10px 12px', font: '600 13px var(--au-font)', letterSpacing: '0.04em', color: 'var(--au-ink)' }}>
                 {provisioning?.secret}
               </code>
               <button
                 type="button"
                 onClick={copySecret}
                 aria-label="Copy secret to clipboard"
-                className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-500 transition-colors hover:bg-slate-50 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-400"
+                className="au-input-action"
+                style={{ position: 'static', transform: 'none', width: 44, height: 44, border: '1.5px solid var(--au-divider)', borderRadius: 12, flex: 'none' }}
               >
-                {secretCopied ? <Check className="size-4 text-emerald-600" aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
+                {secretCopied ? <Check className="size-4" style={{ color: 'var(--au-success)' }} aria-hidden="true" /> : <Copy className="size-4" aria-hidden="true" />}
               </button>
             </div>
           </div>
         </details>
 
-        <form onSubmit={submit} className="flex flex-col gap-4 border-t border-slate-100 pt-5" noValidate>
-          <label htmlFor="otp" className="block text-sm font-medium text-slate-700">
+        <form onSubmit={submit} className="au-form" style={{ gap: 16, paddingTop: 20, borderTop: '1.5px solid var(--au-divider)' }} noValidate>
+          <label htmlFor="otp" className="au-label">
             3. Enter the six-digit code the app shows for this account
           </label>
           <OtpInput
@@ -199,15 +201,10 @@ export default function AdminEnrollPage() {
             invalid={!!error}
             ariaLabel="Six-digit enrollment verification code"
           />
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-white shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 disabled:opacity-70"
-            style={{ background: '#334E68' }}
-          >
+          <PrimaryAuthButton loading={submitting} style={{ marginTop: 4 }}>
             {submitting ? (
               <>
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                <ShieldCheck className="size-4" aria-hidden="true" />
                 Activating…
               </>
             ) : (
@@ -216,8 +213,8 @@ export default function AdminEnrollPage() {
                 Activate and continue
               </>
             )}
-          </button>
-          <p className="text-center text-xs leading-relaxed text-slate-400">
+          </PrimaryAuthButton>
+          <p className="au-hint" style={{ textAlign: 'center' }}>
             Two-factor authentication becomes mandatory for your account only after this
             code is verified.
           </p>

@@ -3,11 +3,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useApiClient } from '@/components/portal/use-api-client';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
+import {
+  AuthShell,
+  AuthHeader,
+  AuthBanner,
+  AuthStrengthMeter,
+  PrimaryAuthButton,
+  StepIndicator,
+} from '@/components/auth/auth-ui';
 import {
   Store,
   Loader2,
@@ -110,24 +113,16 @@ function slugify(s: string): string {
   return s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
-function passwordStrength(p: string): { score: number; label: string; color: string } {
+function passwordStrength(p: string): { score: number; label: string } {
   let score = 0;
   if (p.length >= 8) score++;
   if (p.length >= 12) score++;
   if (/[A-Z]/.test(p)) score++;
   if (/[0-9]/.test(p)) score++;
-  if (/[^A-Za-z0-9]/.test(p)) score++;
+  if (/[^a-zA-Z0-9]/.test(p)) score++;
   const labels = ['Too short', 'Weak', 'Fair', 'Good', 'Strong', 'Excellent'];
-  // Shopkeeper visual identity — Skylearn ink-navy + Sky status palette.
-  const colors = [
-    'bg-[var(--shop-danger)]',
-    'bg-[var(--shop-danger)]',
-    'bg-[var(--shop-warning)]',
-    'bg-[var(--shop-warning)]',
-    'bg-[var(--shop-success)]',
-    'bg-[var(--shop-success)]',
-  ];
-  return { score, label: labels[score] ?? 'Too short', color: colors[score] ?? 'bg-[var(--shop-danger)]' };
+  // The unified AuthStrengthMeter derives the segment color from the score.
+  return { score, label: labels[score] ?? 'Too short' };
 }
 
 // Subscription-price note: this page says "no credit card, no commission"
@@ -466,695 +461,558 @@ export default function ShopRegisterPage() {
     }
   };
 
+
   // ── Render ──
+  const visibleSteps = finishMode ? STEPS.filter((s) => s.id !== 'account') : STEPS;
+  const activeIndex = visibleSteps.findIndex((s) => s.id === step);
+
   return (
-    <div className="min-h-screen bg-[var(--shop-bg)] px-4 py-6 sm:py-8 lg:py-12">
-      <div className="mx-auto w-full max-w-[640px] lg:max-w-[1024px] lg:grid lg:grid-cols-[280px_1fr] lg:gap-10">
-        {/* Left hero column — desktop only (>=1024px). The form card sits
-            in the right column on the same row. On tablet/mobile the form
-            centers alone at max-w-[640px]. */}
-        <aside className="hidden lg:flex lg:flex-col lg:py-2">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--shop-ink-2)] transition-colors hover:text-[var(--shop-accent)]"
-          >
-            ← Back to Printelyx
-          </Link>
-          <div className="mt-12 space-y-6">
-            <div className="flex size-12 items-center justify-center rounded-xl bg-[var(--shop-accent)] text-white shadow-sm">
-              <Store className="size-6" />
-            </div>
-            <div>
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--shop-ink-3)]">
-                Printelyx for shops
-              </p>
-              <h1 className="mt-1 text-[26px] font-bold leading-tight text-[var(--shop-ink)]">
-                Set up your print shop
-              </h1>
-              <p className="mt-2 text-[14px] leading-relaxed text-[var(--shop-ink-2)]">
-                Get live in four quick steps — no credit card, no commission.
-              </p>
-            </div>
-            <ul className="space-y-3 text-[14px] leading-relaxed text-[var(--shop-ink-2)]">
-              <li className="flex items-start gap-2.5">
-                <Check className="mt-0.5 size-4 shrink-0 text-[var(--shop-accent)]" aria-hidden="true" />
-                <span>Your public shop page and QR — instantly.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check className="mt-0.5 size-4 shrink-0 text-[var(--shop-accent)]" aria-hidden="true" />
-                <span>UPI payments straight to your bank.</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check className="mt-0.5 size-4 shrink-0 text-[var(--shop-accent)]" aria-hidden="true" />
-                <span>Manage orders, jobs and printers from one desktop dashboard.</span>
-              </li>
-            </ul>
-          </div>
-        </aside>
+    <AuthShell
+      tone="shop"
+      portal="For print shops"
+      wide
+      colWide
+      panel={{
+        eyebrow: 'For print shops',
+        headline: 'Set up your print shop.',
+        highlights: [
+          { icon: Store, text: 'Your public shop page and QR — instantly' },
+          { icon: CheckCircle2, text: 'UPI payments straight to your bank' },
+          { icon: ClipboardCheck, text: 'Manage orders, jobs and printers from one dashboard' },
+        ],
+        copyright: 'For print shops',
+      }}
+    >
+      <AuthHeader
+        icon={<Store />}
+        title="Start your print shop"
+        subtitle="Set up in four quick steps — no credit card, no commission."
+      />
 
-        {/* Right column — form card + mobile brand header + footer links */}
-        <div className="space-y-4">
-          {/* Mobile / tablet brand header (hidden on lg where the hero column shows) */}
-          <div className="lg:hidden">
-            <Link
-              href="/"
-              className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--shop-ink-2)] transition-colors hover:text-[var(--shop-accent)]"
-            >
-              ← Back to Printelyx
-            </Link>
-            <div className="mt-4 flex flex-col items-center text-center">
-              <div className="flex size-12 items-center justify-center rounded-xl bg-[var(--shop-accent)] text-white shadow-sm">
-                <Store className="size-6" />
+      {/* A real <form> so Enter advances the wizard (implicit submit → our
+          handler) and password managers recognise the fields. */}
+      <form
+        className="au-form"
+        style={{ gap: 22, paddingTop: 26 }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (submitting) return;
+          if (step === 'review') void submit();
+          else advance();
+        }}
+      >
+        {/* Horizontal stepper — active + completed steps fill with the
+            shopkeeper accent; upcoming steps stay muted. */}
+        <StepIndicator steps={visibleSteps} activeIndex={activeIndex} />
+
+        {/* Step content */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          {step === 'account' && (
+            <>
+              <StepHeading icon={<User />} title="Account details" desc="Your sign-in credentials. The email becomes your login — pick something you check often." />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field
+                  id="name"
+                  label="Your name"
+                  value={state.account.name}
+                  onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, name: v } }))}
+                  onBlur={() => markTouched('name')}
+                  error={showErr('account', 'name') ? accountErrors.name : undefined}
+                  placeholder="e.g. Priya Sharma"
+                  disabled={submitting}
+                />
+                <Field
+                  id="phone"
+                  label="Phone (Indian mobile)"
+                  value={state.account.phone}
+                  onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, phone: v } }))}
+                  onBlur={() => markTouched('phone')}
+                  error={showErr('account', 'phone') ? accountErrors.phone : undefined}
+                  placeholder="e.g. 98765 43210"
+                  disabled={submitting}
+                />
               </div>
-              <p className="mt-3 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--shop-ink-3)]">
-                Printelyx for shops
-              </p>
-              {/* Phase 10 fix (duplicate h1): the desktop hero column already
-                  carries the page's single h1 — the mobile brand header is
-                  visual reinforcement only, so it is a styled paragraph. */}
-              <p
-                role="heading"
-                aria-level={1}
-                className="mt-1 text-[22px] font-bold tracking-tight text-[var(--shop-ink)]"
-              >
-                Start your print shop
-              </p>
-              <p className="mt-1 text-[14px] text-[var(--shop-ink-2)]">
-                Set up in four quick steps — no credit card, no commission.
-              </p>
-            </div>
-          </div>
+              <Field
+                id="email"
+                label="Email"
+                type="email"
+                value={state.account.email}
+                onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, email: v } }))}
+                onBlur={() => markTouched('email')}
+                error={showErr('account', 'email') ? accountErrors.email : undefined}
+                placeholder="e.g. owner@myprintshop.com"
+                disabled={submitting}
+                autoComplete="email"
+              />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="au-field">
+                  <Field
+                    id="password"
+                    label="Password"
+                    type={showPassword ? 'text' : 'password'}
+                    value={state.account.password}
+                    onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, password: v } }))}
+                    onBlur={() => markTouched('password')}
+                    error={showErr('account', 'password') ? accountErrors.password : undefined}
+                    placeholder="e.g. MyShop@2026"
+                    disabled={submitting}
+                    autoComplete="new-password"
+                    trailing={
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((s) => !s)}
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-controls="password"
+                        className="au-input-action"
+                      >
+                        {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                      </button>
+                    }
+                  />
+                  {state.account.password && (
+                    <AuthStrengthMeter
+                      score={passwordStrength(state.account.password).score}
+                      label={`Password strength: ${passwordStrength(state.account.password).label}`}
+                    />
+                  )}
+                </div>
+                <Field
+                  id="passwordConfirm"
+                  label="Confirm password"
+                  type={showPassword ? 'text' : 'password'}
+                  value={state.account.passwordConfirm}
+                  onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, passwordConfirm: v } }))}
+                  onBlur={() => markTouched('passwordConfirm')}
+                  error={showErr('account', 'passwordConfirm') ? accountErrors.passwordConfirm : undefined}
+                  placeholder="e.g. MyShop@2026"
+                  disabled={submitting}
+                  autoComplete="new-password"
+                  trailing={
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((s) => !s)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                      aria-controls="passwordConfirm"
+                      className="au-input-action"
+                    >
+                      {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
+                    </button>
+                  }
+                />
+              </div>
+              <p className="au-hint">At least 8 characters.</p>
+            </>
+          )}
 
-          {/* Wizard card — white surface on light neutral bg, 18px radius,
-              subtle border + shadow. A real <form> so Enter advances the
-              wizard (implicit submit → our handler) and password managers
-              recognise the fields. */}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (submitting) return;
-              if (step === 'review') void submit();
-              else advance();
-            }}
-          >
-          <div className="bg-[var(--shop-surface)] rounded-[18px] border border-[var(--shop-border)] shadow-sm p-6 lg:p-8">
-            {/* Horizontal stepper — 4 labeled dots. Active + completed steps
-                fill with the blue-violet accent; upcoming steps stay on the
-                surface with muted text. The Progress bar is retired. */}
-            <div className="mb-6 border-b border-[var(--shop-border)] pb-5">
-              <div className="flex items-start justify-between">
-                {/* In finish mode the Account step does not exist (the
-                    owner is already signed in with Google) — render the
-                    remaining three steps. */}
-                {(finishMode ? STEPS.filter((s) => s.id !== 'account') : STEPS).map((s, i) => {
-                  const Icon = s.icon;
-                  const active = s.id === step;
-                  const done = finishMode
-                    ? (s.id === 'business' && step !== 'business') || (s.id === 'services' && step === 'review')
-                    : i < stepIndex;
-                  return (
-                    <div key={s.id} className="flex flex-col items-center gap-2">
-                      <div
-                        className={`flex size-9 items-center justify-center rounded-full border text-xs font-bold transition-colors ${
-                          active || done
-                            ? 'border-[var(--shop-accent)] bg-[var(--shop-accent)] text-white'
-                            : 'border-[var(--shop-border)] bg-[var(--shop-surface)] text-[var(--shop-ink-3)]'
-                        }`}
-                        aria-current={active ? 'step' : undefined}
-                      >
-                        {done ? <Check className="size-4" aria-hidden="true" /> : <Icon className="size-4" aria-hidden="true" />}
-                      </div>
-                      <span
-                        className={`text-[11px] font-semibold ${
-                          active
-                            ? 'text-[var(--shop-ink)]'
-                            : done
-                              ? 'text-[var(--shop-ink-2)]'
-                              : 'text-[var(--shop-ink-3)]'
-                        }`}
-                      >
-                        {s.label}
-                      </span>
+          {step === 'business' && (
+            <>
+              <StepHeading
+                icon={<Store />}
+                title={finishMode ? 'Finish setting up your shop' : 'Business profile'}
+                desc={
+                  finishMode
+                    ? 'You\u2019re signed in with Google \u2014 one last step: tell us about your shop.'
+                    : 'What customers see when they scan your shop QR.'
+                }
+              />
+              {/* Finish mode: the owner row exists (Google sign-in) but
+                  carries no name/phone — collect them here on the
+                  business step. */}
+              {finishMode && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field
+                    id="name"
+                    label="Your name"
+                    value={state.account.name}
+                    onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, name: v } }))}
+                    onBlur={() => markTouched('name')}
+                    error={showErr('business', 'name') ? finishProfileErrors.name : undefined}
+                    placeholder="e.g. Priya Sharma"
+                    disabled={submitting}
+                  />
+                  <Field
+                    id="phone"
+                    label="Phone (Indian mobile)"
+                    value={state.account.phone}
+                    onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, phone: v } }))}
+                    onBlur={() => markTouched('phone')}
+                    error={showErr('business', 'phone') ? finishProfileErrors.phone : undefined}
+                    placeholder="e.g. 98765 43210"
+                    disabled={submitting}
+                  />
+                </div>
+              )}
+              {/* Shop name + URL slug side by side on >=640px */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field
+                  id="shopName"
+                  label="Shop name"
+                  value={state.business.shopName}
+                  onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, shopName: v } }))}
+                  onBlur={() => markTouched('shopName')}
+                  error={showErr('business', 'shopName') ? businessErrors.shopName : undefined}
+                  placeholder="e.g. Sharma Xerox & Print Hub"
+                  disabled={submitting}
+                />
+                <div className="au-field">
+                  <label htmlFor="slug" className="au-label">Shop URL slug</label>
+                  <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+                    <code style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', borderRadius: 'var(--au-r-input)', background: 'var(--au-input-bg)', padding: '0 12px', font: '500 12px ui-monospace, SFMono-Regular, Menlo, monospace', color: 'var(--au-ink-3)' }}>
+                      /shops/
+                    </code>
+                    <div className="au-input-wrap" style={{ flex: 1 }}>
+                      <input
+                        id="slug"
+                        value={state.business.slug}
+                        onChange={(e) => {
+                          setSlugTouched(true);
+                          setState((s) => ({ ...s, business: { ...s.business, slug: e.target.value.toLowerCase() } }));
+                        }}
+                        onBlur={() => markTouched('slug')}
+                        placeholder="e.g. sharma-print"
+                        disabled={submitting}
+                        aria-invalid={Boolean(showErr('business', 'slug') && businessErrors.slug)}
+                        className={`au-input${showErr('business', 'slug') && businessErrors.slug ? ' au-error' : ''}`}
+                      />
                     </div>
+                  </div>
+                  {slugStatus === 'checking' && (
+                    <span className="au-hint" style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <Loader2 className="size-3 animate-spin motion-reduce:animate-none" aria-hidden="true" /> Checking availability…
+                    </span>
+                  )}
+                  {slugStatus === 'ok' && (
+                    <span className="au-hint" style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'var(--au-success)' }}>
+                      <CheckCircle2 className="size-3" aria-hidden="true" /> URL is available.
+                    </span>
+                  )}
+                  {slugStatus === 'taken' && (
+                    <span className="au-error-text">
+                      <AlertCircle aria-hidden="true" /> This URL is already taken — pick another.
+                    </span>
+                  )}
+                  {slugStatus === 'invalid' && (
+                    <span className="au-error-text">
+                      <AlertCircle aria-hidden="true" /> Lowercase letters, digits and hyphens only.
+                    </span>
+                  )}
+                  {showErr('business', 'slug') && businessErrors.slug && slugStatus === 'idle' && (
+                    <span className="au-error-text" role="alert">
+                      <AlertCircle aria-hidden="true" /> {businessErrors.slug}
+                    </span>
+                  )}
+                  {state.business.slug && slugStatus !== 'invalid' && (
+                    <span className="au-hint" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                      Preview: /shops/{state.business.slug}
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="au-field">
+                <label htmlFor="description" className="au-label">Description (optional)</label>
+                <textarea
+                  id="description"
+                  value={state.business.description}
+                  onChange={(e) => setState((s) => ({ ...s, business: { ...s.business, description: e.target.value } }))}
+                  placeholder="e.g. A short bio shown on your public shop page."
+                  rows={3}
+                  disabled={submitting}
+                  maxLength={2000}
+                  className="au-textarea"
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field
+                  id="upiId"
+                  label="UPI ID (where customers pay you)"
+                  value={state.business.upiId}
+                  onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, upiId: v } }))}
+                  onBlur={() => markTouched('upiId')}
+                  error={showErr('business', 'upiId') ? businessErrors.upiId : undefined}
+                  placeholder="e.g. myshop@okaxis"
+                  disabled={submitting}
+                />
+                <Field
+                  id="address"
+                  label="Address (optional)"
+                  value={state.business.address}
+                  onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, address: v } }))}
+                  onBlur={() => markTouched('address')}
+                  error={undefined}
+                  placeholder="e.g. Shop 12, MG Road, Bengaluru"
+                  disabled={submitting}
+                />
+              </div>
+
+              {/* Optional location — helps customers find the shop. Never
+                  required; invalid values are flagged, not silently kept. */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Field
+                  id="city"
+                  label="City (optional)"
+                  value={state.business.city}
+                  onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, city: v } }))}
+                  onBlur={() => markTouched('city')}
+                  error={undefined}
+                  placeholder="e.g. Bengaluru"
+                  disabled={submitting}
+                />
+                <Field
+                  id="state"
+                  label="State (optional)"
+                  value={state.business.state}
+                  onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, state: v } }))}
+                  onBlur={() => markTouched('state')}
+                  error={undefined}
+                  placeholder="e.g. Karnataka"
+                  disabled={submitting}
+                />
+                <Field
+                  id="pincode"
+                  label="PIN code (optional)"
+                  value={state.business.pincode}
+                  onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, pincode: v.replace(/\D/g, '').slice(0, 6) } }))}
+                  onBlur={() => markTouched('pincode')}
+                  error={showErr('business', 'pincode') ? businessErrors.pincode : undefined}
+                  placeholder="e.g. 560001"
+                  disabled={submitting}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field
+                  id="latitude"
+                  label="Latitude (optional)"
+                  value={state.business.latitude}
+                  onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, latitude: v } }))}
+                  onBlur={() => markTouched('latitude')}
+                  error={showErr('business', 'latitude') ? businessErrors.latitude : undefined}
+                  placeholder="e.g. 12.9716"
+                  disabled={submitting}
+                />
+                <Field
+                  id="longitude"
+                  label="Longitude (optional)"
+                  value={state.business.longitude}
+                  onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, longitude: v } }))}
+                  onBlur={() => markTouched('longitude')}
+                  error={showErr('business', 'longitude') ? businessErrors.longitude : undefined}
+                  placeholder="e.g. 77.5946"
+                  disabled={submitting}
+                />
+              </div>
+              <div>
+                <DetectLocationButton
+                  disabled={submitting}
+                  onDetected={(loc) =>
+                    setState((s) => ({
+                      ...s,
+                      business: {
+                        ...s.business,
+                        latitude: String(loc.lat.toFixed(6)),
+                        longitude: String(loc.lng.toFixed(6)),
+                      },
+                    }))
+                  }
+                />
+              </div>
+              <p className="au-hint" style={{ lineHeight: 1.6 }}>
+                Location is optional — leave it blank and add it later from Settings. Coordinates entered here are saved as unverified; use “Find on map” in Settings for verified coordinates. Detect location works only while you are at the shop — it fills in your device&apos;s current position.
+              </p>
+
+              {/* Payment method selection — audit H6: 'split' option removed
+                  (was collected but never honored by the pricing/checkout
+                  flow). The three remaining options cover every supported
+                  payment path: 'upi' (online only), 'cash' (cash on pickup
+                  only), 'both' (customer chooses at checkout). */}
+              <div className="au-field">
+                <span className="au-label">Payment methods you accept</span>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {[
+                    { val: 'upi', label: 'UPI only', desc: 'Online payment via UPI app' },
+                    { val: 'cash', label: 'Cash only', desc: 'Pay at pickup' },
+                    { val: 'both', label: 'UPI + Cash', desc: 'Customer chooses' },
+                  ].map((opt) => {
+                    const selected = state.business.paymentMethods === opt.val;
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={() => setState((s) => ({ ...s, business: { ...s.business, paymentMethods: opt.val as 'upi' | 'cash' | 'both' | 'split' } }))}
+                        className={`au-option${selected ? ' on' : ''}`}
+                        style={{ display: 'block', textAlign: 'center' }}
+                        aria-pressed={selected}
+                      >
+                        <span className="au-option-title" style={{ display: 'block' }}>{opt.label}</span>
+                        <span className="au-option-desc" style={{ display: 'block' }}>{opt.desc}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="au-hint" style={{ lineHeight: 1.6 }}>
+                  You can change this later from Settings → Payments. You can also skip payment provider setup (PhonePe/Paytm) — customers pay via your UPI ID + you verify manually.
+                </span>
+              </div>
+
+              {/* Pamphlet / cover sheet — audit H6: the editable form was
+                  removed (the feature was never implemented in the pricing
+                  engine, so the collected price/name values were dead). The
+                  database columns + API schema are kept for backward compat
+                  with existing shops. The placeholder defaults are still
+                  sent in the registration payload so the backend zod schema
+                  doesn't reject the request. */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6, border: '1.5px dashed var(--au-divider)', borderRadius: 'var(--au-r-card)', padding: 14 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <span className="au-label" style={{ fontSize: 12 }}>Pamphlet / cover sheet</span>
+                  <span className="au-chip">Coming soon</span>
+                </div>
+                <p className="au-hint" style={{ lineHeight: 1.6 }}>
+                  A folder/cover where printed pages are kept. This feature isn&apos;t available yet &mdash; your shop will be created without it, and you&apos;ll be able to add it later from Settings once it&apos;s ready.
+                </p>
+              </div>
+            </>
+          )}
+
+          {step === 'services' && (
+            <>
+              <StepHeading
+                icon={<Wrench />}
+                title="Services you offer"
+                desc="Pick at least one. You can change these later from Settings. The selected services appear on your public shop page."
+              />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {SERVICE_OPTIONS.map((opt) => {
+                  const checked = state.services.includes(opt.key);
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => toggleService(opt.key)}
+                      aria-pressed={checked}
+                      className={`au-option${checked ? ' on' : ''}`}
+                    >
+                      <span className="au-option-check" aria-hidden="true">
+                        {checked && <Check className="size-3" />}
+                      </span>
+                      <span style={{ minWidth: 0 }}>
+                        <span className="au-option-title" style={{ display: 'block' }}>{opt.label}</span>
+                        <span className="au-option-desc" style={{ display: 'block' }}>{opt.description}</span>
+                      </span>
+                    </button>
                   );
                 })}
               </div>
-            </div>
-
-            {/* Step content */}
-            <div className="space-y-5">
-              {step === 'account' && (
-                <>
-                  <div>
-                    <h2 className="flex items-center gap-2 text-[22px] font-bold text-[var(--shop-ink)]">
-                      <User className="size-5 text-[var(--shop-accent)]" aria-hidden="true" /> Account details
-                    </h2>
-                    <p className="mt-1 text-[14px] text-[var(--shop-ink-2)]">
-                      Your sign-in credentials. The email becomes your login — pick something you check often.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field
-                      id="name"
-                      label="Your name"
-                      value={state.account.name}
-                      onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, name: v } }))}
-                      onBlur={() => markTouched('name')}
-                      error={showErr('account', 'name') ? accountErrors.name : undefined}
-                      placeholder="e.g. Priya Sharma"
-                      disabled={submitting}
-                    />
-                    <Field
-                      id="phone"
-                      label="Phone (Indian mobile)"
-                      value={state.account.phone}
-                      onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, phone: v } }))}
-                      onBlur={() => markTouched('phone')}
-                      error={showErr('account', 'phone') ? accountErrors.phone : undefined}
-                      placeholder="e.g. 98765 43210"
-                      disabled={submitting}
-                    />
-                  </div>
-                  <Field
-                    id="email"
-                    label="Email"
-                    type="email"
-                    value={state.account.email}
-                    onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, email: v } }))}
-                    onBlur={() => markTouched('email')}
-                    error={showErr('account', 'email') ? accountErrors.email : undefined}
-                    placeholder="e.g. owner@myprintshop.com"
-                    disabled={submitting}
-                    autoComplete="email"
-                  />
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <div className="space-y-1.5">
-                      <Field
-                        id="password"
-                        label="Password"
-                        type={showPassword ? 'text' : 'password'}
-                        value={state.account.password}
-                        onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, password: v } }))}
-                        onBlur={() => markTouched('password')}
-                        error={showErr('account', 'password') ? accountErrors.password : undefined}
-                        placeholder="e.g. MyShop@2026"
-                        disabled={submitting}
-                        autoComplete="new-password"
-                        trailing={
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((s) => !s)}
-                            aria-label={showPassword ? 'Hide password' : 'Show password'}
-                            aria-controls="password"
-                            className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--shop-ink-3)] hover:bg-[var(--shop-bg)] hover:text-[var(--shop-ink)]"
-                          >
-                            {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
-                          </button>
-                        }
-                      />
-                      <p className="text-[12px] text-[var(--shop-ink-3)]">At least 8 characters.</p>
-                      {state.account.password && (
-                        <div className="flex items-center gap-2">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--shop-border)]">
-                            <div
-                              className={`h-full transition-all ${passwordStrength(state.account.password).color}`}
-                              style={{ width: `${(passwordStrength(state.account.password).score / 5) * 100}%` }}
-                            />
-                          </div>
-                          <span className="text-[12px] text-[var(--shop-ink-3)]">
-                            {passwordStrength(state.account.password).label}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <Field
-                      id="passwordConfirm"
-                      label="Confirm password"
-                      type={showPassword ? 'text' : 'password'}
-                      value={state.account.passwordConfirm}
-                      onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, passwordConfirm: v } }))}
-                      onBlur={() => markTouched('passwordConfirm')}
-                      error={showErr('account', 'passwordConfirm') ? accountErrors.passwordConfirm : undefined}
-                      placeholder="e.g. MyShop@2026"
-                      disabled={submitting}
-                      autoComplete="new-password"
-                      trailing={
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((s) => !s)}
-                          aria-label={showPassword ? 'Hide password' : 'Show password'}
-                          aria-controls="passwordConfirm"
-                          className="absolute right-1 top-1/2 inline-flex size-9 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--shop-ink-3)] hover:bg-[var(--shop-bg)] hover:text-[var(--shop-ink)]"
-                        >
-                          {showPassword ? <EyeOff className="size-4" aria-hidden="true" /> : <Eye className="size-4" aria-hidden="true" />}
-                        </button>
-                      }
-                    />
-                  </div>
-                </>
+              {state.services.length === 0 && (
+                <span className="au-error-text" role="alert">
+                  <AlertCircle aria-hidden="true" /> Pick at least one service to continue.
+                </span>
               )}
+            </>
+          )}
 
-              {step === 'business' && (
-                <>
-                  <div>
-                    <h2 className="flex items-center gap-2 text-[22px] font-bold text-[var(--shop-ink)]">
-                      <Store className="size-5 text-[var(--shop-accent)]" aria-hidden="true" />{' '}
-                      {finishMode ? 'Finish setting up your shop' : 'Business profile'}
-                    </h2>
-                    <p className="mt-1 text-[14px] text-[var(--shop-ink-2)]">
-                      {finishMode
-                        ? 'You\u2019re signed in with Google \u2014 one last step: tell us about your shop.'
-                        : 'What customers see when they scan your shop QR.'}
-                    </p>
-                  </div>
-                  {/* Finish mode: the owner row exists (Google sign-in) but
-                      carries no name/phone — collect them here on the
-                      business step. */}
-                  {finishMode && (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <Field
-                        id="name"
-                        label="Your name"
-                        value={state.account.name}
-                        onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, name: v } }))}
-                        onBlur={() => markTouched('name')}
-                        error={showErr('business', 'name') ? finishProfileErrors.name : undefined}
-                        placeholder="e.g. Priya Sharma"
-                        disabled={submitting}
-                      />
-                      <Field
-                        id="phone"
-                        label="Phone (Indian mobile)"
-                        value={state.account.phone}
-                        onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, phone: v } }))}
-                        onBlur={() => markTouched('phone')}
-                        error={showErr('business', 'phone') ? finishProfileErrors.phone : undefined}
-                        placeholder="e.g. 98765 43210"
-                        disabled={submitting}
-                      />
-                    </div>
-                  )}
-                  {/* Shop name + URL slug side by side on >=640px */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field
-                      id="shopName"
-                      label="Shop name"
-                      value={state.business.shopName}
-                      onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, shopName: v } }))}
-                      onBlur={() => markTouched('shopName')}
-                      error={showErr('business', 'shopName') ? businessErrors.shopName : undefined}
-                      placeholder="e.g. Sharma Xerox & Print Hub"
-                      disabled={submitting}
-                    />
-                    <div className="space-y-1.5">
-                      <Label htmlFor="slug" className="text-[14px] font-semibold text-[var(--shop-ink)]">
-                        Shop URL slug
-                      </Label>
-                      <div className="flex items-center gap-2">
-                        <code className="inline-flex h-11 shrink-0 items-center rounded-[10px] border border-[var(--shop-border)] bg-[var(--shop-bg)] px-2 text-[12px] tabular-nums text-[var(--shop-ink-3)]">
-                          /shops/
-                        </code>
-                        <Input
-                          id="slug"
-                          value={state.business.slug}
-                          onChange={(e) => {
-                            setSlugTouched(true);
-                            setState((s) => ({ ...s, business: { ...s.business, slug: e.target.value.toLowerCase() } }));
-                          }}
-                          onBlur={() => markTouched('slug')}
-                          placeholder="e.g. sharma-print"
-                          disabled={submitting}
-                          className="h-11 flex-1 rounded-[10px] border-[var(--shop-border)] bg-[var(--shop-surface)] text-[14px] text-[var(--shop-ink)] placeholder:text-[var(--shop-ink-3)] focus:border-[var(--shop-accent)] focus-visible:border-[var(--shop-accent)] focus-visible:ring-[var(--shop-accent)]"
-                        />
-                      </div>
-                      {slugStatus === 'checking' && (
-                        <p className="flex items-center gap-1 text-[12px] text-[var(--shop-ink-3)]">
-                          <Loader2 className="size-3 animate-spin" aria-hidden="true" /> Checking availability…
-                        </p>
-                      )}
-                      {slugStatus === 'ok' && (
-                        <p className="flex items-center gap-1 text-[12px] text-[var(--shop-success)]">
-                          <CheckCircle2 className="size-3" aria-hidden="true" /> URL is available.
-                        </p>
-                      )}
-                      {slugStatus === 'taken' && (
-                        <p className="flex items-center gap-1 text-[12px] text-[var(--shop-danger)]">
-                          <AlertCircle className="size-3" aria-hidden="true" /> This URL is already taken — pick another.
-                        </p>
-                      )}
-                      {slugStatus === 'invalid' && (
-                        <p className="text-[12px] text-[var(--shop-danger)]">Lowercase letters, digits and hyphens only.</p>
-                      )}
-                      {showErr('business', 'slug') && businessErrors.slug && slugStatus === 'idle' && (
-                        <p className="text-[12px] text-[var(--shop-danger)]">{businessErrors.slug}</p>
-                      )}
-                      {state.business.slug && slugStatus !== 'invalid' && (
-                        <p className="text-[12px] tabular-nums text-[var(--shop-ink-3)]">
-                          Preview: /shops/{state.business.slug}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="description" className="text-[14px] font-semibold text-[var(--shop-ink)]">
-                      Description (optional)
-                    </Label>
-                    <Textarea
-                      id="description"
-                      value={state.business.description}
-                      onChange={(e) => setState((s) => ({ ...s, business: { ...s.business, description: e.target.value } }))}
-                      placeholder="e.g. A short bio shown on your public shop page."
-                      rows={3}
-                      disabled={submitting}
-                      maxLength={2000}
-                      className="min-h-[88px] rounded-[10px] border-[var(--shop-border)] bg-[var(--shop-surface)] text-[14px] text-[var(--shop-ink)] placeholder:text-[var(--shop-ink-3)] focus:border-[var(--shop-accent)] focus-visible:border-[var(--shop-accent)] focus-visible:ring-[var(--shop-accent)]"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field
-                      id="upiId"
-                      label="UPI ID (where customers pay you)"
-                      value={state.business.upiId}
-                      onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, upiId: v } }))}
-                      onBlur={() => markTouched('upiId')}
-                      error={showErr('business', 'upiId') ? businessErrors.upiId : undefined}
-                      placeholder="e.g. myshop@okaxis"
-                      disabled={submitting}
-                    />
-                    <Field
-                      id="address"
-                      label="Address (optional)"
-                      value={state.business.address}
-                      onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, address: v } }))}
-                      onBlur={() => markTouched('address')}
-                      error={undefined}
-                      placeholder="e.g. Shop 12, MG Road, Bengaluru"
-                      disabled={submitting}
-                    />
-                  </div>
+          {step === 'review' && (
+            <>
+              <StepHeading
+                icon={<ClipboardCheck />}
+                title="Review &amp; create"
+                desc="Confirm the details below. You can edit any of this later from Settings."
+              />
 
-                  {/* Optional location — helps customers find the shop. Never
-                      required; invalid values are flagged, not silently kept. */}
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                    <Field
-                      id="city"
-                      label="City (optional)"
-                      value={state.business.city}
-                      onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, city: v } }))}
-                      onBlur={() => markTouched('city')}
-                      error={undefined}
-                      placeholder="e.g. Bengaluru"
-                      disabled={submitting}
-                    />
-                    <Field
-                      id="state"
-                      label="State (optional)"
-                      value={state.business.state}
-                      onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, state: v } }))}
-                      onBlur={() => markTouched('state')}
-                      error={undefined}
-                      placeholder="e.g. Karnataka"
-                      disabled={submitting}
-                    />
-                    <Field
-                      id="pincode"
-                      label="PIN code (optional)"
-                      value={state.business.pincode}
-                      onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, pincode: v.replace(/\D/g, '').slice(0, 6) } }))}
-                      onBlur={() => markTouched('pincode')}
-                      error={showErr('business', 'pincode') ? businessErrors.pincode : undefined}
-                      placeholder="e.g. 560001"
-                      disabled={submitting}
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field
-                      id="latitude"
-                      label="Latitude (optional)"
-                      value={state.business.latitude}
-                      onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, latitude: v } }))}
-                      onBlur={() => markTouched('latitude')}
-                      error={showErr('business', 'latitude') ? businessErrors.latitude : undefined}
-                      placeholder="e.g. 12.9716"
-                      disabled={submitting}
-                    />
-                    <Field
-                      id="longitude"
-                      label="Longitude (optional)"
-                      value={state.business.longitude}
-                      onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, longitude: v } }))}
-                      onBlur={() => markTouched('longitude')}
-                      error={showErr('business', 'longitude') ? businessErrors.longitude : undefined}
-                      placeholder="e.g. 77.5946"
-                      disabled={submitting}
-                    />
-                  </div>
-                  <div className="mt-1">
-                    <DetectLocationButton
-                      disabled={submitting}
-                      onDetected={(loc) =>
-                        setState((s) => ({
-                          ...s,
-                          business: {
-                            ...s.business,
-                            latitude: String(loc.lat.toFixed(6)),
-                            longitude: String(loc.lng.toFixed(6)),
-                          },
-                        }))
-                      }
-                    />
-                  </div>
-                  <p className="text-[12px] leading-relaxed text-[var(--shop-ink-3)]">
-                    Location is optional — leave it blank and add it later from Settings. Coordinates entered here are saved as unverified; use “Find on map” in Settings for verified coordinates. Detect location works only while you are at the shop — it fills in your device&apos;s current position.
-                  </p>
-
-                  {/* Payment method selection — audit H6: 'split' option removed
-                      (was collected but never honored by the pricing/checkout
-                      flow). The three remaining options cover every supported
-                      payment path: 'upi' (online only), 'cash' (cash on pickup
-                      only), 'both' (customer chooses at checkout). */}
-                  <div className="space-y-2">
-                    <Label className="text-[14px] font-semibold text-[var(--shop-ink-2)]">
-                      Payment methods you accept
-                    </Label>
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                      {[
-                        { val: 'upi', label: 'UPI only', desc: 'Online payment via UPI app' },
-                        { val: 'cash', label: 'Cash only', desc: 'Pay at pickup' },
-                        { val: 'both', label: 'UPI + Cash', desc: 'Customer chooses' },
-                      ].map((opt) => {
-                        const selected = state.business.paymentMethods === opt.val;
-                        return (
-                          <button
-                            key={opt.val}
-                            type="button"
-                            onClick={() => setState((s) => ({ ...s, business: { ...s.business, paymentMethods: opt.val as 'upi' | 'cash' | 'both' | 'split' } }))}
-                            className={`rounded-[10px] border p-3 text-center transition-colors ${
-                              selected
-                                ? 'border-[var(--shop-accent)] bg-[var(--shop-accent-soft)]'
-                                : 'border-[var(--shop-border)] bg-[var(--shop-surface)] hover:border-[var(--shop-accent)]/40'
-                            }`}
-                          >
-                            <p className={`text-[13px] font-semibold ${selected ? 'text-[var(--shop-accent-press)]' : 'text-[var(--shop-ink)]'}`}>
-                              {opt.label}
-                            </p>
-                            <p className="mt-0.5 text-[12px] text-[var(--shop-ink-3)]">{opt.desc}</p>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="text-[12px] text-[var(--shop-ink-3)]">You can change this later from Settings → Payments. You can also skip payment provider setup (PhonePe/Paytm) — customers pay via your UPI ID + you verify manually.</p>
-                  </div>
-
-                  {/* Pamphlet / cover sheet — audit H6: the editable form was
-                      removed (the feature was never implemented in the pricing
-                      engine, so the collected price/name values were dead). The
-                      database columns + API schema are kept for backward compat
-                      with existing shops. The placeholder defaults are still
-                      sent in the registration payload so the backend zod schema
-                      doesn't reject the request. */}
-                  <div className="space-y-2 rounded-[10px] border border-dashed border-[var(--shop-border)] bg-[var(--shop-bg)] p-3">
-                    <div className="flex items-center gap-2">
-                      <Label className="text-[12px] font-semibold text-[var(--shop-ink-2)]">Pamphlet / cover sheet</Label>
-                      <Badge
-                        variant="outline"
-                        className="border-[var(--shop-border)] bg-[var(--shop-accent-soft)] text-[10px] font-semibold text-[var(--shop-accent-press)]"
-                      >
-                        Coming soon
-                      </Badge>
-                    </div>
-                    <p className="text-[12px] text-[var(--shop-ink-3)]">A folder/cover where printed pages are kept. This feature isn&apos;t available yet &mdash; your shop will be created without it, and you&apos;ll be able to add it later from Settings once it&apos;s ready.</p>
-                  </div>
-                </>
-              )}
-
-              {step === 'services' && (
-                <>
-                  <div>
-                    <h2 className="flex items-center gap-2 text-[22px] font-bold text-[var(--shop-ink)]">
-                      <Wrench className="size-5 text-[var(--shop-accent)]" aria-hidden="true" /> Services you offer
-                    </h2>
-                    <p className="mt-1 text-[14px] text-[var(--shop-ink-2)]">
-                      Pick at least one. You can change these later from Settings. The selected services appear on your public shop page.
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {SERVICE_OPTIONS.map((opt) => {
-                      const checked = state.services.includes(opt.key);
-                      return (
-                        <button
-                          key={opt.key}
-                          type="button"
-                          onClick={() => toggleService(opt.key)}
-                          aria-pressed={checked}
-                          className={`flex items-start gap-2.5 rounded-[10px] border p-3 text-left transition-colors ${
-                            checked
-                              ? 'border-[var(--shop-accent)] bg-[var(--shop-accent-soft)]'
-                              : 'border-[var(--shop-border)] bg-[var(--shop-surface)] hover:border-[var(--shop-accent)]/40'
-                          }`}
-                        >
-                          <div
-                            className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded border ${
-                              checked
-                                ? 'border-[var(--shop-accent)] bg-[var(--shop-accent)] text-white'
-                                : 'border-[var(--shop-border)]'
-                            }`}
-                          >
-                            {checked && <Check className="size-3" aria-hidden="true" />}
-                          </div>
-                          <div className="flex flex-col gap-0.5">
-                            <span className={`text-[14px] font-semibold ${checked ? 'text-[var(--shop-accent-press)]' : 'text-[var(--shop-ink)]'}`}>
-                              {opt.label}
-                            </span>
-                            <span className="text-[12px] text-[var(--shop-ink-3)]">{opt.description}</span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {state.services.length === 0 && (
-                    <p className="text-[12px] text-[var(--shop-danger)]">Pick at least one service to continue.</p>
-                  )}
-                </>
-              )}
-
-              {step === 'review' && (
-                <>
-                  <div>
-                    <h2 className="flex items-center gap-2 text-[22px] font-bold text-[var(--shop-ink)]">
-                      <ClipboardCheck className="size-5 text-[var(--shop-accent)]" aria-hidden="true" /> Review &amp; create
-                    </h2>
-                    <p className="mt-1 text-[14px] text-[var(--shop-ink-2)]">
-                      Confirm the details below. You can edit any of this later from Settings.
-                    </p>
-                  </div>
-
-                  <ReviewBlock title={finishMode ? 'You' : 'Account'}>
-                    <ReviewRow label="Name" value={state.account.name} />
-                    {/* In finish mode the email is the Google account the
-                        owner signed in with — read it from the auth context
-                        (state.account.email was never collected). */}
-                    <ReviewRow label="Email" value={finishMode ? (api.email ?? 'Your Google account') : state.account.email} />
-                    <ReviewRow label="Phone" value={state.account.phone} />
-                    {finishMode && (
-                      <p className="text-[12px] leading-relaxed text-[var(--shop-ink-3)]">
-                        Signed in with Google — no password needed.
-                      </p>
-                    )}
-                  </ReviewBlock>
-                  <ReviewBlock title="Business">
-                    <ReviewRow label="Shop name" value={state.business.shopName} />
-                    <ReviewRow label="URL" value={`/shops/${state.business.slug}`} />
-                    <ReviewRow label="UPI ID" value={state.business.upiId} />
-                    {state.business.address && <ReviewRow label="Address" value={state.business.address} />}
-                    {state.business.city && <ReviewRow label="City" value={state.business.city} />}
-                    {state.business.state && <ReviewRow label="State" value={state.business.state} />}
-                    {state.business.pincode && <ReviewRow label="PIN code" value={state.business.pincode} />}
-                    {(state.business.latitude || state.business.longitude) && (
-                      <ReviewRow label="Coordinates" value={`${state.business.latitude}, ${state.business.longitude}`} />
-                    )}
-                    {state.business.description && <ReviewRow label="Description" value={state.business.description} />}
-                  </ReviewBlock>
-                  <ReviewBlock title="Services">
-                    <div className="flex flex-wrap gap-1.5">
-                      {state.services.map((k) => {
-                        const opt = SERVICE_OPTIONS.find((o) => o.key === k);
-                        return (
-                          <Badge
-                            key={k}
-                            variant="outline"
-                            className="border-[var(--shop-accent)]/30 bg-[var(--shop-accent-soft)] text-[12px] font-semibold text-[var(--shop-accent-press)]"
-                          >
-                            {opt?.label ?? k}
-                          </Badge>
-                        );
-                      })}
-                    </div>
-                  </ReviewBlock>
-
-                  {error && (
-                    <div
-                      role="alert"
-                      className="rounded-[10px] border border-[var(--shop-danger)]/30 bg-[var(--danger-tint)] px-3 py-2 text-[14px] text-[var(--shop-danger)]"
-                    >
-                      {error}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Footer — sticky-feeling action row with Back + Continue/Submit */}
-            <div className="mt-7 flex items-center justify-between gap-3 border-t border-[var(--shop-border)] pt-5">
-              <Button
-                type="button"
-                size="sm"
-                onClick={back}
-                disabled={stepIndex === 0 || (finishMode && step === 'business') || submitting}
-                className="min-h-[44px] gap-1.5 rounded-[10px] border border-[var(--shop-border)] bg-white text-[14px] font-semibold text-[var(--shop-ink)] hover:bg-[var(--shop-bg)]"
-              >
-                <ArrowLeft className="size-4" aria-hidden="true" /> Back
-              </Button>
-              <div className="flex items-center gap-2">
-                {step !== 'review' ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={advance}
-                    disabled={!canAdvance || submitting}
-                    className="min-h-[44px] gap-1.5 rounded-[10px] bg-[var(--shop-accent)] text-[14px] font-semibold text-[var(--on-accent)] hover:bg-[var(--shop-accent-press)]"
-                  >
-                    Continue <ArrowRight className="size-4" aria-hidden="true" />
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => void submit()}
-                    disabled={submitting}
-                    className="min-h-[44px] gap-1.5 rounded-[10px] bg-[var(--shop-accent)] text-[14px] font-semibold text-[var(--on-accent)] hover:bg-[var(--shop-accent-press)]"
-                  >
-                    {submitting ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Check className="size-4" aria-hidden="true" />}
-                    {submitting ? 'Creating shop…' : 'Create my shop'}
-                  </Button>
+              <ReviewBlock title={finishMode ? 'You' : 'Account'}>
+                <ReviewRow label="Name" value={state.account.name} />
+                {/* In finish mode the email is the Google account the
+                    owner signed in with — read it from the auth context
+                    (state.account.email was never collected). */}
+                <ReviewRow label="Email" value={finishMode ? (api.email ?? 'Your Google account') : state.account.email} />
+                <ReviewRow label="Phone" value={state.account.phone} />
+                {finishMode && (
+                  <p className="au-hint">Signed in with Google — no password needed.</p>
                 )}
-              </div>
-            </div>
-          </div>
-          </form>
+              </ReviewBlock>
+              <ReviewBlock title="Business">
+                <ReviewRow label="Shop name" value={state.business.shopName} />
+                <ReviewRow label="URL" value={`/shops/${state.business.slug}`} />
+                <ReviewRow label="UPI ID" value={state.business.upiId} />
+                {state.business.address && <ReviewRow label="Address" value={state.business.address} />}
+                {state.business.city && <ReviewRow label="City" value={state.business.city} />}
+                {state.business.state && <ReviewRow label="State" value={state.business.state} />}
+                {state.business.pincode && <ReviewRow label="PIN code" value={state.business.pincode} />}
+                {(state.business.latitude || state.business.longitude) && (
+                  <ReviewRow label="Coordinates" value={`${state.business.latitude}, ${state.business.longitude}`} />
+                )}
+                {state.business.description && <ReviewRow label="Description" value={state.business.description} />}
+              </ReviewBlock>
+              <ReviewBlock title="Services">
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {state.services.map((k) => {
+                    const opt = SERVICE_OPTIONS.find((o) => o.key === k);
+                    return (
+                      <span key={k} className="au-chip">
+                        {opt?.label ?? k}
+                      </span>
+                    );
+                  })}
+                </div>
+              </ReviewBlock>
 
-          <p className="text-center text-[12px] text-[var(--shop-ink-3)]">
-            Already have an account?{' '}
-            <Link href="/shop/login" className="font-semibold text-[var(--shop-accent)] hover:underline">
-              Sign in
-            </Link>
-            {' · '}
-            <Link href="/" className="font-semibold text-[var(--shop-accent)] hover:underline">
-              Customer app
-            </Link>
-          </p>
+              {error && <AuthBanner kind="error">{error}</AuthBanner>}
+            </>
+          )}
         </div>
+
+        {/* Footer — action row with Back + Continue/Submit */}
+        <div style={{ display: 'flex', alignItems: 'stretch', gap: 12, borderTop: '1.5px solid var(--au-divider)', paddingTop: 20 }}>
+          <button
+            type="button"
+            onClick={back}
+            disabled={stepIndex === 0 || (finishMode && step === 'business') || submitting}
+            className="au-provider-btn"
+            style={{ width: 'auto', flex: 'none', paddingInline: 22 }}
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back
+          </button>
+          <div style={{ flex: 1 }}>
+            {step !== 'review' ? (
+              <PrimaryAuthButton onClick={advance} disabled={!canAdvance || submitting} type="button">
+                Continue <ArrowRight className="size-4" aria-hidden="true" />
+              </PrimaryAuthButton>
+            ) : (
+              <PrimaryAuthButton onClick={() => void submit()} disabled={submitting} type="button">
+                {submitting ? (
+                  <>
+                    <span className="au-spinner" aria-hidden="true" />
+                    Creating shop…
+                  </>
+                ) : (
+                  <>
+                    <Check className="size-4" aria-hidden="true" />
+                    Create my shop
+                  </>
+                )}
+              </PrimaryAuthButton>
+            )}
+          </div>
+        </div>
+      </form>
+
+      <div className="au-footer">
+        Already have an account?{' '}
+        <Link href="/shop/login" className="au-link">Sign in</Link>
+        {' · '}
+        <Link href="/" className="au-link">Customer app</Link>
       </div>
+    </AuthShell>
+  );
+}
+
+function StepHeading({ icon, title, desc }: { icon: React.ReactNode; title: string; desc: string }) {
+  return (
+    <div>
+      <h2 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, font: '700 20px var(--au-font)', color: 'var(--au-ink)', letterSpacing: '-0.01em' }}>
+        <span style={{ color: 'var(--au-accent)', display: 'inline-flex' }}>{icon}</span>
+        {title}
+      </h2>
+      <p className="au-hint" style={{ marginTop: 4, lineHeight: 1.55 }}>{desc}</p>
     </div>
   );
 }
@@ -1187,12 +1045,10 @@ function Field({
   trailing?: React.ReactNode;
 }) {
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-[14px] font-semibold text-[var(--shop-ink)]">
-        {label}
-      </Label>
-      <div className={trailing ? 'relative' : undefined}>
-        <Input
+    <div className="au-field">
+      <label htmlFor={id} className="au-label">{label}</label>
+      <div className={`au-input-wrap${trailing ? ' has-action' : ''}`}>
+        <input
           id={id}
           type={type}
           value={value}
@@ -1202,31 +1058,33 @@ function Field({
           disabled={disabled}
           autoComplete={autoComplete}
           aria-invalid={Boolean(error)}
-          className={`h-11 rounded-[10px] border-[var(--shop-border)] bg-[var(--shop-surface)] text-[14px] text-[var(--shop-ink)] placeholder:text-[var(--shop-ink-3)] focus:border-[var(--shop-accent)] focus-visible:border-[var(--shop-accent)] focus-visible:ring-[var(--shop-accent)] ${
-            trailing ? 'pr-10' : ''
-          }`}
+          className={`au-input${error ? ' au-error' : ''}`}
         />
         {trailing}
       </div>
-      {error && <p className="text-[12px] text-[var(--shop-danger)]">{error}</p>}
+      {error && (
+        <span className="au-error-text" role="alert">
+          <AlertCircle aria-hidden="true" /> {error}
+        </span>
+      )}
     </div>
   );
 }
 
 function ReviewBlock({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-[10px] border border-[var(--shop-border)] bg-[var(--shop-surface)] p-4">
-      <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--shop-ink-3)]">{title}</p>
-      <div className="space-y-1.5">{children}</div>
+    <div className="au-review">
+      <p className="au-review-title">{title}</p>
+      <dl style={{ display: 'flex', flexDirection: 'column', gap: 6, margin: 0 }}>{children}</dl>
     </div>
   );
 }
 
 function ReviewRow({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-start justify-between gap-3 text-[14px]">
-      <span className="text-[var(--shop-ink-2)]">{label}</span>
-      <span className="text-right font-semibold text-[var(--shop-ink)] break-words">{value}</span>
+    <div className="au-review-row">
+      <dt>{label}</dt>
+      <dd>{value}</dd>
     </div>
   );
 }

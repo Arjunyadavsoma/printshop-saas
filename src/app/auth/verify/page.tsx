@@ -191,7 +191,7 @@ export default function AuthVerifyPage() {
   const canSubmit = code.length === OTP_LENGTH && !submitting;
 
   return (
-    <AuthShell onBack={() => router.back()}>
+    <AuthShell tone="consumer" portal="Customer app" onBack={() => router.back()}>
       <AuthHeader
         title="Verify Your Account"
         subtitle="We sent a verification code to your registered phone number."

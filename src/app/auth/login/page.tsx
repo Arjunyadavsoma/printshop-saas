@@ -108,8 +108,14 @@ export default function AuthLoginPage() {
 
   return (
     <AuthShell
-      illustration="/auth/login-hero.png"
-      illustrationAlt="A smartphone surrounded by floating documents and location pins"
+      tone="consumer"
+      portal="Customer app"
+      panel={{
+        eyebrow: 'Customer app',
+        illustration: '/auth/login-hero.png',
+        illustrationAlt: 'A smartphone surrounded by floating documents and location pins',
+        copyright: 'Print anything, pick it up nearby',
+      }}
     >
       <AuthIllustration src="/auth/login-hero.png" alt="A smartphone surrounded by floating documents" hideOnDesktop />
       <AuthHeader title="Welcome Back" subtitle="Sign in to continue with Printelyx." />
@@ -154,7 +160,9 @@ export default function AuthLoginPage() {
           {submitting ? 'Signing in…' : 'Sign In'}
         </PrimaryAuthButton>
 
-        <AuthDivider label="or continue with" />
+        {/* Divider only when a social provider actually follows it —
+            with Clerk unconfigured it would otherwise dangle. */}
+        {clerkEnabled && <AuthDivider label="or continue with" />}
 
         {/* Google customer sign-in — REAL OAuth (Clerk `signIn.sso`), not a
             navigation link. Defect-9 fix (Feature 6): this used to be a plain
@@ -168,7 +176,8 @@ export default function AuthLoginPage() {
             for the app's customer JWT. */}
         {clerkEnabled && (
           <CustomerGoogleButton
-            className="au-social-btn"
+            className="au-provider-btn"
+            alertClassName="au-banner error"
             label="Continue with Google"
           />
         )}

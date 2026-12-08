@@ -109,8 +109,14 @@ export default function AuthSignupPage() {
 
   return (
     <AuthShell
-      illustration="/auth/signup-hero.png"
-      illustrationAlt="A person standing next to a giant smartphone holding printed papers"
+      tone="consumer"
+      portal="Customer app"
+      panel={{
+        eyebrow: 'Customer app',
+        illustration: '/auth/signup-hero.png',
+        illustrationAlt: 'A person standing next to a giant smartphone holding printed papers',
+        copyright: 'Print anything, pick it up nearby',
+      }}
     >
       <AuthIllustration src="/auth/signup-hero.png" alt="A person holding printed papers" hideOnDesktop />
       <AuthHeader title="Get Started" subtitle="Create your customer account to order prints and track them in one place." />
@@ -127,7 +133,8 @@ export default function AuthSignupPage() {
         {clerkEnabled && (
           <>
             <CustomerGoogleButton
-              className="au-btn"
+              className="au-provider-btn"
+              alertClassName="au-banner error"
               label="Sign up with Google"
             />
             <AuthDivider label="or sign up with email" />

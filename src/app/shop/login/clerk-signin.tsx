@@ -15,11 +15,11 @@ import { GoogleMark } from '@/components/clear/provider-marks';
  * is only mounted when Clerk is configured (see `src/app/layout.tsx`).
  */
 
-/* Sibling-provider buttons on the login card are 52px rounded-[10px]
- * bordered rows — this Google button matches them instead of the dark
- * halo pill it was designed for (halo styles fail contrast on white). */
-const GOOGLE_PILL_CLASS =
-  'flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-[var(--shop-border)] bg-white text-[15px] font-semibold text-[var(--shop-ink)] transition-colors hover:bg-[var(--shop-bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--shop-accent)]';
+/* Unified auth system (v2): the Google button renders the shared
+ * .au-provider-btn row — identical to the "Continue with email" row it
+ * sits next to on /shop/login. The au-* classes are scoped under the
+ * page's [data-auth] wrapper. */
+const GOOGLE_PILL_CLASS = 'au-provider-btn';
 
 /** "Continue with Google" — real Google OAuth via Clerk (v7 signal API). */
 export function ClerkGoogleButton() {
@@ -56,7 +56,7 @@ export function ClerkGoogleButton() {
         Continue with Google
       </button>
       {error && (
-        <div role="alert" className="mt-4 rounded-[10px] border border-[var(--shop-danger)]/30 bg-[var(--shop-danger)]/5 px-4 py-3 text-[13px] text-[var(--shop-danger)]">
+        <div role="alert" className="au-banner error" style={{ marginTop: 4 }}>
           {error}
         </div>
       )}
@@ -140,7 +140,8 @@ export function ClerkSessionSync() {
   return (
     <div
       role="alert"
-      className="mt-4 rounded-[10px] border border-[var(--shop-danger)]/30 bg-[var(--shop-danger)]/5 px-4 py-3 text-[13px] text-[var(--shop-danger)]"
+      className="au-banner error"
+      style={{ marginTop: 4 }}
     >
       {error ?? notice}
     </div>

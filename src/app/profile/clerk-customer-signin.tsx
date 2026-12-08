@@ -48,10 +48,14 @@ const ALERT_CLASS =
  */
 export function CustomerGoogleButton({
   className,
+  alertClassName,
   label = 'Continue with Google',
 }: {
-  /** Optional custom styling (e.g. 'au-social-btn' on the auth pages). */
+  /** Optional custom styling (e.g. 'au-provider-btn' on the auth pages). */
   className?: string;
+  /** Optional styling for the inline error banner (auth pages pass the
+   * shared 'au-banner error' class; /profile keeps the halo default). */
+  alertClassName?: string;
   /** Button label — "Sign up with Google" on the signup page. */
   label?: string;
 }) {
@@ -97,7 +101,7 @@ export function CustomerGoogleButton({
         {starting ? 'Connecting to Google…' : label}
       </button>
       {error && (
-        <div role="alert" className={ALERT_CLASS}>
+        <div role="alert" className={alertClassName ?? ALERT_CLASS}>
           {error}
         </div>
       )}

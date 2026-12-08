@@ -45,21 +45,20 @@ function LockedContent() {
         </p>
       }
     >
-      <div className="flex flex-col items-center gap-5 text-center">
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, textAlign: 'center' }}>
         <div
-          className="flex size-16 items-center justify-center rounded-2xl"
-          style={{ background: 'rgba(220, 38, 38, 0.08)' }}
+          style={{ width: 64, height: 64, borderRadius: 18, background: '#FEF2F2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           aria-hidden="true"
         >
           <Lock className="size-7 text-red-600" />
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-slate-50 px-5 py-4">
-          <p className="flex items-center justify-center gap-2 text-sm font-medium text-slate-500">
+        <div className="au-review">
+          <p className="au-hint" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 6 }}>
             <Clock className="size-4" aria-hidden="true" />
             Try again in
           </p>
-          <p className="mt-1 text-2xl font-bold tabular-nums text-slate-900" aria-live="polite">
+          <p style={{ margin: 0, font: '700 26px var(--au-font)', fontVariantNumeric: 'tabular-nums', color: 'var(--au-ink)' }} aria-live="polite">
             {display}
           </p>
         </div>
@@ -67,7 +66,7 @@ function LockedContent() {
         <button
           type="button"
           onClick={() => router.replace('/admin/login')}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-base font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+          className="au-provider-btn"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
           Back to admin login
@@ -81,9 +80,9 @@ export default function AdminLockedPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-white">
+        <div data-auth data-tone="admin" className="flex min-h-dvh items-center justify-center bg-white">
           <div className="flex items-center gap-2 text-sm text-slate-400">
-            <Lock className="size-4 animate-pulse" aria-hidden="true" />
+            <Lock className="size-4 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
             Loading…
           </div>
         </div>

@@ -6,8 +6,10 @@ import { useApiClient } from '@/components/portal/use-api-client';
 import { GoogleMark } from '@/components/clear/provider-marks';
 import { ClerkGoogleButton, ClerkSessionSync } from './clerk-signin';
 import {
-  Loader2, ArrowRight, ShieldCheck, UserPlus, Eye, EyeOff, Mail,
-} from 'lucide-react';
+  AuthShell, AuthHeader, AuthTextField, PasswordField, PrimaryAuthButton,
+  AuthBanner, AuthDivider, ProviderButton,
+} from '@/components/auth/auth-ui';
+import { Store, Mail, UserPlus, ArrowRight, ShieldCheck } from 'lucide-react';
 
 interface LoginResponse {
   accessToken?: string;
@@ -25,15 +27,15 @@ const DEMO_ACCOUNTS: { email: string; label: string }[] = process.env.NODE_ENV =
 /**
  * /shop/login — shopkeeper entry screen.
  *
- * Light, desktop-first centered card using the Shopkeeper Desktop-First
- * Identity (ink-navy + Sky, white surface on a light neutral
- * background). Two provider entry points: Google (real Clerk OAuth when
- * configured, otherwise an honest "Soon" button) and email (real POST
- * /api/v1/auth/login → JWT, role-based redirect). All auth is real —
- * nothing is mocked.
+ * v2: renders the platform's UNIFIED auth system (AuthShell, tone=shop)
+ * — the same shell, inputs, buttons and split layout as the customer
+ * and admin auth pages. The shopkeeper identity is kept through the
+ * violet accent (#5B4BC4) and the shopkeeper brand panel.
  *
- * Tokens come from the `--shop-*` family in globals.css (see
- * PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md).
+ * Logic is unchanged: Google (real Clerk OAuth when configured, else an
+ * honest "Soon" button), email (real POST /api/v1/auth/login → JWT,
+ * role-based redirect), and the dev-only demo account quick-fill. All
+ * auth is real — nothing is mocked.
  */
 export default function ShopLoginPage() {
   const api = useApiClient();
@@ -41,7 +43,6 @@ export default function ShopLoginPage() {
   const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -95,256 +96,164 @@ export default function ShopLoginPage() {
   };
 
   return (
-    <div
-      className="relative flex min-h-dvh flex-col bg-[var(--shop-bg)] text-[var(--shop-ink)]"
-      style={{ fontFamily: 'var(--font-inter)' }}
+    <AuthShell
+      tone="shop"
+      portal="For print shops"
+      panel={{
+        eyebrow: 'For print shops',
+        headline: 'Run your print shop from one place.',
+        highlights: [
+          { icon: Store, text: 'Orders, print jobs and UPI payments in one queue' },
+          { icon: ShieldCheck, text: '0% commission — customers pay you directly' },
+          { icon: ArrowRight, text: 'Live in four quick steps, no credit card' },
+        ],
+        copyright: 'For print shops',
+      }}
     >
-      {/* Desktop-only top bar with "Customer? Open the customer app →" link. */}
-      <header className="hidden items-center justify-between px-8 py-5 lg:flex">
-        <Link
-          href="/"
-          className="flex items-center gap-2.5"
-          aria-label="Printelyx — home"
-        >
-          <span className="size-2 rounded-full bg-[var(--shop-accent)]" aria-hidden="true" />
-          <span className="text-[15px] font-bold tracking-tight text-[var(--shop-ink)]">Printelyx</span>
-        </Link>
-        <Link
-          href="/"
-          className="text-[13px] font-medium text-[var(--shop-ink-2)] transition-colors hover:text-[var(--shop-ink)]"
-        >
-          Customer? Open the customer app →
-        </Link>
-      </header>
+      <AuthHeader
+        icon={<Store />}
+        title="Sign in to your shop"
+        subtitle="Manage orders, print jobs and payments."
+      />
 
-      <main className="flex flex-1 flex-col items-center justify-center px-4 py-10">
-        <div
-          className="w-full max-w-[440px] rounded-[18px] border border-[var(--shop-border)] bg-[var(--shop-surface)] p-8"
-          style={{
-            boxShadow: '0 1px 3px rgb(16 24 40 / 0.07), 0 8px 24px -8px rgb(16 24 40 / 0.12)',
-          }}
-        >
-          {/* Brand mark + heading */}
-          <div className="flex flex-col items-start">
-            <div className="flex items-center gap-2.5">
-              <span className="size-2 rounded-full bg-[var(--shop-accent)]" aria-hidden="true" />
-              <span className="text-[15px] font-bold tracking-tight text-[var(--shop-ink)]">Printelyx</span>
-            </div>
-            <h1 className="mt-6 text-[22px] font-bold leading-tight tracking-tight text-[var(--shop-ink)]">
-              Sign in to your shop
-            </h1>
-            <p className="mt-1 text-[14px] text-[var(--shop-ink-2)]">
-              Manage orders, print jobs and payments.
-            </p>
-          </div>
+      {/* Error banner — top of the form area. */}
+      {error && (
+        <div className="au-form">
+          <AuthBanner kind="error">{error}</AuthBanner>
+        </div>
+      )}
 
-          {/* Provider buttons — stacked, full-width, 52px height, rounded-[10px] */}
-          <div className="mt-7 flex flex-col gap-3">
-            {clerkEnabled ? (
-              <ClerkGoogleButton />
-            ) : (
-              <button
-                type="button"
-                onClick={() => setUnavailableNote('google')}
-                className="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-[var(--shop-border)] bg-white text-[15px] font-semibold text-[var(--shop-ink)] transition-colors hover:bg-[var(--shop-bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--shop-accent)]"
-              >
-                <GoogleMark />
-                Continue with Google
-                <span className="ml-1 rounded-full bg-[var(--shop-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--shop-ink-3)]">
-                  Soon
-                </span>
-              </button>
-            )}
-            {clerkEnabled && <ClerkSessionSync />}
+      {/* Honest note for the not-yet-available provider. */}
+      {unavailableNote && (
+        <div className="au-form">
+          <AuthBanner kind="info">
+            Google sign-in isn&apos;t available yet — Printelyx signs shops in with email
+            for now. Use{' '}
             <button
               type="button"
               onClick={openEmail}
-              aria-expanded={emailOpen}
-              className="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[10px] border border-[var(--shop-border)] bg-white text-[15px] font-semibold text-[var(--shop-ink)] transition-colors hover:bg-[var(--shop-bg)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--shop-accent)]"
+              className="au-link"
+              style={{ display: 'inline', padding: 0 }}
             >
-              <Mail className="size-5" aria-hidden="true" />
               Continue with email
-            </button>
-          </div>
-
-          {/* Honest note for the not-yet-available provider. */}
-          {unavailableNote && (
-            <div
-              role="status"
-              className="mt-4 rounded-[10px] border border-[var(--shop-border)] bg-[var(--shop-bg)] px-4 py-3 text-center text-[13px] leading-relaxed text-[var(--shop-ink-2)]"
-            >
-              Google sign-in isn&apos;t available yet — Printelyx signs shops in with email for now. Use{' '}
-              <button
-                type="button"
-                onClick={openEmail}
-                className="font-semibold text-[var(--shop-accent)] underline underline-offset-2"
-              >
-                Continue with email
-              </button>{' '}
-              below.
-            </div>
-          )}
-
-          {/* Real email sign-in form — expands in place. */}
-          {emailOpen && (
-            <form onSubmit={submit} className="mt-6 space-y-4" noValidate={false}>
-              <div className="space-y-1.5">
-                <label htmlFor="email" className="text-[13px] font-medium text-[var(--shop-ink-2)]">
-                  Email
-                </label>
-                <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  autoComplete="email"
-                  required
-                  disabled={submitting}
-                  className="h-12 w-full rounded-[10px] border border-[var(--shop-border)] bg-white px-4 text-[15px] text-[var(--shop-ink)] placeholder:text-[var(--shop-ink-3)] focus:border-[var(--shop-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--shop-accent-soft)] disabled:opacity-60"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="password" className="text-[13px] font-medium text-[var(--shop-ink-2)]">
-                    Password
-                  </label>
-                  <Link
-                    href="/shop/forgot-password"
-                    className="text-[12px] font-medium text-[var(--shop-accent)] hover:underline"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
-                <div className="relative">
-                  <input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    autoComplete="current-password"
-                    required
-                    disabled={submitting}
-                    className="h-12 w-full rounded-[10px] border border-[var(--shop-border)] bg-white px-4 pr-12 text-[15px] text-[var(--shop-ink)] placeholder:text-[var(--shop-ink-3)] focus:border-[var(--shop-accent)] focus:outline-none focus:ring-2 focus:ring-[var(--shop-accent-soft)] disabled:opacity-60"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((s) => !s)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    aria-controls="password"
-                    className="absolute right-1 top-1/2 inline-flex size-10 -translate-y-1/2 items-center justify-center rounded-[8px] text-[var(--shop-ink-3)] hover:bg-[var(--shop-bg)] hover:text-[var(--shop-ink)]"
-                  >
-                    {showPassword ? (
-                      <EyeOff className="size-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="size-4" aria-hidden="true" />
-                    )}
-                  </button>
-                </div>
-              </div>
-              {error && (
-                <div
-                  role="alert"
-                  className="rounded-[10px] border border-[var(--shop-danger)]/30 bg-[var(--shop-danger)]/5 px-4 py-3 text-[13px] text-[var(--shop-danger)]"
-                >
-                  {error}
-                </div>
-              )}
-              <button
-                type="submit"
-                disabled={submitting}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--shop-accent)] text-[15px] font-semibold text-white transition-colors hover:bg-[var(--shop-accent-press)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--shop-accent)] disabled:opacity-60"
-              >
-                {submitting ? (
-                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                )}
-                {submitting ? 'Signing in…' : 'Sign in'}
-              </button>
-            </form>
-          )}
-
-          {/* Create Shop Account CTA */}
-          <div className="mt-7 border-t border-[var(--shop-border)] pt-6 text-center">
-            <p className="text-[14px] font-semibold text-[var(--shop-ink)]">Don&apos;t have a shop account?</p>
-            <p className="mt-1 text-[13px] leading-relaxed text-[var(--shop-ink-2)]">
-              Set up your print shop in minutes — 0% commission, customers pay you directly via UPI.
-            </p>
-            <Link
-              href="/shop/register"
-              className="mt-4 flex h-11 w-full items-center justify-center gap-2 rounded-[10px] border border-[var(--shop-border)] bg-white text-[14px] font-semibold text-[var(--shop-ink)] transition-colors hover:bg-[var(--shop-bg)]"
-            >
-              <UserPlus className="size-4" aria-hidden="true" />
-              Create Shop Account
-            </Link>
-          </div>
-
-          {/* Privacy / Terms */}
-          <p className="mt-6 text-center text-[12px] text-[var(--shop-ink-3)]">
-            <Link href="/privacy" className="hover:text-[var(--shop-ink-2)] hover:underline">
-              Privacy
-            </Link>
-            <span className="mx-2" aria-hidden="true">·</span>
-            <Link href="/terms" className="hover:text-[var(--shop-ink-2)] hover:underline">
-              Terms
-            </Link>
-          </p>
+            </button>{' '}
+            below.
+          </AuthBanner>
         </div>
+      )}
 
-        {/* Demo accounts — only visible in development (not production) */}
-        {process.env.NODE_ENV !== 'production' && DEMO_ACCOUNTS.length > 0 && (
-          <div className="mt-4 w-full max-w-[440px] rounded-[14px] border border-dashed border-[var(--shop-border)] bg-[var(--shop-surface)] p-4">
-            <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--shop-ink)]">
-              <ShieldCheck className="size-4 text-[var(--shop-accent)]" aria-hidden="true" />
-              Demo accounts (dev only)
-            </p>
-            <p className="mt-1 text-[12px] leading-relaxed text-[var(--shop-ink-3)]">
-              Tap any account to fill the email. Type the demo password manually — it&apos;s in the
-              project README.
-            </p>
-            <div className="mt-3 space-y-1.5">
-              {DEMO_ACCOUNTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => fillDemo(acc)}
-                  className="flex min-h-[44px] w-full items-center justify-between rounded-[10px] border border-[var(--shop-border)] bg-white px-3 py-2 text-left transition-colors hover:border-[var(--shop-accent)] hover:bg-[var(--shop-accent-soft)]"
-                >
-                  <span className="flex flex-col">
-                    <span className="text-[13px] font-medium text-[var(--shop-ink)]">{acc.label}</span>
-                    <span className="font-mono text-[12px] text-[var(--shop-ink-3)]">{acc.email}</span>
-                  </span>
-                  <ArrowRight className="size-3 text-[var(--shop-ink-3)]" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Mobile fallback for the customer link (desktop has it in the top bar). */}
-        <p className="mt-6 text-center text-[12px] text-[var(--shop-ink-3)] lg:hidden">
-          Customer?{' '}
-          <Link href="/" className="font-medium text-[var(--shop-accent)] hover:underline">
-            Open the customer app →
-          </Link>
-        </p>
-
-        {/* Platform admin entry — the dedicated two-step (password +
-            Microsoft Authenticator) admin login. Ordinary shopkeeper
-            credentials cannot sign in there, and admin credentials never
-            work on this page. */}
-        <p className="mt-3 text-center text-[12px] text-[var(--shop-ink-3)]">
-          Platform admin?{' '}
-          <Link
-            href="/admin/login"
-            className="font-medium text-[var(--shop-accent)] hover:underline"
+      {/* Provider entry points — stacked full-width rows */}
+      <div className="au-form" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {clerkEnabled ? (
+          <ClerkGoogleButton />
+        ) : (
+          <ProviderButton
+            icon={<GoogleMark />}
+            badge="Soon"
+            onClick={() => setUnavailableNote('google')}
           >
-            Admin login →
-          </Link>
+            Continue with Google
+          </ProviderButton>
+        )}
+        {clerkEnabled && <ClerkSessionSync />}
+        <ProviderButton
+          icon={<Mail className="size-5" aria-hidden="true" />}
+          onClick={openEmail}
+          aria-expanded={emailOpen}
+        >
+          Continue with email
+        </ProviderButton>
+      </div>
+
+      {/* Real email sign-in form — expands in place. */}
+      {emailOpen && (
+        <form onSubmit={submit} className="au-form" style={{ paddingTop: 4 }} noValidate={false}>
+          <AuthTextField
+            label="Email"
+            icon="mail"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            disabled={submitting}
+          />
+          <PasswordField
+            label="Password"
+            autoComplete="current-password"
+            placeholder="••••••••"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            required
+            disabled={submitting}
+          />
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Link href="/shop/forgot-password" className="au-link">Forgot password?</Link>
+          </div>
+          <PrimaryAuthButton loading={submitting} style={{ marginTop: 4 }}>
+            {submitting ? 'Signing in…' : 'Sign in'}
+          </PrimaryAuthButton>
+        </form>
+      )}
+
+      {/* Create Shop Account CTA */}
+      <div className="au-form" style={{ paddingTop: 14 }}>
+        <AuthDivider label="don't have a shop account?" />
+        <Link href="/shop/register" className="au-btn au-btn-light" style={{ textDecoration: 'none' }}>
+          <UserPlus className="size-4" aria-hidden="true" />
+          Create Shop Account
+        </Link>
+        <p className="au-hint" style={{ textAlign: 'center' }}>
+          Set up your print shop in minutes — 0% commission, customers pay you
+          directly via UPI.
         </p>
-      </main>
-    </div>
+      </div>
+
+      {/* Demo accounts — only visible in development (not production) */}
+      {process.env.NODE_ENV !== 'production' && DEMO_ACCOUNTS.length > 0 && (
+        <div className="au-demo" style={{ marginTop: 18 }}>
+          <p className="au-demo-title">
+            <ShieldCheck aria-hidden="true" />
+            Demo accounts (dev only)
+          </p>
+          <p className="au-hint" style={{ marginTop: 6, lineHeight: 1.5 }}>
+            Tap any account to fill the email. Type the demo password manually — it&apos;s in the
+            project README.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+            {DEMO_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.email}
+                type="button"
+                onClick={() => fillDemo(acc)}
+                className="au-demo-row"
+              >
+                <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                  <span className="l1">{acc.label}</span>
+                  <span className="l2">{acc.email}</span>
+                </span>
+                <ArrowRight aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="au-footer">
+        Customer?{' '}
+        <Link href="/" className="au-link">Open the customer app</Link>
+        <br />
+        Platform admin?{' '}
+        <Link href="/admin/login" className="au-link">Admin login</Link>
+        <br />
+        <span style={{ fontSize: 12 }}>
+          <Link href="/privacy" className="au-link">Privacy</Link>
+          {' · '}
+          <Link href="/terms" className="au-link">Terms</Link>
+        </span>
+      </div>
+    </AuthShell>
   );
 }

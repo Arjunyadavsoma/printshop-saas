@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Copy, Check, Download, ArrowRight, KeyRound } from 'lucide-react';
 import { AdminAuthScreen, AuthNotice } from '@/app/admin/login/admin-auth-screen';
+import { PrimaryAuthButton } from '@/components/auth/auth-ui';
 import { clearBackupCodes, loadBackupCodes } from '@/app/admin/login/admin-auth-client';
 
 /**
@@ -36,9 +37,9 @@ export default function AdminBackupCodesPage() {
   }, [mounted, codes, router]);
   if (!mounted || !codes) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white">
+      <div data-auth data-tone="admin" className="flex min-h-dvh items-center justify-center bg-white">
         <div className="flex items-center gap-2 text-sm text-slate-400">
-          <KeyRound className="size-4 animate-pulse" aria-hidden="true" />
+          <KeyRound className="size-4 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
           Loading…
         </div>
       </div>
@@ -90,7 +91,7 @@ export default function AdminBackupCodesPage() {
       title="Save your backup codes"
       subtitle="If you ever lose your phone, one of these single-use codes lets you sign in. They are shown only this once — the server keeps only secure hashes."
     >
-      <div className="flex flex-col gap-5">
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
         <AuthNotice tone="info">
           Print these codes, save them in a password manager, or download the text
           file. Each code can be used exactly once.
@@ -98,14 +99,16 @@ export default function AdminBackupCodesPage() {
 
         {codes && (
           <div
-            className="grid grid-cols-2 gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-4"
+            className="au-review"
+            style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}
             role="group"
             aria-label="Your ten backup codes"
           >
             {codes.map((code) => (
               <code
                 key={code}
-                className="select-all rounded-lg border border-slate-200 bg-white px-3 py-2.5 text-center text-sm font-semibold tracking-wider text-slate-800"
+                className="select-all"
+                style={{ background: 'var(--au-input-bg)', borderRadius: 10, padding: '10px 12px', textAlign: 'center', font: '600 13px ui-monospace, SFMono-Regular, Menlo, monospace', letterSpacing: '0.08em', color: 'var(--au-ink)' }}
               >
                 {code}
               </code>
@@ -113,61 +116,46 @@ export default function AdminBackupCodesPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={copyAll}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
-          >
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <button type="button" onClick={copyAll} className="au-provider-btn">
             {copied ? (
-              <Check className="size-4 text-emerald-600" aria-hidden="true" />
+              <Check className="size-4" style={{ color: 'var(--au-success)' }} aria-hidden="true" />
             ) : (
               <Copy className="size-4" aria-hidden="true" />
             )}
             {copied ? 'Copied' : 'Copy all'}
           </button>
-          <button
-            type="button"
-            onClick={downloadTxt}
-            className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
-          >
+          <button type="button" onClick={downloadTxt} className="au-provider-btn">
             <Download className="size-4" aria-hidden="true" />
             Download .txt
           </button>
         </div>
 
-        <div className="space-y-3 border-t border-slate-100 pt-4">
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl bg-slate-50 p-3.5">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, borderTop: '1.5px solid var(--au-divider)', paddingTop: 16 }}>
+          <label className="au-check" style={{ background: 'var(--au-input-bg)', borderRadius: 'var(--au-r-card)', padding: '14px 16px' }}>
             <input
               type="checkbox"
               checked={saved}
               onChange={(e) => setSaved(e.target.checked)}
-              className="mt-0.5 size-4 accent-slate-700"
               aria-invalid={touched && !saved ? true : undefined}
             />
-            <span className="text-sm leading-relaxed text-slate-700">
+            <span>
               I have saved these codes somewhere safe. I understand they cannot be
               shown again.
             </span>
           </label>
 
           {touched && !saved && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="au-error-text" role="alert">
               Please confirm you saved the codes before continuing.
             </p>
           )}
 
-          <button
-            type="button"
-            onClick={continueToDashboard}
-            disabled={!saved}
-            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-white shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 disabled:opacity-70"
-            style={{ background: '#334E68' }}
-          >
+          <PrimaryAuthButton onClick={continueToDashboard} disabled={!saved}>
             <KeyRound className="size-4" aria-hidden="true" />
             Continue to admin dashboard
             <ArrowRight className="size-4" aria-hidden="true" />
-          </button>
+          </PrimaryAuthButton>
         </div>
       </div>
     </AdminAuthScreen>

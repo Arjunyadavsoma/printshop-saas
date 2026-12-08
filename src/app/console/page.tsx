@@ -55,9 +55,21 @@ function GatedConsole() {
   const { status } = useAuth();
   if (status === 'loading') {
     return (
-      <main className="login-wrap" aria-label="Loading the PRINTELYX operator console">
-        <div className="login-card login-loading" role="status">Loading console…</div>
-      </main>
+      <div
+        data-auth
+        data-tone="shop"
+        className="flex min-h-dvh items-center justify-center bg-white"
+        aria-label="Loading the PRINTELYX operator console"
+      >
+        <div
+          className="flex items-center gap-2 text-sm text-slate-400"
+          role="status"
+          style={{ font: '500 14px var(--au-font, inherit)', color: 'var(--au-ink-3, #64748B)' }}
+        >
+          <span className="au-spinner dark" aria-hidden="true" />
+          Loading console…
+        </div>
+      </div>
     );
   }
   if (status === 'unauthenticated') {

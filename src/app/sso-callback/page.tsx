@@ -37,19 +37,32 @@ export const dynamic = 'force-dynamic';
 export default function SsoCallbackPage() {
   if (!isClerkEnabled()) {
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center bg-halo-surface px-6 text-center text-halo-text">
-        <p className="text-lg font-bold">Google sign-in isn&rsquo;t set up yet</p>
-        <p className="mt-2 max-w-sm text-sm leading-relaxed text-halo-text-60">
-          Printelyx signs shops in with email for now. Use the email
-          sign-in on the login page instead.
-        </p>
-        <Link
-          href="/shop/login"
-          className="mt-6 flex min-h-[48px] items-center justify-center rounded-full bg-accent px-6 text-sm font-semibold text-white"
-        >
-          Back to sign in
-        </Link>
-      </main>
+      <div data-auth data-tone="shop" className="au-screen safe">
+        <div className="au-form-pane au-pane-solo">
+          <div className="au-col" style={{ justifyContent: 'center', textAlign: 'center' }}>
+            <div className="au-brand" style={{ justifyContent: 'center', paddingTop: 0 }}>
+              <span className="au-brand-mark" aria-hidden="true">P</span>
+              <div>
+                <p className="au-brand-name">Printelyx</p>
+                <p className="au-brand-portal">Google sign-in</p>
+              </div>
+            </div>
+            <div className="au-header" style={{ paddingTop: 24 }}>
+              <h1>Google sign-in isn&rsquo;t set up yet</h1>
+              <p>
+                Printelyx signs shops in with email for now. Use the email sign-in on
+                the login page instead.
+              </p>
+            </div>
+            <div className="au-form" style={{ paddingTop: 28 }}>
+              <Link href="/shop/login" className="au-btn" style={{ textDecoration: 'none' }}>
+                Back to sign in
+              </Link>
+            </div>
+            <div className="au-pane-foot">Printelyx · Secure sign-in</div>
+          </div>
+        </div>
+      </div>
     );
   }
   return <SsoCallbackClient />;

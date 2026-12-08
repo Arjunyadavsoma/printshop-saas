@@ -1,39 +1,140 @@
 'use client';
 
-import { type ReactNode, type InputHTMLAttributes, useId, useState } from 'react';
-import { Eye, EyeOff, Mail, Phone, User, AlertCircle, ArrowRight, ArrowLeft } from 'lucide-react';
+import { type ReactNode, type InputHTMLAttributes, type ButtonHTMLAttributes, useId, useState } from 'react';
+import Link from 'next/link';
+import { Eye, EyeOff, Mail, Phone, User, AlertCircle, CheckCircle2, Info, ArrowRight, ArrowLeft } from 'lucide-react';
 
 /**
- * Printelyx auth UI kit — the eight-screen authentication experience.
+ * Printelyx unified auth UI kit — v2.
  *
- * Presentation only. Every interactive screen wires these components to the
- * EXISTING API clients (AuthContext.request) — no new auth backend, no
- * mock responses. The visual language follows the supplied reference:
- * coral accent, black pill buttons, light-grey rounded inputs, 3D
- * illustrations, generous whitespace.
+ * ONE component family for every authentication surface (customer,
+ * shopkeeper, admin). Presentation only — every interactive screen wires
+ * these components to the EXISTING API clients, no new auth backend.
  *
- * Mobile-first: 390×844 reference; the AuthShell switches to a split
- * layout (form | illustration) at ≥1024px.
+ * The shell is themed per portal via `tone`:
+ *   consumer — Sky Deep #1D4ED8 (customer app)
+ *   shop     — Violet #5B4BC4 (shopkeeper portal)
+ *   admin    — Steel #334E68 + violet P mark (admin console)
+ *
+ * Layout: mobile centered column with a compact brand header; desktop
+ * (≥1024px) split screen — form pane left, brand panel right.
  */
+
+export type AuthTone = 'consumer' | 'shop' | 'admin';
+
+/* ── Brand panel configuration ─────────────────────────────────────── */
+
+export interface AuthPanelHighlight {
+  icon: React.ComponentType<{ className?: string }>;
+  text: string;
+}
+
+export interface AuthPanelConfig {
+  /** Small uppercase label under the wordmark (e.g. "For print shops"). */
+  eyebrow: string;
+  /** Panel headline (shop / admin panels). */
+  headline?: string;
+  /** Highlight rows under the headline (shop / admin panels). */
+  highlights?: AuthPanelHighlight[];
+  /** 3D illustration src (consumer panels) — replaces headline + rows. */
+  illustration?: string;
+  illustrationAlt?: string;
+  /** Text after "© {year} Printelyx ·". */
+  copyright?: string;
+}
+
+function BrandPanel({ config }: { config: AuthPanelConfig }) {
+  return (
+    <aside className="au-split" aria-hidden="true">
+      <div className="au-panel">
+        <div className="au-panel-top">
+          <span className="au-mark-lg">P</span>
+          <div>
+            <p className="au-panel-wordmark">Printelyx</p>
+            <p className="au-panel-eyebrow">{config.eyebrow}</p>
+          </div>
+        </div>
+        <div className="au-panel-mid">
+          {config.illustration ? (
+            <img src={config.illustration} alt={config.illustrationAlt ?? ''} />
+          ) : (
+            <>
+              {config.headline && <h2 className="au-panel-headline">{config.headline}</h2>}
+              {config.highlights && (
+                <ul className="au-panel-highlights">
+                  {config.highlights.map(({ icon: Icon, text }) => (
+                    <li key={text}>
+                      <span className="au-panel-chip">
+                        <Icon className="size-4" />
+                      </span>
+                      <span>{text}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+        </div>
+        <p className="au-panel-bottom">
+          © {new Date().getFullYear()} Printelyx{config.copyright ? ` · ${config.copyright}` : ''}
+        </p>
+      </div>
+    </aside>
+  );
+}
 
 /* ── Screen container ───────────────────────────────────────────────── */
 
 interface AuthShellProps {
   children: ReactNode;
-  /** Back button (appears top-left). Omit to hide. */
+  /** Portal accent theme. Defaults to 'consumer'. */
+  tone?: AuthTone;
+  /** Mobile brand-header eyebrow, e.g. 'For print shops'. Omit to hide. */
+  portal?: string;
+  /** Back button (top-left circular button). Omit to hide. */
   onBack?: () => void;
-  /** Desktop illustration src (right pane, ≥1024px). */
+  /** Brand panel (desktop right pane). Omit for a centered solo pane. */
+  panel?: AuthPanelConfig;
+  /** Legacy prop — converted to an illustration panel. */
   illustration?: string;
-  /** Alt text for the desktop illustration. */
   illustrationAlt?: string;
+  /** Wide form pane (register wizard). */
+  wide?: boolean;
+  /** Wide centered column on mobile (register wizard). */
+  colWide?: boolean;
+  /** Under-card back link (admin screens). */
+  backHref?: string;
+  backLabel?: string;
+  /** Content pinned to the bottom of the form pane (admin audit line). */
+  bottom?: ReactNode;
 }
 
-export function AuthShell({ children, onBack, illustration, illustrationAlt = '' }: AuthShellProps) {
+export function AuthShell({
+  children,
+  tone = 'consumer',
+  portal,
+  onBack,
+  panel,
+  illustration,
+  illustrationAlt = '',
+  wide,
+  colWide,
+  backHref,
+  backLabel,
+  bottom,
+}: AuthShellProps) {
+  // Legacy `illustration` prop → panel config.
+  const panelConfig: AuthPanelConfig | undefined = panel ?? (illustration
+    ? { eyebrow: portal ?? 'Customer app', illustration, illustrationAlt, copyright: 'Print anything, pick it up nearby' }
+    : undefined);
+
   return (
-    <div data-auth className="au-screen safe">
+    <div data-auth data-tone={tone} className="au-screen safe">
       {/* Mobile / form pane */}
-      <div className={illustration ? 'au-form-pane' : ''}>
-        <div className="au-col">
+      <div
+        className={`au-form-pane${wide ? ' au-pane-wide' : ''}${panelConfig ? '' : ' au-pane-solo'}`}
+      >
+        <div className={`au-col${colWide ? ' au-col-wide' : ''}`}>
           {onBack && (
             <div className="au-topbar">
               <button type="button" className="au-back" onClick={onBack} aria-label="Go back">
@@ -41,29 +142,42 @@ export function AuthShell({ children, onBack, illustration, illustrationAlt = ''
               </button>
             </div>
           )}
+
+          {portal && (
+            <div className="au-brand">
+              <span className="au-brand-mark" aria-hidden="true">P</span>
+              <div>
+                <p className="au-brand-name">Printelyx</p>
+                <p className="au-brand-portal">{portal}</p>
+              </div>
+            </div>
+          )}
+
           {children}
+
+          {backHref && (
+            <Link href={backHref} className="au-back-link">
+              <ArrowLeft strokeWidth={2.25} aria-hidden="true" />
+              {backLabel ?? 'Back'}
+            </Link>
+          )}
+
+          {bottom && <div className="au-pane-foot">{bottom}</div>}
         </div>
       </div>
-      {/* Desktop illustration pane */}
-      {illustration && (
-        <div className="au-split" aria-hidden="true">
-          {/* eslint-disable-next-line @next/next/no-img-element -- static local asset */}
-          <img src={illustration} alt={illustrationAlt} />
-        </div>
-      )}
+      {/* Desktop brand panel */}
+      {panelConfig && <BrandPanel config={panelConfig} />}
     </div>
   );
 }
 
 /**
- * In-column illustration. Hidden at the desktop split breakpoint when the
- * AuthShell carries a desktop `illustration` (the split pane shows it
- * instead — avoids the duplicated-illustration bug).
+ * In-column illustration (mobile). Automatically hidden at the desktop
+ * split breakpoint when the shell carries a brand panel.
  */
 export function AuthIllustration({ src, alt = '', hideOnDesktop = false }: { src: string; alt?: string; hideOnDesktop?: boolean }) {
   return (
-    <div className="au-illustration" style={hideOnDesktop ? undefined : undefined}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- static local asset */}
+    <div className="au-illustration">
       <img src={src} alt={alt} className={hideOnDesktop ? 'lg:!hidden' : undefined} />
     </div>
   );
@@ -71,9 +185,14 @@ export function AuthIllustration({ src, alt = '', hideOnDesktop = false }: { src
 
 /* ── Header ─────────────────────────────────────────────────────────── */
 
-export function AuthHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+export function AuthHeader({
+  title,
+  subtitle,
+  icon,
+}: { title: string; subtitle?: string; icon?: ReactNode }) {
   return (
     <div className="au-header">
+      {icon && <div className="au-icon-tile" aria-hidden="true">{icon}</div>}
       <h1>{title}</h1>
       {subtitle && <p>{subtitle}</p>}
     </div>
@@ -109,13 +228,14 @@ export function AuthTextField({ label, icon, error, hint, id, ...inputProps }: A
   const autoId = useId();
   const fieldId = id ?? autoId;
   const errorId = `${fieldId}-error`;
+  const iconNode = icon ? iconFor(icon) : null;
   return (
     <div className="au-field">
       <label className="au-label" htmlFor={fieldId}>
         {label}<span className="req" aria-hidden="true">*</span>
       </label>
-      <div className="au-input-wrap">
-        {icon && <span className="au-input-icon">{iconFor(icon)}</span>}
+      <div className={`au-input-wrap${iconNode ? ' has-icon' : ''}`}>
+        {iconNode && <span className="au-input-icon">{iconNode}</span>}
         <input
           id={fieldId}
           className={`au-input${error ? ' au-error' : ''}`}
@@ -152,7 +272,7 @@ export function PasswordField({ label, error, hint, id, ...inputProps }: Passwor
       <label className="au-label" htmlFor={fieldId}>
         {label}<span className="req" aria-hidden="true">*</span>
       </label>
-      <div className="au-input-wrap">
+      <div className="au-input-wrap has-icon has-action">
         <span className="au-input-icon">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
@@ -188,7 +308,7 @@ export function PasswordField({ label, error, hint, id, ...inputProps }: Passwor
 
 /* ── Primary button ─────────────────────────────────────────────────── */
 
-interface PrimaryAuthButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface PrimaryAuthButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
   children: ReactNode;
 }
@@ -198,6 +318,24 @@ export function PrimaryAuthButton({ loading, children, disabled, ...btnProps }: 
     <button type="submit" className="au-btn" disabled={disabled || loading} aria-busy={loading || undefined} {...btnProps}>
       {loading ? <span className="au-spinner" aria-hidden="true" /> : null}
       {children}
+    </button>
+  );
+}
+
+/* ── Provider button (Continue with Google / email) ─────────────────── */
+
+interface ProviderButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  icon?: ReactNode;
+  /** Optional "Soon" pill (provider not yet available). */
+  badge?: string;
+}
+
+export function ProviderButton({ icon, badge, children, ...btnProps }: ProviderButtonProps) {
+  return (
+    <button type="button" className="au-provider-btn" {...btnProps}>
+      {icon}
+      <span>{children}</span>
+      {badge && <span className="au-soon" aria-hidden="true">{badge}</span>}
     </button>
   );
 }
@@ -245,12 +383,77 @@ export function AuthFooter({ question, actionLabel, onAction }: { question: stri
 
 /* ── Banner ─────────────────────────────────────────────────────────── */
 
-export function AuthBanner({ kind, children }: { kind: 'error' | 'info'; children: ReactNode }) {
+export function AuthBanner({ kind, children }: { kind: 'error' | 'info' | 'success'; children: ReactNode }) {
+  const Icon = kind === 'error' ? AlertCircle : kind === 'success' ? CheckCircle2 : Info;
   return (
     <div className={`au-banner ${kind}`} role={kind === 'error' ? 'alert' : 'status'}>
-      <AlertCircle aria-hidden="true" />
+      <Icon aria-hidden="true" />
       <span>{children}</span>
     </div>
+  );
+}
+
+/* ── Password strength meter ────────────────────────────────────────── */
+
+export function AuthStrengthMeter({ score, label }: { score: number; label: string }) {
+  // score 0–5 → segment fill class (≤1 red, 2–3 amber, ≥4 green)
+  const fillFor = (i: number) => {
+    if (i >= score) return '';
+    return score <= 1 ? 'f1' : score <= 3 ? 'f2' : 'f3';
+  };
+  return (
+    <div className="au-strength" aria-live="polite">
+      <div className="au-strength-bar" aria-hidden="true">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span key={i} className={`au-strength-fill ${fillFor(i)}`} />
+        ))}
+      </div>
+      <span className="au-strength-label">{label}</span>
+    </div>
+  );
+}
+
+/* ── Step indicator (wizard) ────────────────────────────────────────── */
+
+export interface AuthStep {
+  id: string;
+  label: string;
+  icon?: React.ComponentType<{ className?: string }>;
+}
+
+export function StepIndicator({ steps, activeIndex }: { steps: readonly AuthStep[]; activeIndex: number }) {
+  return (
+    <ol className="au-steps" aria-label="Progress">
+      {steps.map((step, i) => {
+        const done = i < activeIndex;
+        const active = i === activeIndex;
+        const Icon = step.icon;
+        return (
+          <li key={step.id} className="contents" style={{ display: 'contents' }}>
+            {i > 0 && (
+              <span
+                className={`au-step-connector${i <= activeIndex ? ' done' : ''}`}
+                aria-hidden="true"
+              />
+            )}
+            <div className={`au-step${active ? ' active' : ''}${done ? ' done' : ''}`}>
+              <span className="au-step-node" aria-current={active ? 'step' : undefined}>
+                {done ? (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5" />
+                  </svg>
+                ) : Icon ? (
+                  <Icon className="size-[15px]" aria-hidden="true" />
+                ) : (
+                  i + 1
+                )}
+              </span>
+              <span className="au-step-label">{step.label}</span>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 

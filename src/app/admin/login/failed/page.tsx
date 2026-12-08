@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { ShieldAlert, RotateCcw } from 'lucide-react';
 import { AdminAuthScreen } from '@/app/admin/login/admin-auth-screen';
+import { PrimaryAuthButton } from '@/components/auth/auth-ui';
 
 /**
  * /admin/login/failed — generic Authentication Failed screen.
@@ -27,30 +28,24 @@ export default function AdminFailedPage() {
         </p>
       }
     >
-      <div className="flex flex-col items-center gap-5 text-center">
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 18, textAlign: 'center' }}>
         <div
-          className="flex size-16 items-center justify-center rounded-2xl"
-          style={{ background: 'rgba(220, 38, 38, 0.08)' }}
+          style={{ width: 64, height: 64, borderRadius: 18, background: '#FEF2F2', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           aria-hidden="true"
         >
           <ShieldAlert className="size-7 text-red-600" />
         </div>
 
-        <ul className="w-full space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-left text-sm leading-relaxed text-slate-600">
+        <ul className="au-review" style={{ width: '100%', textAlign: 'left', listStyle: 'none', margin: 0, display: 'flex', flexDirection: 'column', gap: 8, font: 'var(--au-small)', color: 'var(--au-ink-2)', lineHeight: 1.6 }}>
           <li>· Start the sign-in again from the beginning.</li>
           <li>· Enter the code within 30 seconds of it appearing in the app.</li>
           <li>· Every code and verification session is single-use.</li>
         </ul>
 
-        <button
-          type="button"
-          onClick={() => router.replace('/admin/login')}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-white shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500"
-          style={{ background: '#334E68' }}
-        >
+        <PrimaryAuthButton onClick={() => router.replace('/admin/login')} type="button">
           <RotateCcw className="size-4" aria-hidden="true" />
           Start again
-        </button>
+        </PrimaryAuthButton>
       </div>
     </AdminAuthScreen>
   );

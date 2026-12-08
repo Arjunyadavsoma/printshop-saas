@@ -78,27 +78,63 @@ export function SsoCallbackClient() {
     };
   }, [isLoaded, isSignedIn, clerk, afterOAuth]);
 
+  // Unified auth styling: customer flows get the consumer tone, the
+  // (default) shopkeeper flow gets the shop tone.
+  const tone = afterOAuth === CUSTOMER_AFTER_OAUTH ? 'consumer' : 'shop';
+
   if (error) {
     return (
-      <main className="flex min-h-dvh flex-col items-center justify-center bg-halo-surface px-6 text-center text-halo-text">
-        <p className="text-lg font-bold">Google sign-in didn’t finish</p>
-        <p className="mt-2 max-w-sm text-sm leading-relaxed text-halo-text-60">{error}</p>
-        <a
-          href={afterOAuth === CUSTOMER_AFTER_OAUTH ? '/profile' : '/shop/login'}
-          className="mt-6 flex min-h-[48px] items-center justify-center rounded-full bg-accent px-6 text-sm font-semibold text-white"
-        >
-          Back to sign in
-        </a>
-      </main>
+      <div data-auth data-tone={tone} className="au-screen safe">
+        <div className="au-form-pane au-pane-solo">
+          <div className="au-col" style={{ justifyContent: 'center', textAlign: 'center' }}>
+            <div className="au-brand" style={{ justifyContent: 'center', paddingTop: 0 }}>
+              <span className="au-brand-mark" aria-hidden="true">P</span>
+              <div>
+                <p className="au-brand-name">Printelyx</p>
+                <p className="au-brand-portal">Google sign-in</p>
+              </div>
+            </div>
+            <div className="au-header" style={{ paddingTop: 24 }}>
+              <h1>Google sign-in didn&rsquo;t finish</h1>
+              <p>{error}</p>
+            </div>
+            <div className="au-form" style={{ paddingTop: 28 }}>
+              <a
+                href={afterOAuth === CUSTOMER_AFTER_OAUTH ? '/profile' : '/shop/login'}
+                className="au-btn"
+                style={{ textDecoration: 'none' }}
+              >
+                Back to sign in
+              </a>
+            </div>
+            <div className="au-pane-foot">Printelyx · Secure Google sign-in</div>
+          </div>
+        </div>
+      </div>
     );
   }
 
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center bg-halo-surface px-6 text-center text-halo-text">
-      <p className="text-lg font-bold">Signing you in…</p>
-      <p className="mt-2 max-w-sm text-sm leading-relaxed text-halo-text-60">
-        Finishing your Google sign-in. This only takes a moment.
-      </p>
-    </main>
+    <div data-auth data-tone={tone} className="au-screen safe">
+      <div className="au-form-pane au-pane-solo">
+        <div className="au-col" style={{ justifyContent: 'center', textAlign: 'center' }}>
+          <div className="au-brand" style={{ justifyContent: 'center', paddingTop: 0 }}>
+            <span className="au-brand-mark" aria-hidden="true">P</span>
+            <div>
+              <p className="au-brand-name">Printelyx</p>
+              <p className="au-brand-portal">Google sign-in</p>
+            </div>
+          </div>
+          <div className="au-header" style={{ paddingTop: 24 }}>
+            <h1>Signing you in…</h1>
+            <p>Finishing your Google sign-in. This only takes a moment.</p>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'center', padding: '28px 0' }} aria-hidden="true">
+            <span className="au-spinner dark" />
+          </div>
+          <div className="au-pane-foot">Printelyx · Secure Google sign-in</div>
+        </div>
+      </div>
+    </div>
   );
 }

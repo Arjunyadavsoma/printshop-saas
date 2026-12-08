@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Loader2, ShieldCheck, KeyRound } from 'lucide-react';
 import { AdminAuthScreen, AuthNotice, OtpInput } from '@/app/admin/login/admin-auth-screen';
+import { PrimaryAuthButton } from '@/components/auth/auth-ui';
 import { useApiClient } from '@/components/portal/use-api-client';
 import {
   apiErrorDetail,
@@ -50,8 +51,8 @@ export default function AdminVerifyPage() {
 
   if (!mounted || missingChallenge) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-white">
-        <Loader2 className="size-5 animate-spin text-slate-400" aria-hidden="true" />
+      <div data-auth data-tone="admin" className="flex min-h-dvh items-center justify-center bg-white">
+        <Loader2 className="size-5 animate-spin text-slate-400 motion-reduce:animate-none" aria-hidden="true" />
       </div>
     );
   }
@@ -132,9 +133,9 @@ export default function AdminVerifyPage() {
         {error && <AuthNotice tone="error">{error}</AuthNotice>}
 
         {backupMode ? (
-          <div className="space-y-2">
-            <label htmlFor="backup-code" className="block text-sm font-medium text-slate-700">
-              Backup code
+          <div className="au-field">
+            <label htmlFor="backup-code" className="au-label">
+              Backup code<span className="req" aria-hidden="true">*</span>
             </label>
             <input
               id="backup-code"
@@ -144,15 +145,17 @@ export default function AdminVerifyPage() {
               onChange={(e) => setBackupCode(e.target.value.toUpperCase())}
               placeholder="A3K7-P9QM"
               disabled={submitting}
-              className="h-12 w-full rounded-xl border border-slate-300 bg-slate-50 px-3.5 text-center text-lg font-semibold uppercase tracking-widest text-slate-900 placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400 transition-colors focus:border-slate-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-slate-200 disabled:opacity-60"
+              className="au-input text-center text-lg font-semibold uppercase tracking-widest"
+              style={{ fontVariantLigatures: 'none', letterSpacing: '0.08em' }}
             />
-            <p className="text-xs leading-relaxed text-slate-400">
+            <span className="au-hint">
               Each backup code works exactly once. You saved these when you set up the
               authenticator.
-            </p>
+            </span>
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="au-field">
+            <span className="au-label">Authenticator code<span className="req" aria-hidden="true">*</span></span>
             <OtpInput
               value={code}
               onChange={setCode}
@@ -161,23 +164,18 @@ export default function AdminVerifyPage() {
               ariaLabel="Six-digit verification code"
             />
             {attemptsLeft !== null && attemptsLeft <= 3 && !error && (
-              <p className="text-xs text-amber-600">
+              <span className="au-hint" style={{ color: '#B45309' }}>
                 {attemptsLeft} attempt{attemptsLeft === 1 ? '' : 's'} left before the
                 challenge restarts.
-              </p>
+              </span>
             )}
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-white shadow-sm transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-500 disabled:opacity-70"
-          style={{ background: '#334E68' }}
-        >
+        <PrimaryAuthButton loading={submitting} style={{ marginTop: 4 }}>
           {submitting ? (
             <>
-              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              <ShieldCheck className="size-4" aria-hidden="true" />
               Verifying…
             </>
           ) : (
@@ -186,7 +184,7 @@ export default function AdminVerifyPage() {
               Verify and continue
             </>
           )}
-        </button>
+        </PrimaryAuthButton>
 
         <button
           type="button"
@@ -194,13 +192,13 @@ export default function AdminVerifyPage() {
             setBackupMode((m) => !m);
             setError(null);
           }}
-          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400"
+          className="au-provider-btn"
         >
           <KeyRound className="size-4" aria-hidden="true" />
           {backupMode ? 'Use an Authenticator code instead' : 'Use a backup code instead'}
         </button>
 
-        <p className="text-center text-xs leading-relaxed text-slate-400">
+        <p className="au-hint" style={{ textAlign: 'center' }}>
           Codes refresh every 30 seconds. If yours is rejected, wait for the next one —
           used codes cannot be accepted twice.
         </p>
