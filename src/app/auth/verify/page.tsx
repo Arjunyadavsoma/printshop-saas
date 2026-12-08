@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AuthShell, AuthHeader, AuthTextField, PrimaryAuthButton, AuthBanner } from '@/components/auth/auth-ui';
+import { Smartphone, MessageSquare, Timer, ShieldCheck } from 'lucide-react';
 
 /**
  * SCREEN 7 — Verify Code / OTP (reference image 7).
@@ -191,8 +192,23 @@ export default function AuthVerifyPage() {
   const canSubmit = code.length === OTP_LENGTH && !submitting;
 
   return (
-    <AuthShell tone="consumer" portal="Customer app" onBack={() => router.back()}>
+    <AuthShell
+      tone="consumer"
+      portal="Customer app"
+      onBack={() => router.back()}
+      panel={{
+        eyebrow: 'Customer app',
+        headline: 'One quick step to secure your account.',
+        highlights: [
+          { icon: MessageSquare, text: 'A 6-digit code is sent to your phone' },
+          { icon: Timer, text: 'Codes expire in 5 minutes' },
+          { icon: ShieldCheck, text: 'Verifying keeps your orders and files safe' },
+        ],
+        copyright: 'Print anything, pick it up nearby',
+      }}
+    >
       <AuthHeader
+        icon={<Smartphone />}
         title="Verify Your Account"
         subtitle="We sent a verification code to your registered phone number."
       />

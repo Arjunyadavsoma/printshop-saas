@@ -200,7 +200,7 @@ export default function ShopLoginPage() {
 
       {/* Create Shop Account CTA */}
       <div className="au-form" style={{ paddingTop: 14 }}>
-        <AuthDivider label="don't have a shop account?" />
+        <AuthDivider label="Don't have a shop account?" />
         <Link href="/shop/register" className="au-btn au-btn-light" style={{ textDecoration: 'none' }}>
           <UserPlus className="size-4" aria-hidden="true" />
           Create Shop Account

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider } from '@/components/auth/auth-ui';
 import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
 import { isClerkEnabled } from '@/lib/clerk';
+import { UserPlus } from 'lucide-react';
 import { useApiClient } from '@/components/portal/use-api-client';
 
 /**
@@ -119,7 +120,7 @@ export default function AuthSignupPage() {
       }}
     >
       <AuthIllustration src="/auth/signup-hero.png" alt="A person holding printed papers" hideOnDesktop />
-      <AuthHeader title="Get Started" subtitle="Create your customer account to order prints and track them in one place." />
+      <AuthHeader icon={<UserPlus />} title="Get Started" subtitle="Create your customer account to order prints and track them in one place." />
 
       <form className="au-form" onSubmit={submit} noValidate>
         {error && <AuthBanner kind="error">{error}</AuthBanner>}

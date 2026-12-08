@@ -735,6 +735,7 @@ export default function ShopRegisterPage() {
                 <Field
                   id="address"
                   label="Address (optional)"
+                  required={false}
                   value={state.business.address}
                   onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, address: v } }))}
                   onBlur={() => markTouched('address')}
@@ -750,6 +751,7 @@ export default function ShopRegisterPage() {
                 <Field
                   id="city"
                   label="City (optional)"
+                  required={false}
                   value={state.business.city}
                   onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, city: v } }))}
                   onBlur={() => markTouched('city')}
@@ -760,6 +762,7 @@ export default function ShopRegisterPage() {
                 <Field
                   id="state"
                   label="State (optional)"
+                  required={false}
                   value={state.business.state}
                   onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, state: v } }))}
                   onBlur={() => markTouched('state')}
@@ -770,6 +773,7 @@ export default function ShopRegisterPage() {
                 <Field
                   id="pincode"
                   label="PIN code (optional)"
+                  required={false}
                   value={state.business.pincode}
                   onChange={(v) => setState((s) => ({ ...s, business: { ...s.business, pincode: v.replace(/\D/g, '').slice(0, 6) } }))}
                   onBlur={() => markTouched('pincode')}
@@ -1029,6 +1033,7 @@ function Field({
   disabled,
   autoComplete,
   trailing,
+  required = true,
 }: {
   id: string;
   label: string;
@@ -1043,10 +1048,13 @@ function Field({
   autoComplete?: string;
   /** Optional trailing control (e.g. password show/hide eye). */
   trailing?: React.ReactNode;
+  /** Renders the shared required-field asterisk (design-system convention).
+      Pass false for genuinely optional fields. */
+  required?: boolean;
 }) {
   return (
     <div className="au-field">
-      <label htmlFor={id} className="au-label">{label}</label>
+      <label htmlFor={id} className="au-label">{label}{required && <span className="req" aria-hidden="true">*</span>}</label>
       <div className={`au-input-wrap${trailing ? ' has-action' : ''}`}>
         <input
           id={id}

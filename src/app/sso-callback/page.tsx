@@ -1,5 +1,5 @@
-import Link from 'next/link';
 import { isClerkEnabled } from '@/lib/clerk';
+import { SsoNotConfigured } from './sso-not-configured';
 import { SsoCallbackClient } from './sso-callback-client';
 
 /**
@@ -22,7 +22,10 @@ import { SsoCallbackClient } from './sso-callback-client';
  *    without a <ClerkProvider> mounted. The root layout mounts the
  *    provider only when Clerk keys are set, so with keys unset (e.g. a
  *    fresh deploy before the Clerk account exists) this page renders
- *    an honest "not set up yet" message instead of crashing.
+ *    an honest "not set up yet" message instead of crashing. The
+ *    fallback markup lives in <SsoNotConfigured /> (a client component
+ *    — the shared auth shell's brand panel carries icon components,
+ *    which server components cannot pass across the boundary).
  *
  * The callback itself is <SsoCallbackClient /> (not the stock
  * <AuthenticateWithRedirectCallback />): the stock component renders
@@ -36,34 +39,7 @@ export const dynamic = 'force-dynamic';
 
 export default function SsoCallbackPage() {
   if (!isClerkEnabled()) {
-    return (
-      <div data-auth data-tone="shop" className="au-screen safe">
-        <div className="au-form-pane au-pane-solo">
-          <div className="au-col" style={{ justifyContent: 'center', textAlign: 'center' }}>
-            <div className="au-brand" style={{ justifyContent: 'center', paddingTop: 0 }}>
-              <span className="au-brand-mark" aria-hidden="true">P</span>
-              <div>
-                <p className="au-brand-name">Printelyx</p>
-                <p className="au-brand-portal">Google sign-in</p>
-              </div>
-            </div>
-            <div className="au-header" style={{ paddingTop: 24 }}>
-              <h1>Google sign-in isn&rsquo;t set up yet</h1>
-              <p>
-                Printelyx signs shops in with email for now. Use the email sign-in on
-                the login page instead.
-              </p>
-            </div>
-            <div className="au-form" style={{ paddingTop: 28 }}>
-              <Link href="/shop/login" className="au-btn" style={{ textDecoration: 'none' }}>
-                Back to sign in
-              </Link>
-            </div>
-            <div className="au-pane-foot">Printelyx · Secure sign-in</div>
-          </div>
-        </div>
-      </div>
-    );
+    return <SsoNotConfigured />;
   }
   return <SsoCallbackClient />;
 }

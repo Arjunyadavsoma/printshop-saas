@@ -30,6 +30,13 @@ export function LoginView() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
+    // Same submit-time validation pattern as the other login screens
+    // (admin/customer): the button is always active and an empty submit
+    // shows an actionable banner instead of a pre-disabled button.
+    if (!email.trim() || !password) {
+      setError('Enter your email and password to continue.');
+      return;
+    }
     setError(null);
     setBusy(true);
     try {
@@ -89,7 +96,7 @@ export function LoginView() {
           disabled={busy}
         />
 
-        <PrimaryAuthButton loading={busy} disabled={!email || !password} style={{ marginTop: 4 }}>
+        <PrimaryAuthButton loading={busy} style={{ marginTop: 4 }}>
           {busy ? 'Signing in…' : 'Sign in'}
         </PrimaryAuthButton>
 

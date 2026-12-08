@@ -7,6 +7,7 @@ import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, 
 import { useApiClient } from '@/components/portal/use-api-client';
 import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
 import { isClerkEnabled } from '@/lib/clerk';
+import { LogIn } from 'lucide-react';
 
 /**
  * SCREEN 5 — Welcome Back / Login (reference image 5).
@@ -118,7 +119,7 @@ export default function AuthLoginPage() {
       }}
     >
       <AuthIllustration src="/auth/login-hero.png" alt="A smartphone surrounded by floating documents" hideOnDesktop />
-      <AuthHeader title="Welcome Back" subtitle="Sign in to continue with Printelyx." />
+      <AuthHeader icon={<LogIn />} title="Welcome Back" subtitle="Sign in to continue with Printelyx." />
 
       <form className="au-form" onSubmit={submit} noValidate>
         {error && <AuthBanner kind="error">{error}</AuthBanner>}
@@ -182,14 +183,14 @@ export default function AuthLoginPage() {
           />
         )}
 
-        {/* Dedicated portal entries (existing pages, unchanged). */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <Link href="/shop/login" className="au-btn au-btn-light" style={{ textDecoration: 'none' }}>
-            Shopkeeper portal
-          </Link>
-          <Link href="/admin/login" className="au-btn au-btn-light" style={{ textDecoration: 'none' }}>
-            Admin login
-          </Link>
+        {/* Dedicated portal entries — compact secondary links (existing
+            pages, unchanged). Deliberately lightweight so they never
+            compete with the primary Sign In action. */}
+        <div className="au-portal-links" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap', padding: '2px 0' }}>
+          <span className="au-hint" style={{ padding: 0 }}>Also on Printelyx:</span>
+          <Link href="/shop/login" className="au-link">Shopkeeper portal</Link>
+          <span className="au-hint" style={{ padding: 0 }} aria-hidden="true">·</span>
+          <Link href="/admin/login" className="au-link">Admin login</Link>
         </div>
       </form>
 

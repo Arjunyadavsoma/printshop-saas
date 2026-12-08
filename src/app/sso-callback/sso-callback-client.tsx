@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useClerk, useUser } from '@clerk/nextjs';
+import { AuthShell, AuthHeader } from '@/components/auth/auth-ui';
+import { AlertCircle, Clock, ShieldCheck } from 'lucide-react';
 
 /**
  * Hardened OAuth callback.
@@ -84,57 +86,61 @@ export function SsoCallbackClient() {
 
   if (error) {
     return (
-      <div data-auth data-tone={tone} className="au-screen safe">
-        <div className="au-form-pane au-pane-solo">
-          <div className="au-col" style={{ justifyContent: 'center', textAlign: 'center' }}>
-            <div className="au-brand" style={{ justifyContent: 'center', paddingTop: 0 }}>
-              <span className="au-brand-mark" aria-hidden="true">P</span>
-              <div>
-                <p className="au-brand-name">Printelyx</p>
-                <p className="au-brand-portal">Google sign-in</p>
-              </div>
-            </div>
-            <div className="au-header" style={{ paddingTop: 24 }}>
-              <h1>Google sign-in didn&rsquo;t finish</h1>
-              <p>{error}</p>
-            </div>
-            <div className="au-form" style={{ paddingTop: 28 }}>
-              <a
-                href={afterOAuth === CUSTOMER_AFTER_OAUTH ? '/profile' : '/shop/login'}
-                className="au-btn"
-                style={{ textDecoration: 'none' }}
-              >
-                Back to sign in
-              </a>
-            </div>
-            <div className="au-pane-foot">Printelyx · Secure Google sign-in</div>
-          </div>
+      <AuthShell
+        tone={tone}
+        portal="Google sign-in"
+        panel={{
+          eyebrow: tone === 'consumer' ? 'Customer app' : 'For print shops',
+          headline: 'Secure Google sign-in for Printelyx.',
+          highlights: [
+            { icon: ShieldCheck, text: 'If Google keeps failing, email sign-in always works' },
+            { icon: Clock, text: 'You can retry Google sign-in at any time' },
+          ],
+          copyright: 'Secure sign-in',
+        }}
+      >
+        <AuthHeader
+          icon={<AlertCircle />}
+          title="Google sign-in didn&rsquo;t finish"
+          subtitle={error}
+        />
+        <div className="au-form">
+          <a
+            href={afterOAuth === CUSTOMER_AFTER_OAUTH ? '/profile' : '/shop/login'}
+            className="au-btn"
+            style={{ textDecoration: 'none' }}
+          >
+            Back to sign in
+          </a>
         </div>
-      </div>
+        <div className="au-pane-foot">Printelyx · Secure Google sign-in</div>
+      </AuthShell>
     );
   }
 
   return (
-    <div data-auth data-tone={tone} className="au-screen safe">
-      <div className="au-form-pane au-pane-solo">
-        <div className="au-col" style={{ justifyContent: 'center', textAlign: 'center' }}>
-          <div className="au-brand" style={{ justifyContent: 'center', paddingTop: 0 }}>
-            <span className="au-brand-mark" aria-hidden="true">P</span>
-            <div>
-              <p className="au-brand-name">Printelyx</p>
-              <p className="au-brand-portal">Google sign-in</p>
-            </div>
-          </div>
-          <div className="au-header" style={{ paddingTop: 24 }}>
-            <h1>Signing you in…</h1>
-            <p>Finishing your Google sign-in. This only takes a moment.</p>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'center', padding: '28px 0' }} aria-hidden="true">
-            <span className="au-spinner dark" />
-          </div>
-          <div className="au-pane-foot">Printelyx · Secure Google sign-in</div>
-        </div>
+    <AuthShell
+      tone={tone}
+      portal="Google sign-in"
+      panel={{
+        eyebrow: tone === 'consumer' ? 'Customer app' : 'For print shops',
+        headline: 'Secure Google sign-in for Printelyx.',
+        highlights: [
+          { icon: Clock, text: 'Finishing your Google sign-in — just a moment' },
+          { icon: ShieldCheck, text: 'You will be returned to Printelyx automatically' },
+        ],
+        copyright: 'Secure sign-in',
+      }}
+    >
+      <AuthHeader
+        icon={<Clock />}
+        title="Signing you in…"
+        subtitle="Finishing your Google sign-in. This only takes a moment."
+      />
+      <div style={{ display: 'flex', justifyContent: 'center', padding: '20px 0' }} aria-hidden="true">
+        <span className="au-spinner dark" />
       </div>
-    </div>
+      <div className="au-pane-foot">Printelyx · Secure Google sign-in</div>
+    </AuthShell>
   );
 }
