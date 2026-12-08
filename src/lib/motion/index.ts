@@ -22,12 +22,22 @@ export const MOTION = {
   durationStandard: 240,
   /** Progress transition duration (ms) — rings, bars, count-ups. */
   durationProgress: 480,
+  /** Fast interaction (ms) — icon morphs, small-control color snaps. */
+  durationFast: 150,
+  /** Emphasis transition (ms) — spotlight fades, one-shot emphasis. */
+  durationEmphasis: 320,
+  /** Complex entrance (ms) — directional step/view entries. */
+  durationEntrance: 400,
   /** Reduced-motion duration (ms). */
   durationReduced: 120,
   /** Gentle spring overshoot (Skylearn standard easing). */
   easeSpring: 'cubic-bezier(0.34, 1.56, 0.64, 1)',
-  /** Long-tail ease-out (progress fills). */
+  /** Long-tail ease-out (progress fills, entrances). */
   easeOutQuint: 'cubic-bezier(0.22, 1, 0.36, 1)',
+  /** Faster ease-in for exits. */
+  easeExit: 'cubic-bezier(0.4, 0, 1, 1)',
+  /** Button press scale (0.97–0.99 per motion spec). */
+  scalePress: 0.97,
 } as const;
 
 /** True while the user asks for reduced motion (live-updating). */
