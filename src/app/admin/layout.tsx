@@ -172,6 +172,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     onLogout: handleLogout,
     footerHref: '/',
     footerLabel: 'View storefront',
+    // Admin token scope (globals.css) — remaps the shared Square-UI
+    // utilities (bg-brand / text-brand / ring) from the consumer sky
+    // accent to the admin steel + violet identity.
+    className: 'admin-surface',
     children,
   };
 

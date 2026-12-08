@@ -5,9 +5,12 @@ import { HeroVisual } from './hero-visual';
 /**
  * HeroSection — the customer-first opening of the homepage.
  *
- * Desktop: two columns (copy left, product composition right).
+ * Desktop: two columns (copy left, the real /o/[token] tracking card right).
  * Mobile: single column — headline, description, both CTAs, then the
- * visual below the actions (per the responsive spec).
+ * product surface below the actions (per the responsive spec).
+ *
+ * The surface is flat white — no gradient washes, no decorative rings;
+ * separation comes from the product card's hairline border alone.
  *
  * Every claim is a real capability:
  *  - "Clear pricing" → per-page rates shown before checkout.
@@ -23,22 +26,11 @@ const TRUST_ITEMS: { icon: typeof IndianRupee; label: string }[] = [
 
 export function HeroSection() {
   return (
-    <section aria-labelledby="hero-heading" className="relative overflow-hidden">
-      {/* Soft blue page wash — the premium light-blue surface */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-gradient-to-b from-[var(--accent-tint)]/60 via-white to-white"
-      />
-      {/* Decorative concentric ring, far right */}
-      <div
-        aria-hidden="true"
-        className="absolute -right-40 -top-40 -z-10 size-[480px] rounded-full border-[64px] border-[var(--accent-tint)]/30"
-      />
-
+    <section aria-labelledby="hero-heading" className="bg-white">
       <div className="mx-auto grid w-full max-w-[1120px] items-center gap-12 px-4 pb-16 pt-12 sm:pt-16 lg:grid-cols-2 lg:gap-10 lg:px-8 lg:pb-24 lg:pt-20">
         {/* Copy column */}
         <div className="max-w-xl">
-          <p className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-tint)] bg-white/70 px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
+          <p className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-tint)] bg-white px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.08em] text-[var(--accent)]">
             <span className="size-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
             Local printing, made simple
           </p>
@@ -54,7 +46,7 @@ export function HeroSection() {
             <span className="text-[var(--accent)]">Without the hassle.</span>
           </h1>
 
-          <p className="mt-5 max-w-md text-[17px] leading-relaxed text-[var(--label-2)]">
+          <p className="mt-5 max-w-md text-[16px] leading-relaxed text-[var(--label-2)]">
             Find nearby print shops, upload your files, choose your print
             options and track every order in one place.
           </p>
@@ -63,7 +55,7 @@ export function HeroSection() {
           <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
             <Link
               href="/find-a-shop"
-              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-7 text-[17px] font-semibold text-[var(--on-accent)] shadow-[0_8px_20px_-6px_rgba(29,78,216,0.45)] transition-all hover:bg-[var(--accent-press)] hover:shadow-[0_10px_24px_-6px_rgba(29,78,216,0.5)] active:translate-y-px"
+              className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-7 text-[16px] font-semibold text-[var(--on-accent)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--accent-press)] active:translate-y-px"
             >
               <Search className="size-5" strokeWidth={2} aria-hidden="true" />
               Find a print shop
@@ -80,7 +72,7 @@ export function HeroSection() {
           {/* Trust indicators — real capabilities only */}
           <ul className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
             {TRUST_ITEMS.map(({ icon: Icon, label }) => (
-              <li key={label} className="flex items-center gap-2 text-[13.5px] font-medium text-[var(--label-2)]">
+              <li key={label} className="flex items-center gap-2 text-[14px] font-medium text-[var(--label-2)]">
                 <Icon className="size-4 text-[var(--accent)]" strokeWidth={2} aria-hidden="true" />
                 {label}
               </li>
@@ -88,7 +80,7 @@ export function HeroSection() {
           </ul>
         </div>
 
-        {/* Visual column */}
+        {/* Product column — the real order-tracking surface */}
         <div className="lg:pl-4">
           <HeroVisual />
         </div>

@@ -435,6 +435,43 @@
 }
 
 /* ════════════════════════════════════════════════════════════════════
+   ADMIN PORTAL SURFACE SCOPE
+   Applied on the /admin console wrapper (admin/layout.tsx → AppShell).
+   The admin identity is the steel foundation + CONTROLLED violet
+   accents (P-mark, active nav, links, focus rings — per
+   PRINTELYX_DESIGN_SYSTEM.md §1). Without this scope the shared
+   Square-UI utilities (bg-brand, text-brand, bg-brand-soft, ring) would
+   resolve to the CONSUMER sky accent (#1D4ED8) — leaking the
+   marketplace voice into the control plane. Remaps the accent family to
+   violet and the neutrals/ground to the steel family (same tokens the
+   shopkeeper portal uses; the admin portal is the denser sibling).
+   Cards render as white content surfaces on the light steel ground.
+   Like .shop-surface, the cascade pins these on the wrapper so dark-mode
+   :root values do not leak into admin surfaces (portal tables are
+   light-first by design — audit A4). Never apply outside /admin.
+   ════════════════════════════════════════════════════════════════════ */
+.admin-surface {
+  /* Accent family — controlled violet */
+  --accent: var(--shop-accent);
+  --accent-press: var(--shop-accent-press);
+  --accent-tint: var(--shop-accent-soft);
+  --accent-tint-text: var(--shop-accent);
+  --on-accent: #ffffff;
+
+  /* Neutral family — steel foundation */
+  --label: var(--shop-ink);
+  --label-2: var(--shop-ink-2);
+  --label-3: var(--shop-ink-3);
+  --hairline: var(--shop-border);
+  --track: var(--shop-border);
+  --surface: var(--shop-surface);   /* cards & panels → white */
+  --surface-elevated: #ffffff;      /* dialogs, popovers stay white */
+  --sunken: #F1F5F9;                /* inset wells stay sunk */
+  --fill: #F1F5F9;                  /* fill-style inputs read as wells */
+  --ground: var(--shop-bg);         /* page ground → light steel */
+}
+
+/* ════════════════════════════════════════════════════════════════════
    DARK MODE
    Layered surfaces from ~#000 to ~#1C1C1E (not flat grey slabs).
    AA re-verified. Dots and colour gradient still obvious.

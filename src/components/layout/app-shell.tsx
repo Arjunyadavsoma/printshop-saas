@@ -24,6 +24,10 @@ export interface AppShellProps {
   /** Footer link (e.g. "View storefront"). */
   footerHref?: string;
   footerLabel?: string;
+  /** Extra classes for the shell root (e.g. a token-scope class such as
+   * `admin-surface` — applied to the root AND the portaled mobile drawer so
+   * CSS custom properties reach both). */
+  className?: string;
   children: ReactNode;
 }
 
@@ -52,13 +56,14 @@ export function AppShell({
   onLogout,
   footerHref,
   footerLabel,
+  className,
   children,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
-    <div className="flex min-h-screen flex-col bg-page">
+    <div className={cn('flex min-h-screen flex-col bg-page', className)}>
       {/* Desktop sidebar (fixed) */}
       <div className="hidden lg:block">
         <AppSidebar
@@ -74,9 +79,11 @@ export function AppShell({
         />
       </div>
 
-      {/* Mobile drawer */}
+      {/* Mobile drawer — the surface class is repeated here because Radix
+          portals the sheet to <body>, escaping the wrapper's CSS variable
+          cascade (nav active states would otherwise lose the portal tokens). */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-72 p-0">
+        <SheetContent side="left" className={cn('w-72 p-0', className)}>
           <SheetTitle className="sr-only">{brandName} navigation</SheetTitle>
           <SheetDescription className="sr-only">Primary navigation menu</SheetDescription>
           <AppSidebar

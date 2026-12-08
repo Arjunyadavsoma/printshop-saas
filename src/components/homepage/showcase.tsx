@@ -1,54 +1,89 @@
+import { Check, ChevronRight, Search } from 'lucide-react';
+import type { ReactNode } from 'react';
+
 /**
- * ProductShowcase — three alternating feature rows showing the real
- * customer journey, each with an accurate CSS miniature of the actual
- * product UI (same tokens, same structure):
+ * ProductShowcase — three compact, honest vignettes of the real product
+ * surfaces, each rebuilt from the actual class vocabulary of the live
+ * screens (no device chrome, no tilted frames, no gradient backdrops):
  *
- *  1. Discover    — shop cards with distance, open status, per-page rates.
- *  2. Configure   — uploaded file card, B&W / Colour / Mix presets,
- *                   per-page selection tiles, live total (the real flow
- *                   from /s/[shopSlug]).
- *  3. Track       — the real dot timeline (Placed → Paid → Printing →
- *                   Ready) with pickup code, from /track.
+ *  1. Find a shop  — the /find-a-shop result rows: search field, avatar
+ *     tile, bold name, "0.8 km · MG Road", "Open now · B&W ₹2 · Colour ₹8".
+ *  2. Print settings — the /s/[shopSlug] studio: file header, the real
+ *     Black & White / Colour / Mixed mode selector, page tiles and the
+ *     itemised price lines from PriceBreakdown.
+ *  3. Track — the /o/[token] timeline in its "ready" state, with the
+ *     pickup code tiles.
  *
- * Server-rendered, aria-hidden miniatures with visible captions — nothing
- * here invents capabilities the product does not have.
+ * All three vignettes describe the SAME sample order the hero tracks
+ * (PX-2481, project-report.pdf, 22 B&W + 2 colour pages = ₹60), so the
+ * page tells one coherent story. Mocks are aria-hidden; every caption is
+ * visible, honest text. Server-rendered, zero client JS.
  */
 
-function DiscoverMock() {
+/** Stepper node from clear/app-ui TimelineStepIcon. */
+function StepIcon({ status }: { status: 'done' | 'current' }) {
+  if (status === 'done') {
+    return (
+      <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]">
+        <Check className="size-3.5 text-white" strokeWidth={3} />
+      </span>
+    );
+  }
   return (
-    <div className="space-y-2.5" aria-hidden="true">
-      {[
-        { initial: 'S', name: 'Sri Sai Xerox', dist: '0.8 km', tags: ['Open now', 'B&W ₹2', 'Colour ₹8'] },
-        { initial: 'C', name: 'City Print Point', dist: '1.4 km', tags: ['Open now', 'B&W ₹3'] },
-        { initial: 'A', name: 'Anand Digitals', dist: '2.1 km', tags: ['B&W ₹2', 'Binding'] },
-      ].map((s) => (
-        <div
-          key={s.name}
-          className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-white p-3.5"
-        >
-          <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] font-display text-[15px] font-bold text-[var(--accent)]">
-            {s.initial}
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="truncate text-[14px] font-semibold text-[var(--label)]">{s.name}</p>
-              <span className="shrink-0 text-[11px] font-medium text-[var(--label-3)]">{s.dist}</span>
-            </div>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {s.tags.map((t) => (
-                <span
-                  key={t}
-                  className={[
-                    'rounded-full px-2 py-0.5 text-[10px] font-semibold',
-                    t === 'Open now'
-                      ? 'bg-[#DCFCE7] text-[#166534]'
-                      : 'border border-[var(--hairline)] text-[var(--label-2)]',
-                  ].join(' ')}
-                >
-                  {t}
-                </span>
-              ))}
-            </div>
+    <span className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-[var(--accent)] bg-white ring-[3px] ring-[var(--accent-tint)]">
+      <span className="size-2 rounded-full bg-[var(--accent)]" />
+    </span>
+  );
+}
+
+/** 1 — the /find-a-shop list: search field + two result rows. */
+function DiscoverVignette() {
+  const shops = [
+    {
+      initial: 'S',
+      name: 'Sri Sai Xerox',
+      address: '0.8 km · MG Road, near bus stand',
+      open: true,
+      rest: 'B&W ₹2 · Colour ₹8',
+    },
+    {
+      initial: 'C',
+      name: 'City Print Point',
+      address: '1.4 km · Station Road, market complex',
+      open: false,
+      rest: 'B&W ₹3 · Colour ₹10 · Binding',
+    },
+  ];
+  return (
+    <div className="overflow-hidden rounded-[16px] border border-[var(--hairline)] bg-white" aria-hidden="true">
+      <div className="border-b border-[var(--hairline)] p-3">
+        <div className="flex min-h-[44px] items-center gap-2 rounded-[12px] border border-[var(--hairline)] bg-[var(--fill)] px-3">
+          <Search className="size-4 text-[var(--label-3)]" strokeWidth={2} />
+          <span className="text-[14px] text-[var(--label-2)]">Search print shops near you</span>
+        </div>
+      </div>
+      {shops.map((shop, i) => (
+        <div key={shop.name} className={i > 0 ? 'border-t border-[var(--hairline)]' : ''}>
+          <div className="flex w-full items-center gap-3.5 px-4 py-3.5">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent-tint)] text-[17px] font-bold text-[var(--accent-tint-text)]">
+              {shop.initial}
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-[15px] font-bold leading-tight text-[var(--label)]">
+                {shop.name}
+              </span>
+              <span className="truncate text-[13px] leading-tight text-[var(--label-2)]">
+                {shop.address}
+              </span>
+              <span className="mt-0.5 truncate text-[13px] leading-tight text-[var(--label-2)]">
+                {shop.open && (
+                  <span className="font-semibold text-[var(--label)]">Open now</span>
+                )}
+                {shop.open ? ' · ' : ''}
+                {shop.rest}
+              </span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-[var(--label-3)]" strokeWidth={2} />
           </div>
         </div>
       ))}
@@ -56,167 +91,157 @@ function DiscoverMock() {
   );
 }
 
-function ConfigureMock() {
+/** 2 — the /s/[shopSlug] print settings: file, mode selector, pages, price. */
+function ConfigureVignette() {
+  const modes = [
+    { label: 'Black & White', desc: 'All pages in B&W', selected: false },
+    { label: 'Colour', desc: 'All pages in colour', selected: false },
+    { label: 'Mixed', desc: 'Pick colour pages', selected: true },
+  ];
+  const colourPages = [3, 7];
   return (
-    <div className="rounded-2xl border border-[var(--hairline)] bg-white p-4 sm:p-5" aria-hidden="true">
-      {/* Uploaded file card */}
-      <div className="flex items-center gap-3 rounded-xl border border-[var(--hairline)] bg-[var(--fill)] p-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-white shadow-sm">
-          <svg className="size-5 text-[#DC2626]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-            <path d="M14 2v6h6" />
-          </svg>
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13.5px] font-semibold text-[var(--label)]">project-report.pdf</p>
-          <p className="text-[11px] text-[var(--label-2)]">24 pages · preview ready</p>
-        </div>
+    <div className="rounded-[16px] border border-[var(--hairline)] bg-white p-4" aria-hidden="true">
+      {/* File header — the real studio file panel */}
+      <div>
+        <p className="truncate text-[16px] font-semibold text-[var(--label)]">project-report.pdf</p>
+        <p className="mt-0.5 text-[13px] text-[var(--label-2)]">24 pages · 1.2 MB</p>
       </div>
 
-      {/* Print-mode presets (the real B&W / Colour / Mix presets) */}
-      <div className="mt-3 grid grid-cols-3 gap-2">
-        <span className="rounded-lg bg-[var(--accent)] px-2 py-2 text-center text-[12px] font-semibold text-[var(--on-accent)]">
-          B&amp;W
-        </span>
-        <span className="rounded-lg border border-[var(--hairline)] bg-white px-2 py-2 text-center text-[12px] font-semibold text-[var(--label-2)]">
-          Colour
-        </span>
-        <span className="rounded-lg border border-[var(--hairline)] bg-white px-2 py-2 text-center text-[12px] font-semibold text-[var(--label-2)]">
-          Mix
-        </span>
-      </div>
-
-      {/* Page tiles — a few colour, rest B&W (the Mix flow). The colour
-          pages must match the caption below: 2, 3, 6 and 10. */}
-      <div className="mt-3 grid grid-cols-8 gap-1.5">
-        {Array.from({ length: 16 }, (_, i) => (
+      {/* Print mode selector — the real three-mode panel, Mixed selected */}
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        {modes.map((m) => (
           <span
-            key={i}
+            key={m.label}
             className={[
-              'flex h-7 items-center justify-center rounded-md text-[9px] font-semibold',
-              [2, 3, 6, 10].includes(i + 1)
-                ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
-                : 'bg-[var(--fill)] text-[var(--label-2)]',
+              'flex flex-col items-start rounded-[10px] border px-3 py-2.5',
+              m.selected ? 'border-[var(--accent)] bg-[var(--accent-tint)]' : 'border-[var(--hairline)] bg-[var(--surface)]',
             ].join(' ')}
           >
-            {i + 1}
+            <span
+              className={[
+                'text-[14px] font-semibold',
+                m.selected ? 'text-[var(--accent-tint-text)]' : 'text-[var(--label)]',
+              ].join(' ')}
+            >
+              {m.label}
+            </span>
+            <span className="mt-0.5 text-[11px] text-[var(--label-2)]">{m.desc}</span>
           </span>
         ))}
       </div>
-      <p className="mt-2 text-[10.5px] text-[var(--label-3)]">Colour pages 2, 3, 6, 10 — rest black &amp; white</p>
 
-      {/* Live total (the real PriceBar pattern) */}
-      <div className="mt-4 flex items-center justify-between rounded-xl border border-[var(--accent-tint)] bg-[var(--accent-tint)]/50 px-4 py-3">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--label-2)]">Total</p>
-          <p className="font-display text-[20px] font-bold tabular-nums text-[var(--label)]">₹58</p>
-        </div>
-        <span className="rounded-full bg-[var(--accent)] px-4 py-2 text-[12.5px] font-semibold text-[var(--on-accent)]">
-          Pay by UPI
-        </span>
+      {/* Page tiles — pages 3 and 7 in colour, rest B&W */}
+      <div className="mt-4 grid grid-cols-6 gap-1.5">
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((page) => (
+          <span
+            key={page}
+            className={[
+              'flex h-8 items-center justify-center rounded-[8px] text-[12px] font-semibold tabular-nums',
+              colourPages.includes(page)
+                ? 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
+                : 'bg-[var(--fill)] text-[var(--label-2)]',
+            ].join(' ')}
+          >
+            {page}
+          </span>
+        ))}
       </div>
+      <p className="mt-2 text-[12px] text-[var(--label-2)]">
+        Pages 3 and 7 in colour · 22 of 24 pages print B&W
+      </p>
+
+      {/* Price lines — the real PriceBreakdown expanded rows */}
+      <dl className="mt-4 space-y-2 border-t border-[var(--hairline)] pt-3">
+        <div className="flex items-baseline justify-between gap-4">
+          <dt className="text-[14px] text-[var(--label-2)]">22 B&W pages (₹2 each)</dt>
+          <dd className="text-[14px] font-medium tabular-nums text-[var(--label)]">₹44</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4">
+          <dt className="text-[14px] text-[var(--label-2)]">2 colour pages (₹8 each)</dt>
+          <dd className="text-[14px] font-medium tabular-nums text-[var(--label)]">₹16</dd>
+        </div>
+        <div className="flex items-baseline justify-between gap-4 border-t border-[var(--hairline)] pt-2.5">
+          <dt className="text-[14px] font-semibold text-[var(--label)]">Total</dt>
+          <dd className="text-[18px] font-bold tabular-nums text-[var(--label)]">₹60</dd>
+        </div>
+      </dl>
     </div>
   );
 }
 
-function TrackMock() {
+/** 3 — the /o/[token] timeline in its "ready" state. */
+function TrackVignette() {
   const steps = [
-    { label: 'Order placed', time: '10:02', status: 'done' },
-    { label: 'Paid · UPI to shop', time: '10:02', status: 'done' },
-    { label: 'Printing', time: '10:14', status: 'current' },
-    { label: 'Ready for pickup', time: '—', status: 'future' },
+    { label: 'Order placed', time: '10:02', status: 'done' as const },
+    { label: 'Paid · UPI to shop', time: '10:02', status: 'done' as const },
+    { label: 'Printing', time: '10:14', status: 'done' as const },
+    { label: 'Ready for pickup', time: '10:31', status: 'current' as const },
   ];
   return (
-    <div className="rounded-2xl border border-[var(--hairline)] bg-white p-4 sm:p-5" aria-hidden="true">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--label-3)]">Order PX-2481</p>
-          <p className="mt-0.5 font-display text-[16px] font-bold text-[var(--label)]">Being printed now</p>
-        </div>
-        <span className="rounded-full bg-[var(--accent-tint)] px-3 py-1 text-[11px] font-semibold text-[var(--accent)]">
-          2 of 4 steps
+    <div className="rounded-[16px] border border-[var(--hairline)] bg-white p-4" aria-hidden="true">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--label-2)]">
+          Order PX-2481
+        </p>
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--leaf-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--success-text)]">
+          Ready
         </span>
       </div>
+      <p className="mt-1.5 text-[16px] font-bold text-[var(--label)]">Ready for pickup</p>
+      <p className="mt-0.5 text-[13px] text-[var(--label-2)]">Show your pickup code at the counter.</p>
 
-      <ol className="mt-4">
-        {steps.map((step, i, arr) => (
-          <li key={step.label} className="flex gap-3">
-            <span className="flex flex-col items-center">
-              <span
-                className={[
-                  'mt-1 size-3 rounded-full',
-                  step.status === 'done'
-                    ? 'bg-[var(--success)]'
-                    : step.status === 'current'
-                      ? 'bg-[var(--accent)] ring-[3px] ring-[var(--accent-tint)]'
-                      : 'border border-[var(--hairline)] bg-white',
-                ].join(' ')}
-              />
-              {i < arr.length - 1 && (
-                <span
-                  className={[
-                    'my-1 w-px flex-1',
-                    step.status === 'done' ? 'bg-[var(--success)]' : 'bg-[var(--hairline)]',
-                  ].join(' ')}
-                />
-              )}
-            </span>
-            <span className="flex flex-1 items-baseline justify-between pb-4">
-              <span
-                className={[
-                  'text-[13.5px]',
-                  step.status === 'future'
-                    ? 'text-[var(--label-3)]'
-                    : 'font-medium text-[var(--label)]',
-                ].join(' ')}
-              >
-                {step.label}
+      <div className="mt-3">
+        {steps.map((step, i) => (
+          <div key={step.label}>
+            {i > 0 && <div className="ml-[11px] h-3.5 w-[2px] rounded bg-[var(--accent)]" />}
+            <div className="flex items-center justify-between gap-3 py-1">
+              <span className="flex items-center gap-3">
+                <StepIcon status={step.status} />
+                <span className="text-[14px] font-semibold text-[var(--label)]">{step.label}</span>
               </span>
-              <span className="text-[11px] tabular-nums text-[var(--label-3)]">{step.time}</span>
-            </span>
-          </li>
+              <span className="shrink-0 text-[12px] tabular-nums text-[var(--label-2)]">{step.time}</span>
+            </div>
+          </div>
         ))}
-      </ol>
+      </div>
 
-      <div className="flex items-center justify-between rounded-xl border border-dashed border-[var(--accent-tint)] bg-[var(--accent-tint)]/40 px-4 py-2.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent)]">Pickup code</p>
-        <p className="font-display text-[18px] font-bold tracking-[0.2em] text-[var(--accent)]">4829</p>
+      <div className="mt-3 flex items-center justify-between rounded-[12px] bg-[var(--surface)] px-3 py-2.5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--label-2)]">
+          Pickup code
+        </p>
+        <div className="flex gap-1.5">
+          {['4', '8', '2', '9'].map((digit, i) => (
+            <span
+              key={`${digit}-${i}`}
+              className="flex size-9 items-center justify-center rounded-[10px] bg-[var(--fill)] text-[18px] font-bold tabular-nums text-[var(--label)]"
+            >
+              {digit}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );
 }
 
-const ROWS: {
-  id: string;
-  kicker: string;
-  title: string;
-  body: string;
-  points: string[];
-  mock: React.ReactNode;
-}[] = [
+const VIGNETTES: { id: string; title: string; mock: ReactNode; caption: string }[] = [
   {
     id: 'discover',
-    kicker: 'Discover',
-    title: 'Shops near you, compared in seconds',
-    body: 'Allow location or search by name — every shop shows its live open status, distance, services and starting per-page price before you commit to anything.',
-    points: ['Open-now filter', 'Service chips: B&W, colour, scanning, binding', 'Distance and wait times'],
-    mock: <DiscoverMock />,
+    title: 'Find a shop',
+    mock: <DiscoverVignette />,
+    caption: 'Live open status, distance and per-page rates on every result — before you commit to anything.',
   },
   {
     id: 'configure',
-    kicker: 'Configure',
-    title: 'Your file, your pages, your price',
-    body: 'Upload PDFs, Word, PowerPoint or Excel documents, then choose black-and-white, colour, or mix mode with per-page colour selection. The total updates with every change.',
-    points: ['PDF · DOCX · PPTX · XLSX · images', 'Per-page colour selection', 'Exact total before payment'],
-    mock: <ConfigureMock />,
+    title: 'Choose your settings',
+    mock: <ConfigureVignette />,
+    caption: 'Black & white, colour or mixed per page — the exact total updates with every change.',
   },
   {
     id: 'track',
-    kicker: 'Track',
-    title: 'From "printing" to "ready" — you know',
-    body: 'Every order tracks through placed, paid, printing and ready for pickup. When it is done, show your pickup code at the counter and collect your documents.',
-    points: ['Live status timeline', 'Pickup code on every order', 'Pay the shop directly by UPI'],
-    mock: <TrackMock />,
+    title: 'Track your order',
+    mock: <TrackVignette />,
+    caption: 'Every step is timestamped. When it is ready, show your pickup code at the counter.',
   },
 ];
 
@@ -230,56 +255,36 @@ export function ProductShowcase() {
           </p>
           <h2
             id="showcase-heading"
-            className="mt-2 font-display text-[28px] font-bold tracking-[-0.01em] text-[var(--label)] sm:text-[34px]"
+            className="mt-2 font-display text-[28px] font-bold tracking-[-0.01em] text-[var(--label)]"
           >
             See how ordering works
           </h2>
+          <p className="mt-3 text-[16px] leading-relaxed text-[var(--label-2)]">
+            The real screens, end to end — from the shop list to the counter.
+          </p>
         </div>
 
-        <div className="mt-12 space-y-14 sm:space-y-16 md:mt-16">
-          {ROWS.map((row, i) => (
-            <article
-              key={row.id}
-              className="grid items-center gap-8 md:grid-cols-2 md:gap-12"
-            >
-              {/* Copy column — alternates left/right on desktop */}
-              <div className={i % 2 === 1 ? 'md:order-2' : undefined}>
-                <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
-                  {row.kicker}
-                </p>
-                <h3 className="mt-2 font-display text-[22px] font-bold tracking-[-0.01em] text-[var(--label)] sm:text-[26px]">
-                  {row.title}
-                </h3>
-                <p className="mt-3 text-[15.5px] leading-relaxed text-[var(--label-2)]">{row.body}</p>
-                <ul className="mt-4 space-y-2">
-                  {row.points.map((point) => (
-                    <li key={point} className="flex items-start gap-2.5 text-[14.5px] text-[var(--label-2)]">
-                      <span
-                        className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[var(--accent)]"
-                        aria-hidden="true"
-                      />
-                      {point}
-                    </li>
-                  ))}
-                </ul>
-                <p className="mt-4 text-[11.5px] text-[var(--label-3)]">
-                  Screens are illustrative — sample data, not real orders.
-                </p>
-              </div>
-
-              {/* Mock column */}
-              <div className={i % 2 === 1 ? 'md:order-1' : undefined}>
-                <div className="relative">
-                  <div
-                    aria-hidden="true"
-                    className="absolute -inset-4 -z-10 rounded-[28px] bg-gradient-to-br from-[var(--accent-tint)]/50 to-transparent"
-                  />
-                  {row.mock}
-                </div>
-              </div>
+        <div className="mt-10 grid gap-8 sm:mt-12 md:grid-cols-3 md:gap-6 lg:gap-8">
+          {VIGNETTES.map((vignette, i) => (
+            <article key={vignette.id} aria-labelledby={`showcase-${vignette.id}-heading`}>
+              <h3
+                id={`showcase-${vignette.id}-heading`}
+                className="flex items-baseline gap-2 font-display text-[16px] font-bold text-[var(--label)]"
+              >
+                <span className="text-[13px] font-bold text-[var(--accent)]">
+                  {String(i + 1).padStart(2, '0')}
+                </span>
+                {vignette.title}
+              </h3>
+              <div className="mt-3">{vignette.mock}</div>
+              <p className="mt-3 text-[14px] leading-relaxed text-[var(--label-2)]">{vignette.caption}</p>
             </article>
           ))}
         </div>
+
+        <p className="mt-10 text-[12px] text-[var(--label-3)]">
+          Sample data — illustrative previews of the live screens, not real orders.
+        </p>
       </div>
     </section>
   );

@@ -41,9 +41,17 @@ const DEFAULT_ROUTE_LABELS: Record<string, string> = {
   '/shop/settings': 'Settings',
   '/admin': 'Overview',
   '/admin/analytics': 'Analytics',
+  '/admin/analytics/subscriptions': 'Subscription Analytics',
+  '/admin/audit': 'Audit Logs',
+  '/admin/fleet': 'Devices & Printers',
   '/admin/monitoring': 'Monitoring',
   '/admin/orders': 'Orders',
+  '/admin/plans': 'Plans',
+  '/admin/promotions': 'Promotions',
+  '/admin/settings': 'Settings',
   '/admin/shops': 'Shops',
+  '/admin/subscriptions': 'Subscribers',
+  '/admin/users': 'Users & Roles',
 };
 
 function deriveTitle(pathname: string): string {
@@ -89,7 +97,10 @@ export function TopBar({
                 <span key={i} className="flex min-w-0 items-center gap-1">
                   {i > 0 && <Slash className="size-3 shrink-0 text-muted-foreground/60" aria-hidden="true" />}
                   {c.href ? (
-                    <Link href={c.href} className="truncate hover:text-foreground">
+                    <Link
+                      href={c.href}
+                      className="truncate rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    >
                       {c.label}
                     </Link>
                   ) : (

@@ -149,10 +149,13 @@ export default function AdminShopDetailPage() {
     <div className="space-y-6">
       <PageHeader
         title={loading || !data ? 'Shop detail' : data.shop.name}
-        description="Shop detail"
+        description="Profile, pricing configuration, print-agents, and orders."
         breadcrumbs={
           <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Link href="/admin/shops" className="hover:text-foreground">
+            <Link
+              href="/admin/shops"
+              className="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
               Shops
             </Link>
             <span aria-hidden="true">/</span>

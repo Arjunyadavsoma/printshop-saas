@@ -220,7 +220,10 @@ export default function AdminShopsPage() {
                   {pageItems.map((s) => (
                     <TableRow key={s.id} className="cursor-pointer hover:bg-surface-elevated">
                       <TableCell>
-                        <Link href={`/admin/shops/${s.id}`} className="block">
+                        <Link
+                          href={`/admin/shops/${s.id}`}
+                          className="block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        >
                           <div className="font-medium text-brand hover:underline">
                             {s.name}
                           </div>
@@ -228,12 +231,18 @@ export default function AdminShopsPage() {
                         </Link>
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
-                        <Link href={`/admin/shops/${s.id}`} className="block">
+                        <Link
+                          href={`/admin/shops/${s.id}`}
+                          className="block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        >
                           <span className="font-mono text-xs">{s.slug}</span>
                         </Link>
                       </TableCell>
                       <TableCell className="hidden lg:table-cell">
-                        <Link href={`/admin/shops/${s.id}`} className="block">
+                        <Link
+                          href={`/admin/shops/${s.id}`}
+                          className="block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        >
                           <span className="font-mono text-xs text-muted-foreground">
                             {s.ownerEmail}
                           </span>
@@ -246,7 +255,10 @@ export default function AdminShopsPage() {
                         {inr(s.stats.paidSalesPaise)}
                       </TableCell>
                       <TableCell>
-                        <Link href={`/admin/shops/${s.id}`} className="block">
+                        <Link
+                          href={`/admin/shops/${s.id}`}
+                          className="block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        >
                           <StatusIndicator
                             variant={s.isActive ? 'success' : 'neutral'}
                             label={s.isActive ? 'Active' : 'Inactive'}
@@ -257,7 +269,10 @@ export default function AdminShopsPage() {
                         {formatDate(s.createdAt)}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
-                        <Link href={`/admin/shops/${s.id}`} className="block">
+                        <Link
+                          href={`/admin/shops/${s.id}`}
+                          className="block rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        >
                           <div className="flex items-center gap-1.5 text-xs">
                             {s.stats.agentsOnline > 0 ? (
                               <Wifi className="size-3.5 text-success" aria-hidden="true" />

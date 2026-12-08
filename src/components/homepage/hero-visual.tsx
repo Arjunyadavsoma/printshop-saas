@@ -1,182 +1,213 @@
+import { Check, CheckCircle2, ChevronRight, FileText, MapPin } from 'lucide-react';
+
 /**
- * HeroVisual — an honest, crisp product composition for the hero.
+ * HeroVisual — ONE honest product surface: the order-tracking screen from
+ * /o/[token], rebuilt at real scale from the exact class vocabulary of the
+ * live interface:
  *
- * Instead of a stock photo or an AI-generated image (which always renders
- * garbled pseudo-text), this is a real HTML/CSS miniature of the actual
- * product surfaces, built with the same Clear design tokens the app uses:
+ *  - top row: "Orders" back link + order number (tabular numerals)
+ *  - status headline + sub ("Printing now / Most orders are ready in
+ *    10–20 minutes.") — the real statusHeadline strings
+ *  - a status pill in the platform vocabulary (accent tint + sky-deep text
+ *    for "printing"; leaf soft + deep leaf text for "ready")
+ *  - the 4-step timeline (Order placed → Paid · UPI to shop → Printing →
+ *    Ready for pickup) with the real stepper nodes: done = filled accent
+ *    circle with a check, current = accent ring, future = gray outline
+ *  - details rows: shop row + file row with the real config line
+ *    ("24 pages · 1 copy · Mixed · A4")
+ *  - price row ("Total ₹60") with the paid-by-UPI confirmation in leaf green
+ *  - pickup code: 44px digit tiles + "Show this code at the counter"
  *
- *  - A browser window showing the shop-discovery screen (search bar,
- *    shop cards with distance / open status / service chips / per-page
- *    pricing — the exact structure of the real ShopCard).
- *  - A phone showing the order-tracking screen (the real dot timeline:
- *    Placed → Paid → Printing → Ready → Collected, plus pickup code).
- *
- * Sample shop names and numbers are illustrative; the caption says so.
- * The whole composition is aria-hidden (it duplicates content that is
- * already available as text) and rendered server-side — zero client JS,
- * zero image payload, sharp at every pixel density.
+ * One surface, one hairline border, one card shadow. No rotation, no
+ * backdrop blur, no floating stack. Server-rendered — zero client JS, zero
+ * image payload. The sample order (PX-2481, project-report.pdf, 22 B&W +
+ * 2 colour pages = ₹60) is the same order the showcase section configures,
+ * so the page tells one coherent story. The mock is aria-hidden; the
+ * visible caption discloses the sample data.
  */
+
+/** The pill pair from clear/status-pill (printing + ready states). */
+function Pill({ tone, children }: { tone: 'printing' | 'ready'; children: string }) {
+  return (
+    <span
+      className={[
+        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5',
+        'text-xs font-semibold whitespace-nowrap',
+        tone === 'printing'
+          ? 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
+          : 'bg-[var(--leaf-soft)] text-[var(--success-text)]',
+      ].join(' ')}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** The stepper node from clear/app-ui TimelineStepIcon. */
+function StepIcon({ status }: { status: 'done' | 'current' | 'future' }) {
+  if (status === 'done') {
+    return (
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[var(--accent)]">
+        <Check className="size-4 text-white" strokeWidth={3} />
+      </span>
+    );
+  }
+  if (status === 'current') {
+    return (
+      <span className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-[var(--accent)] bg-white ring-4 ring-[var(--accent-tint)]">
+        <span className="size-2.5 rounded-full bg-[var(--accent)]" />
+      </span>
+    );
+  }
+  return (
+    <span className="flex size-7 shrink-0 items-center justify-center rounded-full border-2 border-[var(--track)] bg-white" />
+  );
+}
+
+/** One timeline step + its connector, mirroring the /o/[token] timeline card. */
+const STEPS: { label: string; time: string; status: 'done' | 'current' | 'future' }[] = [
+  { label: 'Order placed', time: '10:02', status: 'done' },
+  { label: 'Paid · UPI to shop', time: '10:02', status: 'done' },
+  { label: 'Printing', time: '10:14', status: 'current' },
+  { label: 'Ready for pickup', time: '—', status: 'future' },
+];
 
 export function HeroVisual() {
   return (
-    <figure className="relative mx-auto w-full max-w-[520px]">
-      {/* Ambient light-blue wash behind the composition */}
+    <figure className="mx-auto w-full max-w-[440px]">
       <div
         aria-hidden="true"
-        className="absolute -inset-6 -z-10 rounded-[32px] bg-gradient-to-br from-[var(--accent-tint)] via-white to-white"
-      />
-
-      {/* Composition wrapper — on sm+ the phone peeks out from BEHIND the
-          browser card's bottom-right corner (card on top, so no card content
-          is ever covered); on mobile it stacks below, fully visible. */}
-      <div className="relative">
-      {/* Browser window — shop discovery (above the phone in z-order) */}
-      <div className="relative z-[2] overflow-hidden rounded-2xl border border-[var(--hairline)] bg-white shadow-[0_12px_40px_-12px_rgba(29,78,216,0.18)]">
-        {/* Chrome bar */}
-        <div className="flex items-center gap-2 border-b border-[var(--hairline)] bg-[var(--fill)] px-4 py-2.5">
-          <span className="flex gap-1.5" aria-hidden="true">
-            <span className="size-2.5 rounded-full bg-[#CBD5E1]" />
-            <span className="size-2.5 rounded-full bg-[#CBD5E1]" />
-            <span className="size-2.5 rounded-full bg-[#CBD5E1]" />
-          </span>
-          <span className="mx-auto flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[11px] font-medium text-[var(--label-3)]">
-            printelyx.cc.cd/find-a-shop
-          </span>
-        </div>
-
-        <div className="p-4 sm:p-5" aria-hidden="true">
-          {/* Search bar */}
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--hairline)] bg-[var(--fill)] px-3 py-2.5">
-            <svg className="size-4 text-[var(--label-3)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <span className="text-[13px] text-[var(--label-2)]">Search print shops near you…</span>
-            <span className="ml-auto rounded-md bg-[var(--accent-tint)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--accent)]">
-              Near me
-            </span>
-          </div>
-
-          {/* Shop card 1 */}
-          <div className="mt-3 rounded-xl border border-[var(--hairline)] bg-white p-3.5">
-            <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] font-display text-[15px] font-bold text-[var(--accent)]">
-                S
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="truncate text-[14px] font-semibold text-[var(--label)]">Sri Sai Xerox</p>
-                  <span className="shrink-0 text-[11px] font-medium text-[var(--label-3)]">0.8 km</span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-[var(--label-3)]">MG Road, near bus stand</p>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#166534]">
-                    <span className="size-1.5 rounded-full bg-[var(--success)]" />
-                    Open now
-                  </span>
-                  <span className="rounded-full border border-[var(--hairline)] px-2 py-0.5 text-[10px] font-medium text-[var(--label-2)]">B&amp;W ₹2/page</span>
-                  <span className="rounded-full border border-[var(--hairline)] px-2 py-0.5 text-[10px] font-medium text-[var(--label-2)]">Colour ₹8/page</span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Shop card 2 — same contrast as card 1 (no opacity dim:
-              axe measures the dimmed greys below 4.5:1) */}
-          <div className="mt-2.5 rounded-xl border border-[var(--hairline)] bg-white p-3.5">
-            <div className="flex items-start gap-3">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-[var(--accent-tint)] font-display text-[15px] font-bold text-[var(--accent)]">
-                C
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-2">
-                  <p className="truncate text-[14px] font-semibold text-[var(--label)]">City Print Point</p>
-                  <span className="shrink-0 text-[11px] font-medium text-[var(--label-3)]">1.4 km</span>
-                </div>
-                <p className="mt-0.5 text-[11px] text-[var(--label-3)]">Station Road, market complex</p>
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-semibold text-[#166534]">
-                    <span className="size-1.5 rounded-full bg-[var(--success)]" />
-                    Open now
-                  </span>
-                  <span className="rounded-full border border-[var(--hairline)] px-2 py-0.5 text-[10px] font-medium text-[var(--label-2)]">B&amp;W ₹3/page</span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Phone — order tracking. Mobile: stacked below the browser card,
-          centred and fully visible. sm+: BEHIND the card, peeking out of
-          its bottom-right corner (the card stays on top, so its content is
-          never covered; the caption's 48px margin clears the overhang). */}
-      <div
-        aria-hidden="true"
-        className="relative z-10 mx-auto mt-5 w-[176px] overflow-hidden rounded-[24px] border border-[var(--hairline)] bg-white shadow-[0_16px_40px_-12px_rgba(15,23,42,0.25)] sm:absolute sm:-bottom-6 sm:-right-3 sm:z-[1] sm:mt-0 sm:w-[192px] lg:-right-5"
+        className="overflow-hidden rounded-[16px] border border-[var(--hairline)] bg-white shadow-[var(--shadow-card)]"
       >
-        {/* Notch */}
-        <div className="flex justify-center pt-2">
-          <span className="h-1 w-12 rounded-full bg-[#CBD5E1]" />
+        {/* Top row — the real "< Orders" back row + order number */}
+        <div className="flex items-center justify-between border-b border-[var(--hairline)] px-4 py-3">
+          <span className="inline-flex items-center gap-1 text-[15px] font-semibold text-[var(--accent)]">
+            <ChevronRight className="size-4 rotate-180" strokeWidth={2} />
+            Orders
+          </span>
+          <span className="text-[15px] tabular-nums text-[var(--label-2)]">PX-2481</span>
         </div>
-        <div className="p-3.5">
-          <p className="text-[10px] font-semibold uppercase tracking-wider text-[var(--label-3)]">
-            Order PX-2481
-          </p>
-          <p className="mt-0.5 text-[13px] font-semibold text-[var(--label)]">Being printed now</p>
 
-          {/* Dot timeline (mirrors the real StatusTimeline) */}
-          <ol className="mt-3 flex flex-col gap-0">
-            {[
-              { label: 'Placed', status: 'done' },
-              { label: 'Paid · UPI', status: 'done' },
-              { label: 'Printing', status: 'current' },
-              { label: 'Ready for pickup', status: 'future' },
-            ].map((step, i, arr) => (
-              <li key={step.label} className="flex gap-2">
-                <span className="flex flex-col items-center">
+        {/* Status headline — the real statusHeadline strings for "printing" */}
+        <div className="flex items-start justify-between gap-3 px-4 pb-4 pt-4">
+          <div>
+            <p className="text-[28px] font-bold leading-[1.15] tracking-[-0.02em] text-[var(--label)]">
+              Printing now
+            </p>
+            <p className="mt-1 text-[15px] leading-snug text-[var(--label-2)]">
+              Most orders are ready in 10–20 minutes.
+            </p>
+          </div>
+          <Pill tone="printing">Printing</Pill>
+        </div>
+
+        {/* Timeline — the real 4-step lifecycle with stepper nodes */}
+        <div className="border-t border-[var(--hairline)] px-4 py-3">
+          <div className="mb-1 flex items-baseline justify-between">
+            <p className="text-[13px] font-semibold uppercase tracking-[0.1em] text-[var(--label-2)]">
+              Status
+            </p>
+            <p className="text-[11px] text-[var(--label-3)]">Live · updated 10:14</p>
+          </div>
+          {STEPS.map((step, i) => (
+            <div key={step.label}>
+              {i > 0 && (
+                <div
+                  className={[
+                    'ml-[13px] h-4 w-[2px] rounded',
+                    STEPS[i - 1].status === 'done' ? 'bg-[var(--accent)]' : 'bg-[var(--track)]',
+                  ].join(' ')}
+                />
+              )}
+              <div className="flex items-center justify-between gap-3 py-1.5">
+                <span className="flex items-center gap-3.5">
+                  <StepIcon status={step.status} />
                   <span
                     className={[
-                      'mt-0.5 size-2.5 rounded-full',
-                      step.status === 'done'
-                        ? 'bg-[var(--success)]'
-                        : step.status === 'current'
-                          ? 'bg-[var(--accent)] ring-[3px] ring-[var(--accent-tint)]'
-                          : 'border border-[var(--hairline)] bg-white',
+                      'text-[15px]',
+                      step.status === 'future'
+                        ? 'font-medium text-[var(--label-2)]'
+                        : 'font-semibold text-[var(--label)]',
                     ].join(' ')}
-                  />
-                  {i < arr.length - 1 && (
-                    <span
-                      className={[
-                        'my-0.5 w-px flex-1',
-                        step.status === 'done' ? 'bg-[var(--success)]' : 'bg-[var(--hairline)]',
-                      ].join(' ')}
-                    />
-                  )}
+                  >
+                    {step.label}
+                  </span>
                 </span>
-                <span
-                  className={[
-                    'pb-2.5 text-[11px] leading-tight',
-                    step.status === 'future' ? 'text-[var(--label-3)]' : 'font-medium text-[var(--label)]',
-                  ].join(' ')}
-                >
-                  {step.label}
+                <span className="shrink-0 text-[13px] tabular-nums text-[var(--label-2)]">
+                  {step.time}
                 </span>
-              </li>
-            ))}
-          </ol>
+              </div>
+            </div>
+          ))}
+        </div>
 
-          {/* Pickup code */}
-          <div className="mt-1 rounded-lg border border-dashed border-[var(--accent-tint)] bg-[var(--accent-tint)] px-2.5 py-1.5 text-center">
-            <p className="text-[9px] font-semibold uppercase tracking-wider text-[var(--accent)]">Pickup code</p>
-            <p className="font-display text-[16px] font-bold tracking-[0.2em] text-[var(--accent)]">4829</p>
+        {/* Details — shop row + file row from the real details card */}
+        <div className="border-t border-[var(--hairline)]">
+          <div className="flex items-center gap-3.5 px-4 py-3.5">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--accent)] text-white">
+              <MapPin className="size-5" strokeWidth={2} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-[15px] font-semibold leading-tight text-[var(--label)]">
+                Sri Sai Xerox
+              </span>
+              <span className="truncate text-[13px] leading-tight text-[var(--label-2)]">
+                MG Road, near bus stand
+              </span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-[var(--label-3)]" strokeWidth={2} />
+          </div>
+          <div className="flex items-center gap-3.5 border-t border-[var(--hairline)] px-4 py-3.5">
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-[12px] bg-[var(--label-3)] text-white">
+              <FileText className="size-5" strokeWidth={2} />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-[15px] font-semibold leading-tight text-[var(--label)]">
+                project-report.pdf
+              </span>
+              <span className="truncate text-[13px] leading-tight text-[var(--label-2)]">
+                24 pages · 1 copy · Mixed · A4
+              </span>
+            </span>
+            <span className="shrink-0 text-[15px] font-semibold tabular-nums text-[var(--label)]">
+              ₹60
+            </span>
           </div>
         </div>
-      </div>
+
+        {/* Price row + payment confirmation (PriceBreakdown total-row style) */}
+        <div className="border-t border-[var(--hairline)] px-4 py-3">
+          <div className="flex items-baseline justify-between gap-4">
+            <span className="text-[14px] font-semibold text-[var(--label)]">Total</span>
+            <span className="text-lg font-bold tabular-nums text-[var(--label)]">₹60</span>
+          </div>
+          <p className="mt-1.5 flex items-center gap-1.5 text-[13px] text-[var(--success-text)]">
+            <CheckCircle2 className="size-4" strokeWidth={2} />
+            Paid by UPI — confirmed by the shop
+          </p>
+        </div>
+
+        {/* Pickup code — the real digit tiles from PickupCodeTiles */}
+        <div className="flex flex-col items-center border-t border-[var(--hairline)] bg-[var(--surface)] px-4 py-4">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--label-2)]">
+            Pickup code
+          </p>
+          <div className="mt-2.5 flex justify-center gap-2">
+            {['4', '8', '2', '9'].map((digit, i) => (
+              <span
+                key={`${digit}-${i}`}
+                className="flex size-11 items-center justify-center rounded-[12px] bg-[var(--fill)] text-[22px] font-bold tabular-nums text-[var(--label)]"
+              >
+                {digit}
+              </span>
+            ))}
+          </div>
+          <p className="mt-2.5 text-[13px] text-[var(--label-2)]">Show this code at the counter</p>
+        </div>
       </div>
 
-      <figcaption className="mt-4 text-center text-[12px] text-[var(--label-3)] sm:mt-12">
-        Illustrative preview of the Printelyx customer experience.
+      <figcaption className="mt-3 text-center text-[12px] text-[var(--label-3)]">
+        Sample order — illustrative preview of the live tracking page.
       </figcaption>
     </figure>
   );

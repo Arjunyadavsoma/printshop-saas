@@ -66,7 +66,7 @@ export function FAQSection() {
           </p>
           <h2
             id="faq-heading"
-            className="mt-2 font-display text-[28px] font-bold tracking-[-0.01em] text-[var(--label)] sm:text-[34px]"
+            className="mt-2 font-display text-[28px] font-bold tracking-[-0.01em] text-[var(--label)]"
           >
             Questions, answered
           </h2>

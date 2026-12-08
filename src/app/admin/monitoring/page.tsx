@@ -28,6 +28,7 @@ import { StatusIndicator } from '@/components/shared/status-indicator';
 import { EmptyState } from '@/components/shared/empty-state';
 import { PageHeader } from '@/components/shared/page-header';
 import { CardSkeleton, TableSkeleton } from '@/components/shared/loading-skeleton';
+import { formatINRFromPaise } from '@platform/utils';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -49,6 +50,16 @@ function formatDateTime(s: string | null | undefined): string {
     });
   } catch {
     return s;
+  }
+}
+
+/** Safe INR formatter — same shape as the other admin surfaces. */
+function inr(paise: number | null | undefined): string {
+  if (paise === null || paise === undefined) return '—';
+  try {
+    return formatINRFromPaise(paise);
+  } catch {
+    return '—';
   }
 }
 
@@ -461,45 +472,47 @@ export default function AdminMonitoringPage() {
               description="All clear — no failed jobs require review right now."
             />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order</TableHead>
-                  <TableHead>Shop</TableHead>
-                  <TableHead className="hidden md:table-cell">Customer token</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
-                  <TableHead className="hidden lg:table-cell">Txn ID</TableHead>
-                  <TableHead className="hidden md:table-cell">Cancelled at</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {cancelled.orders.map((o) => (
-                  <TableRow key={o.id}>
-                    <TableCell>
-                      <Link
-                        href={`/admin/orders/${o.id}`}
-                        className="font-mono text-xs text-brand hover:underline"
-                      >
-                        {truncate(o.id, 8)}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="text-sm">{o.shopName}</TableCell>
-                    <TableCell className="hidden font-mono text-xs md:table-cell">
-                      {truncate(o.customerToken, 10)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums">
-                      {(o.totalAmountPaise / 100).toFixed(2)}
-                    </TableCell>
-                    <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">
-                      {o.paymentTxnId ? truncate(o.paymentTxnId, 12) : '—'}
-                    </TableCell>
-                    <TableCell className="hidden text-xs tabular-nums md:table-cell">
-                      {formatDateTime(o.updatedAt)}
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Order</TableHead>
+                    <TableHead>Shop</TableHead>
+                    <TableHead className="hidden md:table-cell">Customer token</TableHead>
+                    <TableHead className="text-right">Total</TableHead>
+                    <TableHead className="hidden lg:table-cell">Txn ID</TableHead>
+                    <TableHead className="hidden md:table-cell">Cancelled at</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {cancelled.orders.map((o) => (
+                    <TableRow key={o.id}>
+                      <TableCell>
+                        <Link
+                          href={`/admin/orders/${o.id}`}
+                          className="font-mono text-xs text-brand hover:underline"
+                        >
+                          {truncate(o.id, 8)}
+                        </Link>
+                      </TableCell>
+                      <TableCell className="text-sm">{o.shopName}</TableCell>
+                      <TableCell className="hidden font-mono text-xs md:table-cell">
+                        {truncate(o.customerToken, 10)}
+                      </TableCell>
+                      <TableCell className="text-right font-medium tabular-nums">
+                        {inr(o.totalAmountPaise)}
+                      </TableCell>
+                      <TableCell className="hidden font-mono text-xs text-muted-foreground lg:table-cell">
+                        {o.paymentTxnId ? truncate(o.paymentTxnId, 12) : '—'}
+                      </TableCell>
+                      <TableCell className="hidden text-xs tabular-nums md:table-cell">
+                        {formatDateTime(o.updatedAt)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

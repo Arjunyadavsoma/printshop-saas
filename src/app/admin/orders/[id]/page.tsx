@@ -186,10 +186,13 @@ export default function AdminOrderDetailPage() {
     <div className="space-y-6">
       <PageHeader
         title={loading || !data ? 'Order detail' : `Order #${orderToken}`}
-        description="Admin order detail"
+        description="Payment, files, print jobs, and status history."
         breadcrumbs={
           <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Link href="/admin/orders" className="hover:text-foreground">
+            <Link
+              href="/admin/orders"
+              className="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
               Orders
             </Link>
             <span aria-hidden="true">/</span>

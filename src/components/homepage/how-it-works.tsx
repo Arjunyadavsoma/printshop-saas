@@ -36,7 +36,7 @@ export function HowItWorksSection() {
           </p>
           <h2
             id="how-heading"
-            className="mt-2 font-display text-[28px] font-bold tracking-[-0.01em] text-[var(--label)] sm:text-[34px]"
+            className="mt-2 font-display text-[28px] font-bold tracking-[-0.01em] text-[var(--label)]"
           >
             Three steps from file to paper
           </h2>
@@ -61,9 +61,9 @@ export function HowItWorksSection() {
                     <span className="font-display text-[13px] font-bold text-[var(--accent)]">
                       {String(i + 1).padStart(2, '0')}
                     </span>
-                    <span className="font-display text-[18px] font-bold text-[var(--label)]">{title}</span>
+                    <span className="font-display text-[16px] font-bold text-[var(--label)]">{title}</span>
                   </p>
-                  <p className="mt-1.5 max-w-sm text-[15px] leading-relaxed text-[var(--label-2)]">{body}</p>
+                  <p className="mt-1.5 max-w-sm text-[14px] leading-relaxed text-[var(--label-2)]">{body}</p>
                 </div>
               </div>
             </li>

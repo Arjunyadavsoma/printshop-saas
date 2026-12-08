@@ -1,57 +1,47 @@
-import { BadgeIndianRupee, ShieldCheck, MapPinned, FileClock } from 'lucide-react';
-
 /**
- * TrustStrip — evidence-backed trust signals only.
+ * TrustStrip — a slim closing strip directly above the footer.
  *
  * No fabricated statistics, testimonials, ratings, shop counts or awards
  * (the product has none of those). Each item states a verifiable
- * behaviour of the real system:
+ * behaviour of the real system, in one quiet line — no icon tiles, no
+ * cards:
  *  - 0% commission: payment goes shop-direct via UPI.
  *  - Transparent pricing: per-page rates + exact total pre-checkout.
- *  - Real order tracking: Placed → Ready timeline with pickup code.
- *  - Local network: real shops with real open hours and services.
+ *  - Real local network: real shops with live open hours and services.
+ *  - File retention: used for the order only, deleted 24 h after pickup.
  */
 
-const ITEMS: { icon: typeof BadgeIndianRupee; title: string; body: string }[] = [
+const ITEMS: { title: string; body: string }[] = [
   {
-    icon: BadgeIndianRupee,
     title: '0% commission',
-    body: 'You pay the shop directly by UPI. No markups, no platform fees.',
+    body: 'you pay the shop directly by UPI',
   },
   {
-    icon: ShieldCheck,
     title: 'Transparent pricing',
-    body: 'Per-page rates are on every shop page; your total is final before you pay.',
+    body: 'your total is final before you pay',
   },
   {
-    icon: MapPinned,
-    title: 'A real local network',
-    body: 'Real shops with live open status, services and wait times — not listings.',
+    title: 'Real local shops',
+    body: 'live open status, services and rates',
   },
   {
-    icon: FileClock,
-    title: 'Your files, protected',
-    body: 'Documents are used for your order only and deleted 24 hours after pickup.',
+    title: 'Files protected',
+    body: 'deleted 24 hours after pickup',
   },
 ];
 
 export function TrustStrip() {
   return (
     <section aria-labelledby="trust-heading" className="border-t border-[var(--hairline)] bg-white">
-      <div className="mx-auto w-full max-w-[1120px] px-4 py-14 sm:py-16 lg:px-8">
+      <div className="mx-auto w-full max-w-[1120px] px-4 py-10 lg:px-8">
         <h2 id="trust-heading" className="sr-only">
           Why you can rely on Printelyx
         </h2>
-        <ul className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
-          {ITEMS.map(({ icon: Icon, title, body }) => (
-            <li key={title} className="flex gap-3.5">
-              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-[var(--accent-tint)] bg-[var(--accent-tint)]/50">
-                <Icon className="size-5 text-[var(--accent)]" strokeWidth={2} aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-[15px] font-semibold text-[var(--label)]">{title}</p>
-                <p className="mt-1 text-[13.5px] leading-relaxed text-[var(--label-2)]">{body}</p>
-              </div>
+        <ul className="flex flex-wrap gap-x-8 gap-y-3">
+          {ITEMS.map((item) => (
+            <li key={item.title} className="flex flex-wrap items-baseline gap-x-1.5">
+              <span className="text-[14px] font-semibold text-[var(--label)]">{item.title}</span>
+              <span className="text-[13px] text-[var(--label-2)]">— {item.body}</span>
             </li>
           ))}
         </ul>

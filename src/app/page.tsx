@@ -5,9 +5,8 @@ import { HowItWorksSection } from '@/components/homepage/how-it-works';
 import { BenefitsSection } from '@/components/homepage/benefits';
 import { ProductShowcase } from '@/components/homepage/showcase';
 import { ShopkeeperSection } from '@/components/homepage/shopkeeper';
-import { TrustStrip } from '@/components/homepage/trust-strip';
 import { FAQSection } from '@/components/homepage/faq';
-import { FinalCTA } from '@/components/homepage/final-cta';
+import { TrustStrip } from '@/components/homepage/trust-strip';
 import { SiteFooter } from '@/components/clear/site-footer';
 import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
 
@@ -17,11 +16,16 @@ import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
  * Server-rendered (only the mobile menu and the FAQ accordions carry
  * client JS). Section order per the homepage specification:
  *   header → hero → how it works → benefits (#why-printelyx) →
- *   product showcase → shopkeeper (#for-shops) → trust → FAQ →
- *   final CTA → footer (the shared SiteFooter used by every public page)
+ *   product showcase → shopkeeper (#for-shops) → FAQ → trust strip →
+ *   footer (the shared SiteFooter used by every public page)
  *   → ConsumerTabBar: flat bottom bar on mobile, 88px left rail on
  *   desktop (lg) — the same desktop navigation as every consumer app
  *   screen (/orders, /track, /scan, /find-a-shop, /o/*, /s/*, /profile).
+ *
+ * CTA budget: the hero carries the customer CTA (plus the shopkeeper
+ * entry), the shopkeeper section carries its own single register CTA,
+ * and the footer link set covers everything else — no separate closing
+ * CTA section (removed in the human-design pass; hero + footer cover it).
  *
  * Desktop coexistence: the rail owns the five app tabs (Home · Shops ·
  * Scan · Orders · Account); the MarketingHeader keeps the marketing
@@ -33,9 +37,6 @@ import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
  * Every CTA targets a real, verified route:
  *   /find-a-shop  /shop/register  /shop/login  /auth/login
  *   /how-it-works /pricing       /help        /console
- *
- * The shopkeeper Operator Console that previously lived at `/` now lives
- * at /console (unchanged) and is linked from the shopkeeper section.
  */
 
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://printelyx.cc.cd';
@@ -123,9 +124,8 @@ export default function HomePage() {
         <BenefitsSection />
         <ProductShowcase />
         <ShopkeeperSection />
-        <TrustStrip />
         <FAQSection />
-        <FinalCTA />
+        <TrustStrip />
       </main>
 
       <SiteFooter />

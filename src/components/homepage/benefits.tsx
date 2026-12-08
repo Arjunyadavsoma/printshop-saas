@@ -1,40 +1,33 @@
 import Link from 'next/link';
-import { MapPin, IndianRupee, PackageSearch, FileClock, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 
 /**
  * BenefitsSection — "Everything printing should be."
  *
- * Four cards, each describing a REAL capability:
- *  1. Find local print shops — location-aware discovery (real API).
- *  2. Know the price upfront — per-page rates + live total before checkout.
- *  3. Track your print order — Placed → Printing → Ready timeline.
- *  4. Secure document handling — the real retention SLA: files are
- *     deleted 24 hours after pickup, 7 days at the very latest.
+ * One asymmetric strip, not a card row: three inline items separated by
+ * hairlines (vertical on desktop, horizontal on mobile) — no card borders,
+ * no icon tiles. Each item states a REAL capability:
+ *  1. Know the price upfront — per-page rates + live total before checkout.
+ *  2. Track every order — the Placed → Ready timeline with a pickup code.
+ *  3. Files deleted after pickup — the real retention SLA: 24 hours after
+ *     collection, 7 days at the very latest.
  *
  * This section is the "Why Printelyx" anchor (#why-printelyx) referenced
  * from the header navigation.
  */
 
-const BENEFITS: { icon: typeof MapPin; title: string; body: string }[] = [
+const BENEFITS: { title: string; body: string }[] = [
   {
-    icon: MapPin,
-    title: 'Find local print shops',
-    body: 'Compare nearby services, open status, waiting times and per-page rates in one view.',
-  },
-  {
-    icon: IndianRupee,
     title: 'Know the price upfront',
-    body: 'Select colour, pages and print options — the exact total updates before you checkout.',
+    body: 'Per-page rates are on every shop page, and your exact total is final before you pay anything.',
   },
   {
-    icon: PackageSearch,
-    title: 'Track your print order',
-    body: 'Follow progress from confirmation to printing to ready-for-pickup, with a pickup code.',
+    title: 'Track every order',
+    body: 'Placed, paid, printing, ready — every step is timestamped, and each order carries a pickup code.',
   },
   {
-    icon: FileClock,
-    title: 'Secure document handling',
-    body: 'Files are used only for your order and are deleted 24 hours after you collect them.',
+    title: 'Files deleted after pickup',
+    body: 'Your documents are used for your order only and are deleted 24 hours after you collect them.',
   },
 ];
 
@@ -53,7 +46,7 @@ export function BenefitsSection() {
             </p>
             <h2
               id="benefits-heading"
-              className="mt-2 font-display text-[28px] font-bold tracking-[-0.01em] text-[var(--label)] sm:text-[34px]"
+              className="mt-2 font-display text-[28px] font-bold tracking-[-0.01em] text-[var(--label)]"
             >
               Everything printing should be.
             </h2>
@@ -71,24 +64,15 @@ export function BenefitsSection() {
           </Link>
         </div>
 
-        <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4 sm:gap-5">
-          {BENEFITS.map(({ icon: Icon, title, body }) => (
-            <article
-              key={title}
-              className="group rounded-2xl border border-[var(--hairline)] bg-white p-5 transition-all hover:-translate-y-0.5 hover:border-[var(--accent-tint)] hover:shadow-[0_12px_28px_-16px_rgba(29,78,216,0.25)] sm:p-6"
-            >
-              <span className="inline-flex size-11 items-center justify-center rounded-xl bg-[var(--accent-tint)] transition-colors group-hover:bg-[var(--accent)]">
-                <Icon
-                  className="size-5 text-[var(--accent)] transition-colors group-hover:text-[var(--on-accent)]"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              </span>
-              <h3 className="mt-4 font-display text-[17px] font-bold text-[var(--label)]">{title}</h3>
-              <p className="mt-1.5 text-[14.5px] leading-relaxed text-[var(--label-2)]">{body}</p>
-            </article>
+        {/* One strip, three inline items, hairline separators — no cards */}
+        <ul className="mt-10 divide-y divide-[var(--hairline)] sm:mt-12 sm:grid sm:grid-cols-3 sm:divide-y-0 sm:divide-x">
+          {BENEFITS.map((benefit) => (
+            <li key={benefit.title} className="py-6 first:pt-0 last:pb-0 sm:px-8 sm:py-0 sm:first:pl-0 sm:last:pr-0">
+              <h3 className="font-display text-[16px] font-bold text-[var(--label)]">{benefit.title}</h3>
+              <p className="mt-1.5 text-[14px] leading-relaxed text-[var(--label-2)]">{benefit.body}</p>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );
