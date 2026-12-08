@@ -57,3 +57,82 @@ Removing the five candidates concentrated the work where users feel it:
 
 No new packages were added to `package.json` in this pass — bundle size and
 dependency surface are unchanged.
+
+---
+
+## Addendum — component-level research (second pass, verified from source)
+
+A deeper research pass re-read all five repositories (shallow clones at HEAD)
+and produced **per-component** verdicts for the moment a real AI backend
+ships. This does not change the decision above — no code is adopted while
+no AI backend exists — it refines the "what exactly to copy when the
+condition clears" plan. All component names below were verified in the
+repos' source trees (not from marketing copy).
+
+### Repository state notes
+
+| Repo | Verified at | Maintenance signal |
+|---|---|---|
+| `vercel/ai-elements` | `6a8870c` (2026-12-07) | ⚠️ README announces deprecation (end of Nov 2026) — the project migrates into shadcn/ui as "AI Elements". Copy-paste code remains usable; prefer the shadcn-hosted registry when it lands. |
+| `assistant-ui/tool-ui` | `49a8702` (2026-08-31) | Active. 27 components, each with a colocated Zod schema + `safeParse*()` helper. |
+| `ibelick/prompt-kit` | `5a94966` (2026-09-28) | Active. 21 components; **zero AI-SDK coupling** — it defines its own `ToolPart` type locally. Best architectural match for a z-ai-backend app. |
+| `nolly-studio/cult-ui` | `d71b142` (2026-10-28) | Very active (155 components). General motion library, not AI-specific; some components pull non-Radix deps (`@base-ui/react`, WebGL shaders, `cobe`). |
+| `tejas0111/ai-chat-widget` | `197b85a` (2026-01-21) | Dormant single-author demo; 6.8 KB vanilla JS with canned replies. Reference only. |
+
+### Per-component adoption plan (when the backend gate clears)
+
+**Consumer document-prep assistant** (files → prep plan → checkout):
+prompt-kit `ChatContainer`+`ScrollButton`, `Message`(+parts), `PromptInput`,
+`FileUpload`, `PromptSuggestion`, `ResponseStream`+`useTextStream` (ADOPT —
+zero-dep or single-dep pieces that match the client-fetch pattern); tool-ui
+`OrderSummary` (ADOPT — its Zod schema is a 1:1 fit for a print order:
+items + qty + tax/shipping/discount/total), `ApprovalCard`/`OptionList`/
+`QuestionFlow` (ADAPT — rewire the assistant-ui receipt callbacks to our
+API), `ImageGallery` (ADAPT — proof-page preview strips).
+
+**Shopkeeper troubleshooting assistant**: prompt-kit `Steps`, `Tool`,
+`ThinkingBar`, `Reasoning`, `Markdown`, `SystemMessage` (ADOPT); tool-ui
+`ProgressTracker`, `Plan`, `Terminal` (ADOPT — device-log output; dep
+`ansi-to-react`), `Chart` (pin recharts 2.15.4 to match shadcn chart).
+
+**Admin diagnostics summaries**: tool-ui `StatsDisplay`+`Sparkline`,
+`DataTable` (ADOPT — zod-only deps), ai-elements `TestResults` (ADAPT —
+restyle from test-suite schema to printer/device diagnostics) and
+`SchemaDisplay` (ADOPT — structured AI output inspection).
+
+**Queue/portal motion** (no AI backend needed, but fails the
+existing-equivalent gate today): cult-ui `sortable-list` (motion-only dep)
+for print-queue drag-reorder IF the backend gains a position-write
+endpoint; `dynamic-island` for order-status pills; `rolling-number` for
+live counters; `onboarding` for first-run flows.
+
+### Dependency-conflict action items (for the future spike PR)
+
+1. All four shadcn-based libraries import from `motion` v12 (the rebranded
+   framer-motion). Printelyx has framer-motion installed — on paste, sed
+   `motion/react` → `framer-motion` (same API, same author) OR add `motion`
+   and standardize. Recommendation: keep `framer-motion`, rewrite imports.
+2. ai-elements files import types only from `ai` v6 (`UIMessage`,
+   `ToolUIPart`) — after copying, delete those imports and use local types
+   (prompt-kit's `Tool` already does exactly this).
+3. tool-ui targets **zod 4**; align the app's zod before copying schemas.
+4. Avoid-dep list unless a specific component justifies it:
+   `@base-ui/react`, `@paper-design/shaders-react`, `cobe`, `@hugeicons/*`,
+   `@pierre/diffs`, `@xyflow/react`, `@rive-app/*`, `media-chrome`.
+
+### Explicit REJECTS confirmed by the second pass
+
+- ai-elements voice set (Rive WebGL), workflow canvas set (`@xyflow/react`
+  ≈150 KB), dev-tool set (IDE aesthetics), `ModelSelector` (backend model
+  is fixed).
+- tool-ui `GeoMap`/`WeatherWidget`/social-post mockups (`InstagramPost`,
+  `LinkedInPost`, `XPost`), `LinkPreview`, `MessageDraft`.
+- prompt-kit `JSXPreview` — executes model-generated JSX via
+  `react-jsx-parser`; XSS-shaped risk, no print use case.
+- cult-ui `globe`, `prompt-composer` (WebGL shaders + base-ui for what
+  prompt-kit covers), `floating-panel`/`side-panel`/`expandable` (shadcn
+  Sheet/Drawer already cover), illustration/marketing decoration families.
+- ai-chat-widget `dist/ai.js` — vanilla-JS canned-response demo; embedding
+  it would be the opposite of the z-ai-backend pattern. Rebuild the
+  floating-support pattern in-app (Sheet + framer-motion + prompt-kit)
+  when a staffed support channel exists.
