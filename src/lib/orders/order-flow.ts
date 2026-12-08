@@ -9,6 +9,8 @@ import { assertOrderTransition } from '@/lib/orders/state-machine';
 import { assertPaymentTransition } from '@/lib/payments/payment-state-machine';
 import { ValidationError, NotFoundError, AppError } from '@platform/core/errors';
 import { IllegalTransitionError } from '@/lib/orders/state-machine';
+import { randomInt } from 'node:crypto';
+import { isUniqueConstraintError } from '@/lib/db/is-unique-constraint-error';
 
 /**
  * Customer order flow (Phase 4) — quote → place → pay → track → cancel.
@@ -264,8 +266,30 @@ export async function placeOrder(shop: Record<string, unknown>, order: { id: str
   const nextStatus = /^COUNTER/i.test(paymentMode) ? 'queued' : 'awaiting_payment';
   assertOrderTransition(order.status as Parameters<typeof assertOrderTransition>[0], nextStatus as Parameters<typeof assertOrderTransition>[0]);
 
-  const orderNumber = String(4000 + Math.floor(Math.random() * 5999));
-  const pickupCode = String(Math.floor(Math.random() * 9000) + 1000);
+  // Cryptographically random order number + pickup code (P1 security fix).
+  // Math.random() is not suitable for identifiers — it is predictable and
+  // collision-prone. crypto.randomInt() draws from a CSPRNG. We retry on
+  // collision (extremely unlikely with ~6000 order-number values per shop,
+  // but the check makes it impossible to silently duplicate).
+  let orderNumber = '';
+  let pickupCode = '';
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidateNumber = String(4000 + randomInt(5999));
+    const candidateCode = String(randomInt(1000, 10000));
+    // Check for collision: same shop + same orderNumber already exists.
+    const collision = await db.findOne<{ id: string }>('order', {
+      shopId: shopId as string,
+      orderNumber: candidateNumber,
+    });
+    if (!collision) {
+      orderNumber = candidateNumber;
+      pickupCode = candidateCode;
+      break;
+    }
+  }
+  if (!orderNumber) {
+    throw new AppError('INTERNAL_ERROR', 'Could not generate a unique order number after 5 attempts. Please retry.');
+  }
   const now = new Date();
   const expiryMinutes = (shop.orderExpiryMinutes as number) ?? 30;
 
@@ -411,26 +435,43 @@ export async function submitPayment(token: string, input: {
     return { paymentId: active.id, status: active.status };
   }
 
-  // P9-Security §4: duplicate UTR detection across the same shop. A single
-  // UTR can only legitimately map to ONE order in a shop. If the customer
-  // resubmits the same UTR for a DIFFERENT order in the same shop, that's
-  // fraud (using one UPI payment to credit two orders). We exclude:
-  //   - The current order (idempotent retry on the SAME order is allowed).
-  //   - Payments in REJECTED status (the customer re-paid after a reject).
-  if (input.method === 'upi' && input.utr) {
+  // P9-Security §4: duplicate UTR detection. A single UTR can only
+  // legitimately map to ONE order. If the customer resubmits the same UTR
+  // for a DIFFERENT order, that's fraud (using one UPI payment to credit
+  // two orders). We normalize the UTR (trim + uppercase) so cosmetic
+  // differences (whitespace, case) cannot bypass the check.
+  //
+  // The authoritative guard is the DB partial unique index
+  // Payment_utr_unique (created by ensure-refund-tables.sql + migration).
+  // This application-layer check gives a clean error message BEFORE the
+  // insert hits the constraint. We also catch P2002 on insert as a
+  // race-condition backstop (two concurrent submissions with the same UTR).
+  const normalizedUtr = input.utr ? input.utr.trim().toUpperCase() : input.utr;
+  if (input.method === 'upi' && normalizedUtr) {
     const dupes = await db.findMany<{ id: string; orderId: string; status: string }>(
       'payment',
-      { utr: input.utr },
-      { limit: 50 },
+      { utr: normalizedUtr },
+      { limit: 100 },
     );
     for (const p of dupes) {
-      if (p.orderId === order.id) continue; // same order — idempotent retry
-      if (p.status === 'REJECTED') continue; // rejected → not blocking
-      // Look up the other order's shopId — duplicate scope is per-shop.
-      const otherOrder = await db.findOne<{ shopId: string }>('order', { id: p.orderId });
-      if (otherOrder?.shopId === order.shopId) {
+      if (p.orderId === order.id) {
+        // Same order: if the previous payment was REJECTED, the customer
+        // may re-submit (they paid again — but they must use the NEW UTR
+        // from the new payment, not the rejected one). If the previous
+        // payment is still active, the idempotency guard above already
+        // returned it. If it's REJECTED, block: the rejected UTR must not
+        // be reused — the shopkeeper rejected it as invalid.
+        if (p.status === 'REJECTED') {
+          throw new ValidationError(
+            `This UTR (${normalizedUtr}) was already submitted and rejected. If you paid again, use the new UTR from your latest UPI payment.`,
+          );
+        }
+        continue;
+      }
+      // Different order — any non-REJECTED status blocks (fraud).
+      if (p.status !== 'REJECTED') {
         throw new ValidationError(
-          `This UTR (${input.utr}) was already submitted for another order in this shop. Each UPI payment can only be linked to one order — if you meant to pay for both, make two separate UPI transfers.`,
+          `This UTR (${normalizedUtr}) was already submitted for another order. Each UPI payment can only be linked to one order — if you meant to pay for both, make two separate UPI transfers.`,
         );
       }
     }
@@ -467,29 +508,43 @@ export async function submitPayment(token: string, input: {
     ? buildUpiIntentUrl({ payeeUpi: shop?.upiId as string, payeeName, amountPaise: order.totalAmountPaise, orderShortId: (order.orderNumber ?? order.id.slice(0, 8)) })
     : null;
 
-  const payment = await repos.payments.createForOrder(order.id, {
-    method: input.method,
-    status: input.method === 'upi' ? 'SUBMITTED' : 'PENDING',
-    amountPaise: order.totalAmountPaise,
-    upiIntentUrl,
-    utr: input.utr ?? null,
-    screenshotStorageKey: screenshotKey,
-    confirmedBy: null,
-    confirmedAt: null,
-    rejectReason: null,
-  });
+  let payment;
+  try {
+    payment = await repos.payments.createForOrder(order.id, {
+      method: input.method,
+      status: input.method === 'upi' ? 'SUBMITTED' : 'PENDING',
+      amountPaise: order.totalAmountPaise,
+      upiIntentUrl,
+      utr: normalizedUtr ?? null,
+      screenshotStorageKey: screenshotKey,
+      confirmedBy: null,
+      confirmedAt: null,
+      rejectReason: null,
+    });
+  } catch (e) {
+    // Race-condition backstop: two concurrent submissions with the same UTR
+    // can both pass the application-layer check but the DB partial unique
+    // index (Payment_utr_unique) rejects the second insert. Give a clean
+    // error instead of a raw 500.
+    if (isUniqueConstraintError(e) && input.method === 'upi' && normalizedUtr) {
+      throw new ValidationError(
+        `This UTR (${normalizedUtr}) was just submitted for another order. Each UPI payment can only be linked to one order.`,
+      );
+    }
+    throw e;
+  }
 
-  await db.update('order', { id: order.id }, { status: 'payment_submitted', paymentUtr: input.utr ?? null, updatedAt: new Date() });
+  await db.update('order', { id: order.id }, { status: 'payment_submitted', paymentUtr: normalizedUtr ?? null, updatedAt: new Date() });
   await repos.orderEvents.append(order.id, {
     type: 'payment_submitted',
     actorType: 'customer',
     actorId: null,
-    data: { method: input.method, utr: input.utr ?? null, amountPaise: order.totalAmountPaise },
+    data: { method: input.method, utr: normalizedUtr ?? null, amountPaise: order.totalAmountPaise },
   });
   await repos.notifications.createForShop(order.shopId, {
     kind: 'payment_submitted',
     orderId: order.id,
-    payload: { amountPaise: order.totalAmountPaise, method: input.method, utr: input.utr ?? null },
+    payload: { amountPaise: order.totalAmountPaise, method: input.method, utr: normalizedUtr ?? null },
   });
 
   return { paymentId: payment.id, status: payment.status };

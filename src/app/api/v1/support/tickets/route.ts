@@ -57,7 +57,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
     const body = parsed.data;
 
-    const { row, publicView } = await repos.supportTickets.create({
+    const { row, publicView, rawAccessToken } = await repos.supportTickets.create({
       name: body.name,
       email: body.email,
       phone: body.phone || null,
@@ -73,8 +73,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         data: {
           ticket: publicView,
           // Shown ONCE — the customer must save it. Not included in any
-          // subsequent response or email log.
-          accessToken: row.accessToken,
+          // subsequent response or email log. The stored value is a
+          // SHA-256 hash; this raw token is the only time it leaves
+          // the server.
+          accessToken: rawAccessToken,
           statusUrl: `/contact?ref=${encodeURIComponent(row.ticketRef)}`,
         },
       },

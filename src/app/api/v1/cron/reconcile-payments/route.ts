@@ -285,6 +285,30 @@ export async function GET(req: Request) {
     }
   }
 
+  // ── WebhookInbox replay (Phase 6.12 durable recovery) ──
+  // Replay verified-but-unmatched webhook callbacks that arrived before the
+  // PaymentAttempt existed. The inbox stores signature-verified events;
+  // this worker matches them to sessions (now that time has passed) and
+  // processes them through the same atomic lifecycle transition. Bounded,
+  // idempotent (PaymentEvent UNIQUE dedup), per-entry-guarded.
+  let inboxReplay: {
+    processed: number;
+    matched: number;
+    exhausted: number;
+    stillUnmatched: number;
+    errors: number;
+  } | null = null;
+  try {
+    const { replayWebhookInbox } = await import('@/lib/payments/inbox-replay.service');
+    inboxReplay = await replayWebhookInbox(25);
+  } catch (e) {
+    // Additive — a failure must never mask the one-shot stats above.
+    logger.error('reconciliation: inbox replay failed', {
+      error: e instanceof Error ? e.message : String(e),
+    });
+    inboxReplay = { processed: 0, matched: 0, exhausted: 0, stillUnmatched: 0, errors: 1 };
+  }
+
   // ── Phase G: subscription reconciliation + aging (same idempotent,
   //    bounded, per-item-guarded posture as the one-shot loop above) ──
   let subscriptions: {
@@ -327,6 +351,7 @@ export async function GET(req: Request) {
     success: true,
     data: {
       ...stats,
+      inboxReplay,
       subscriptions,
       timestamp: new Date().toISOString(),
     },

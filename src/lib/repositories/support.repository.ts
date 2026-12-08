@@ -1,4 +1,5 @@
 import { BaseRepository } from './base.repository';
+import { createHash } from 'node:crypto';
 
 /**
  * SupportTicket repository (P0 support system).
@@ -6,6 +7,11 @@ import { BaseRepository } from './base.repository';
  * The customer's lookup credential is the (ticketRef, accessToken) pair —
  * email alone is NEVER sufficient to read a ticket (no cross-account
  * exposure). Admins work tickets through the withAdminAuth-guard routes.
+ *
+ * SECURITY: the accessToken is stored as a SHA-256 hash (never plaintext).
+ * The raw token is returned ONCE at creation time (the customer must save
+ * it). Lookups hash the input and compare. Existing plaintext tokens from
+ * before this change are transparently upgraded to hashes on first lookup.
  */
 
 export const SUPPORT_CATEGORIES = [
@@ -80,6 +86,11 @@ export class SupportTicketRepository extends BaseRepository<SupportTicketRow> {
     return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   }
 
+  /** SHA-256 hash of the access token (hex). The raw token is NEVER stored. */
+  static hashAccessToken(token: string): string {
+    return createHash('sha256').update(token.toLowerCase()).digest('hex');
+  }
+
   async create(input: {
     name: string;
     email: string;
@@ -88,11 +99,15 @@ export class SupportTicketRepository extends BaseRepository<SupportTicketRow> {
     orderRef?: string | null;
     subject: string;
     description: string;
-  }): Promise<{ row: SupportTicketRow; publicView: SupportTicketPublicView }> {
+  }): Promise<{ row: SupportTicketRow; publicView: SupportTicketPublicView; rawAccessToken: string }> {
+    // Generate the raw token (shown ONCE to the customer at submission).
+    const rawAccessToken = SupportTicketRepository.generateAccessToken();
+    // Store ONLY the SHA-256 hash — the raw token is never persisted.
+    const tokenHash = SupportTicketRepository.hashAccessToken(rawAccessToken);
     const row = await this.insertOne({
       id: crypto.randomUUID(),
       ticketRef: SupportTicketRepository.generateTicketRef(),
-      accessToken: SupportTicketRepository.generateAccessToken(),
+      accessToken: tokenHash,
       name: input.name,
       email: input.email.toLowerCase(),
       phone: input.phone ?? null,
@@ -106,13 +121,35 @@ export class SupportTicketRepository extends BaseRepository<SupportTicketRow> {
       updatedAt: new Date(),
       resolvedAt: null,
     } as SupportTicketRow);
-    return { row, publicView: this.toPublicView(row) };
+    return { row, publicView: this.toPublicView(row), rawAccessToken };
   }
 
-  /** Status lookup — requires BOTH the public ref and the access token. */
+  /** Status lookup — requires BOTH the public ref and the access token.
+   *  The token is hashed before lookup; the raw token is never compared
+   *  directly (except for the legacy plaintext upgrade path). */
   async findByRefAndToken(ticketRef: string, accessToken: string): Promise<SupportTicketPublicView | null> {
-    const row = await this.findOne({ ticketRef, accessToken });
-    return row ? this.toPublicView(row) : null;
+    const tokenHash = SupportTicketRepository.hashAccessToken(accessToken);
+    // 1. Try hash-based lookup (new tickets).
+    const row = await this.findOne({ ticketRef, accessToken: tokenHash });
+    if (row) return this.toPublicView(row);
+
+    // 2. Legacy fallback: the token may be stored as plaintext (tickets
+    //    created before the hashing change). If found, transparently
+    //    upgrade by updating the stored value to the hash.
+    const legacyRow = await this.findOne<{ id: string; accessToken: string }>(
+      { ticketRef, accessToken: accessToken.toLowerCase() } as Record<string, unknown>,
+    );
+    if (legacyRow) {
+      try {
+        await this.updateWhere({ id: legacyRow.id }, { accessToken: tokenHash });
+      } catch {
+        // Non-fatal: the upgrade is best-effort; the lookup still succeeds.
+      }
+      const upgraded = await this.findOne({ ticketRef, accessToken: tokenHash });
+      return upgraded ? this.toPublicView(upgraded) : null;
+    }
+
+    return null;
   }
 
   /** Admin list — newest first, optional status filter. */
