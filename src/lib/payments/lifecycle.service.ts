@@ -75,7 +75,7 @@ export interface PaymentTransitionInput {
   /** The dedup key for the event (usually providerTxnId, fallback to merchantOrderId). */
   eventId: string;
   /** The source of this transition. */
-  source: 'webhook' | 'status_check' | 'reconciliation' | 'manual';
+  source: 'webhook' | 'status_check' | 'reconciliation' | 'manual' | 'inbox-replay';
   /** The shop ID (for tenant validation). */
   shopId: string;
   /** The order ID (for the order transition). */

@@ -136,7 +136,9 @@ export class SupportTicketRepository extends BaseRepository<SupportTicketRow> {
     // 2. Legacy fallback: the token may be stored as plaintext (tickets
     //    created before the hashing change). If found, transparently
     //    upgrade by updating the stored value to the hash.
-    const legacyRow = await this.findOne<{ id: string; accessToken: string }>(
+    // findOne returns SupportTicketRow (which carries id + accessToken) —
+    // no generic projection is supported by the base repository.
+    const legacyRow = await this.findOne(
       { ticketRef, accessToken: accessToken.toLowerCase() } as Record<string, unknown>,
     );
     if (legacyRow) {
