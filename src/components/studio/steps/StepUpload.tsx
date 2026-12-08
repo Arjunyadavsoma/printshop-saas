@@ -69,7 +69,7 @@ export function StepUpload({
           ref={inputRef}
           type="file"
           multiple
-          accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.heic,.tif,.tiff"
+          accept=".pdf,.doc,.docx,.pptx,.xlsx,.jpg,.jpeg,.png,.webp,.heic,.heif"
           className="sr-only"
           onChange={(e) => { if (e.target.files) onAddFiles(e.target.files); e.target.value = ''; }}
         />

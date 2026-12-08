@@ -486,7 +486,7 @@ export default function ShopRegisterPage() {
       <AuthHeader
         icon={<Store />}
         title="Start your print shop"
-        subtitle="Set up in four quick steps — no credit card, no commission."
+        subtitle="Set up in four quick steps — no credit card, 0% commission on orders (shop plans may apply)."
       />
 
       {/* A real <form> so Enter advances the wizard (implicit submit → our

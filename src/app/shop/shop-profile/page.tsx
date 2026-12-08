@@ -1248,7 +1248,7 @@ export default function ShopProfilePage() {
                 className="h-11 text-base sm:h-9"
               />
               <p className="text-xs text-muted-foreground">
-                Customers pay directly to this UPI ID. 0% commission — money lands in your account instantly.
+                Customers pay directly to this UPI ID. 0% commission on orders — the full amount lands in your account (shop subscription plans are billed separately).
               </p>
             </div>
             <div className="space-y-1.5">

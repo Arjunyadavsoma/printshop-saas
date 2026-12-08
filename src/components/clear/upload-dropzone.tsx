@@ -27,7 +27,7 @@ import type { CapturedDocument } from '@/types/native-app';
  */
 
 const DEFAULT_ACCEPT = '.pdf,.jpg,.jpeg,.png,.webp,.heic,.docx,.pptx,.xlsx';
-const ACCEPTED_LABEL = 'PDF, JPG, PNG, WebP, HEIC, DOCX, PPTX, XLSX';
+const ACCEPTED_LABEL = 'PDF, JPG, PNG, WebP, HEIC, DOC, DOCX, PPTX, XLSX';
 
 /** Convert a native camera capture (base64) into a File for the upload flow. */
 function base64ToFile(shot: CapturedDocument): File {

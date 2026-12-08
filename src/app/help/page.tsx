@@ -34,11 +34,11 @@ const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: 'When will my prints be ready?',
-    a: 'Most orders are ready in 10–20 minutes. The tracking page shows the live step — it changes from "Printing" to "Ready".',
+    a: 'Ready times depend on the shop, the order size and how busy they are — small jobs are often ready quickly, larger ones take longer. The tracking page shows the live step, so you always know exactly where your order is.',
   },
   {
     q: 'Is my payment safe?',
-    a: 'You pay the shop directly by UPI. 0% commission, no middleman. We never see your card or UPI PIN.',
+    a: 'You pay the shop directly by UPI — Printelyx takes no commission from your payment and never sees your card or UPI PIN. (Shops may subscribe to a Printelyx plan; that is between the shop and Printelyx and never added to your price at checkout.)',
   },
   {
     q: 'Are my files private?',

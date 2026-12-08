@@ -257,7 +257,7 @@ export function ClearGallery() {
               <p className="text-[14px] text-[var(--label-2)] pb-3">Tap a UPI app (GPay, PhonePe). After paying, enter the 12-digit UTR number.</p>
             </Accordion>
             <Accordion title="When will my prints be ready?">
-              <p className="text-[14px] text-[var(--label-2)] pb-3">Most orders are ready in 10-20 minutes. Check the tracking page for live status.</p>
+              <p className="text-[14px] text-[var(--label-2)] pb-3">Ready times vary by shop and order size. The tracking page shows live status.</p>
             </Accordion>
           </Group>
         </Section>

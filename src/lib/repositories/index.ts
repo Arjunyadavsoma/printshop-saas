@@ -58,6 +58,7 @@ import { CustomerAccountRepository } from './customer-account.repository';
 import { OrderRepository } from './order.repository';
 import { FileRepository } from './file.repository';
 import { AuditLogRepository } from './audit-log.repository';
+import { SupportTicketRepository } from './support.repository';
 import { PrintJobRepository } from './print-job.repository';
 import { PrintAgentRepository } from './print-agent.repository';
 import { PlatformSettingRepository } from './platform-setting.repository';
@@ -76,6 +77,7 @@ export const repos = {
   orders: new OrderRepository('order'),
   files: new FileRepository('printFile'),
   audit: new AuditLogRepository('auditLog'),
+  supportTickets: new SupportTicketRepository('supportTicket'),
   printJobs: new PrintJobRepository('printJob'),
   printAgents: new PrintAgentRepository('printAgent'),
   // Platform settings stub (Phase D.5) — key-value feature flags.

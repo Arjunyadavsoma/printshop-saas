@@ -104,7 +104,7 @@ export default function ShopLoginPage() {
         headline: 'Run your print shop from one place.',
         highlights: [
           { icon: Store, text: 'Orders, print jobs and UPI payments in one queue' },
-          { icon: ShieldCheck, text: '0% commission — customers pay you directly' },
+          { icon: ShieldCheck, text: '0% commission on orders — customers pay you directly (shop plans may apply)' },
           { icon: ArrowRight, text: 'Live in four quick steps, no credit card' },
         ],
         copyright: 'For print shops',
@@ -206,7 +206,7 @@ export default function ShopLoginPage() {
           Create Shop Account
         </Link>
         <p className="au-hint" style={{ textAlign: 'center' }}>
-          Set up your print shop in minutes — 0% commission, customers pay you
+          Set up your print shop in minutes — 0% commission on orders (a shop subscription may apply)
           directly via UPI.
         </p>
       </div>

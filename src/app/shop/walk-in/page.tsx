@@ -167,7 +167,7 @@ export default function ShopWalkInPage() {
     const f = picked?.[0];
     if (!f) return;
     if (!SUPPORTED_EXT.test(f.name)) {
-      setError(`Unsupported file type: ${f.name}. Supported: PDF, JPG, PNG, WEBP, HEIC, DOCX, PPTX, XLSX.`);
+      setError(`Unsupported file type: ${f.name}. Supported: PDF, JPG, PNG, WEBP, HEIC, DOC, DOCX, PPTX, XLSX.`);
       return;
     }
     if (f.size > 50 * 1024 * 1024) {

@@ -13,6 +13,7 @@ import {
   Users,
   MonitorSmartphone,
   History,
+  Inbox,
   Settings,
   Layers,
   TicketPercent,
@@ -65,6 +66,7 @@ const ADMIN_NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
       { href: '/admin/monitoring', label: 'Monitoring', icon: Activity },
+      { href: '/admin/support', label: 'Support Tickets', icon: Inbox },
       { href: '/admin/audit', label: 'Audit Logs', icon: History },
       { href: '/admin/settings', label: 'Settings', icon: Settings },
     ],

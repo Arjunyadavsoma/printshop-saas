@@ -52,7 +52,7 @@ export default function HowItWorksPage() {
         ))}
       </ol>
       <p className="mt-10 text-[15px] leading-[1.6] text-[var(--label-2)]">
-        <Link href="/" className="text-[var(--accent)] underline">Find a shop</Link> to start, check{' '}
+        <Link href="/find-a-shop" className="text-[var(--accent)] underline">Find a shop</Link> to start, check{' '}
         <Link href="/pricing" className="text-[var(--accent)] underline">typical prices</Link>, or{' '}
         <Link href="/track" className="text-[var(--accent)] underline">track an order</Link> you already placed.
       </p>

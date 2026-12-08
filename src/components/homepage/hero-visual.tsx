@@ -95,7 +95,7 @@ export function HeroVisual() {
               Printing now
             </p>
             <p className="mt-1 text-[15px] leading-snug text-[var(--label-2)]">
-              Most orders are ready in 10–20 minutes.
+              Live updates as your shop prints.
             </p>
           </div>
           <Pill tone="printing">Printing</Pill>

@@ -8,6 +8,7 @@ import {
   supportWhatsAppLink,
 } from '@/lib/customer/support-config';
 import { InfoShell } from '@/components/clear/info-shell';
+import { SupportTicketPanel } from './ticket-form';
 
 export const metadata: Metadata = {
   title: 'Contact',
@@ -83,8 +84,8 @@ export default function ContactPage() {
         {!anyChannel && (
           <div className="rounded-[14px] bg-[var(--surface)] px-4 py-4">
             <p className="text-[15px] leading-[1.6] text-[var(--label)]">
-              Printelyx does not have a support email or WhatsApp number set up right now, so
-              there is no inbox to write to yet.
+              Direct email and WhatsApp channels are not configured on this deployment. The
+              ticket form below always works — tickets go to the operator inbox.
             </p>
             <p className="mt-2 text-[15px] leading-[1.6] text-[var(--label-2)]">
               For anything about an order, call the shop from your tracking page — the shop can
@@ -94,6 +95,15 @@ export default function ContactPage() {
             </p>
           </div>
         )}
+      </div>
+
+      <h2 className="mt-8 type-section">Open a support ticket</h2>
+      <p className="mt-2 type-body">
+        Tell us what went wrong. You get a ticket reference and an access code — use them
+        together below (or from the confirmation card) to check the status any time.
+      </p>
+      <div className="mt-4 rounded-[14px] bg-[var(--surface)] p-4">
+        <SupportTicketPanel />
       </div>
     </InfoShell>
   );

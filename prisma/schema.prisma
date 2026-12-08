@@ -1597,3 +1597,35 @@ model RazorpayPlanMap {
   razorpayPlanId String
   createdAt     DateTime @default(now())
 }
+
+/// Support tickets (P0 support system). Customers submit from /contact;
+/// admins work them from /admin/support. The public reference + email pair
+/// is the customer's lookup credential — tickets are never exposed across
+/// accounts. `accessToken` (random, never shown in full URLs) gates the
+/// status-check endpoint; email+ref alone is not enough to read a ticket.
+model SupportTicket {
+  id             String    @id @default(uuid())
+  /// Human-readable public reference, e.g. "PX-SUP-7F3K2Q" (crypto random).
+  ticketRef      String    @unique
+  /// Random 128-bit hex lookup credential (shown once at submission).
+  accessToken    String
+  name           String
+  email          String
+  phone          String?
+  /// One of the SUPPORT_CATEGORIES values.
+  category       String
+  /// Optional customer order reference (token number or order number).
+  orderRef       String?
+  subject        String
+  description    String
+  /// open | in_progress | waiting_customer | resolved | closed
+  status         String    @default("open")
+  /// Admin-visible working notes (never exposed to the customer).
+  internalNote   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  resolvedAt     DateTime?
+
+  @@index([status, createdAt])
+  @@index([email, createdAt])
+}

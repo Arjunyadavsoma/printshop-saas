@@ -115,14 +115,14 @@ function statusHeadline(status: string, hasPickupCode: boolean): { title: string
     case 'payment_submitted':
       return {
         title: 'Payment pending',
-        sub: 'Pay to start printing — most orders are ready 10–20 minutes after payment.',
+        sub: 'Pay to start printing — many orders are ready the same day; this page shows live progress.',
       };
     case 'paid':
     case 'queued':
-      return { title: 'Preparing to print', sub: 'Most orders are ready in 10–20 minutes.' };
+      return { title: 'Preparing to print', sub: 'Ready times vary by shop and workload — this page updates live.' };
     case 'printing':
     case 'partially_printed':
-      return { title: 'Printing now', sub: 'Most orders are ready in 10–20 minutes.' };
+      return { title: 'Printing now', sub: 'Your shop is printing — this page updates as soon as it is ready.' };
     case 'ready':
     case 'paid_on_pickup':
       return {
@@ -138,7 +138,7 @@ function statusHeadline(status: string, hasPickupCode: boolean): { title: string
     case 'expired':
       return { title: 'Order expired', sub: 'This order expired before it was paid.' };
     default:
-      return { title: statusLabel(status), sub: 'Most orders are ready in 10–20 minutes.' };
+      return { title: statusLabel(status), sub: 'This page shows live progress — no need to refresh.' };
   }
 }
 

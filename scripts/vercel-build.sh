@@ -315,6 +315,22 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
     echo "  ⚠ Could not create Gmail tables — Gmail reconciliation will fail until they exist."
   fi
 
+  # SupportTicket table (P0 support system). Idempotent — same pattern.
+  echo "→ Ensuring SupportTicket table (idempotent SQL)..."
+  SUPPORT_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-support-ticket-tables.sql 2>&1 | tail -20; then
+      echo "  ✓ SupportTicket table present (attempt ${ATTEMPT})"
+      SUPPORT_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
+  done
+  if [ "$SUPPORT_SQL_OK" -ne 1 ]; then
+    echo "  ⚠ Could not create SupportTicket — the support form will fail until it exists."
+  fi
+
   # PrintAgent.machineId column + (shopId, machineId) index (device-linking
   # Phase 2). Same idempotent IF NOT EXISTS pattern as the ensure-*.sql
   # scripts above: `migrate deploy` can time out on the Supabase pooled

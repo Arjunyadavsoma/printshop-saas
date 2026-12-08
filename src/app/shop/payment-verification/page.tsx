@@ -488,7 +488,7 @@ export default function PaymentVerificationPage() {
               </button>
             </div>
             <p className="mt-2 text-[12px] leading-relaxed text-[var(--label-3)]">
-              Payments go directly to your bank — Printelyx holds no money and takes 0% commission.{' '}
+              Payments go directly to your bank — Printelyx holds no money and takes 0% commission on orders. Shop subscription plans are separate and billed to you, never taken from customer payments.{' '}
               <Link href="/shop/qr-poster" className="font-semibold text-[var(--accent)] hover:underline">
                 Print your QR poster →
               </Link>
