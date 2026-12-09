@@ -2,6 +2,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Printelyx.Companion.Models;
 
 namespace Printelyx.Companion.Services;
@@ -57,6 +58,14 @@ public sealed class ApiClient
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
         PropertyNameCaseInsensitive = true,
+        // The server's Zod schemas use `.optional()` for nullable fields
+        // (printerName, agentName, lastError, …) — they accept a MISSING key
+        // but REJECT an explicit JSON `null` ("expected string, received
+        // null"). Omitting null values at the serializer level makes every
+        // request body conform: a null property simply never hits the wire.
+        // This mirrors JSON.stringify's drop-undefined behavior used by the
+        // Node clients (print-agent, native-printer).
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
     private readonly HttpClient _http;
@@ -226,6 +235,14 @@ public sealed class ApiClient
     {
         try
         {
+            // Dictionary bodies (claim/complete/fail) can carry null values
+            // (e.g. printerName when no printer is selected) — strip them for
+            // the same reason as WhenWritingNull above: the server's
+            // `.optional()` schema fields must be ABSENT, not null.
+            foreach (var key in body.Where(kv => kv.Value is null).Select(kv => kv.Key).ToList())
+            {
+                body.Remove(key);
+            }
             using var req = Request(HttpMethod.Post, $"/api/v1/agents/jobs/{jobId}/status", body);
             using var res = await _http.SendAsync(req, ct);
             if (!res.IsSuccessStatusCode) return (false, null);
