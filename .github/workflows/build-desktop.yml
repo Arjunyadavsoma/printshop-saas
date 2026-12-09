@@ -41,6 +41,9 @@ jobs:
   build-windows:
     runs-on: windows-latest
     needs: build-check
+    # gh release create needs write access to the repo's releases.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
