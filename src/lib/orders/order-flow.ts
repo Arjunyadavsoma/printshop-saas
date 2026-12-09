@@ -149,7 +149,14 @@ export async function quoteOrder(shopId: string, files: DraftFileSpec[], addonSe
         ruleMissing: false,
       });
     }
-    if (fallbackTotal < minOrder) {
+    // Add-ons price identically on the fallback path — the engine already
+    // priced them from the same addonSelections. A QA pass (Dec 2026) found
+    // this branch silently zeroed add-on lines, so a bound order quoted the
+    // ₹5 minimum with no binding fee at all.
+    const fallbackAddonsPaise = price.addonsPaise;
+    const fallbackAddonsDetail = price.addonsDetail;
+    const orderValue = fallbackTotal + fallbackAddonsPaise;
+    if (orderValue < minOrder) {
       // Defect-7 fix (Feature 6): expose the clamp delta instead of a
       // silent total jump — the UI renders it as a "Minimum order
       // adjustment" line (see StepPreview / StepPayment).
@@ -157,24 +164,24 @@ export async function quoteOrder(shopId: string, files: DraftFileSpec[], addonSe
       return {
         lines: fallbackLines,
         subtotalPaise: fallbackTotal,
-        addonsPaise: 0,
-        addonsDetail: [],
+        addonsPaise: fallbackAddonsPaise,
+        addonsDetail: fallbackAddonsDetail,
         urgentPaise: clampedUrgentPaise,
         totalPaise: minOrder + clampedUrgentPaise,
         ruleMissing: false,
         warnings: [...warnings, 'Using estimated pricing — confirm the exact amount at the shop.'],
-        minOrderAdjPaise: minOrder - fallbackTotal,
+        minOrderAdjPaise: minOrder - orderValue,
         minOrderValuePaise: minOrder,
       };
     }
-    const urgentPaise2 = urgent ? Math.ceil(fallbackTotal * 0.1) : 0;
+    const urgentPaise2 = urgent ? Math.ceil(orderValue * 0.1) : 0;
     return {
       lines: fallbackLines,
       subtotalPaise: fallbackTotal,
-      addonsPaise: 0,
-      addonsDetail: [],
+      addonsPaise: fallbackAddonsPaise,
+      addonsDetail: fallbackAddonsDetail,
       urgentPaise: urgentPaise2,
-      totalPaise: fallbackTotal + urgentPaise2,
+      totalPaise: orderValue + urgentPaise2,
       ruleMissing: false,
       warnings: [...warnings, 'Using estimated pricing — confirm the exact amount at the shop.'],
       minOrderAdjPaise: 0,
