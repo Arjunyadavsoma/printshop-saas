@@ -57,24 +57,26 @@ function BrandPanel({ config }: { config: AuthPanelConfig }) {
           </div>
         </div>
         <div className="au-panel-mid">
-          {config.illustration ? (
+          {/* Identity v2: a panel may pair the 3D illustration with compact
+              highlights below it (shopkeeper pages) — consumer panels keep
+              the illustration alone, admin keeps headline + rows. */}
+          {config.illustration && (
             <img src={config.illustration} alt={config.illustrationAlt ?? ''} />
-          ) : (
-            <>
-              {config.headline && <h2 className="au-panel-headline">{config.headline}</h2>}
-              {config.highlights && (
-                <ul className="au-panel-highlights">
-                  {config.highlights.map(({ icon: Icon, text }) => (
-                    <li key={text}>
-                      <span className="au-panel-chip">
-                        <Icon className="size-4" />
-                      </span>
-                      <span>{text}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </>
+          )}
+          {!config.illustration && config.headline && (
+            <h2 className="au-panel-headline">{config.headline}</h2>
+          )}
+          {config.highlights && (
+            <ul className="au-panel-highlights">
+              {config.highlights.map(({ icon: Icon, text }) => (
+                <li key={text}>
+                  <span className="au-panel-chip">
+                    <Icon className="size-4" />
+                  </span>
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
         <p className="au-panel-bottom">

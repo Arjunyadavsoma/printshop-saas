@@ -6,6 +6,7 @@ import { Palette, Paperclip, Printer, ScanLine, FileText } from 'lucide-react';
 import { ConsumerPage } from '@/components/clear/consumer-page';
 import { PrimaryButton } from '@/components/clear/button';
 import { trackShopVisit } from '@/lib/customer/recent-shops';
+import type { ShopCapabilities } from '@/components/studio/types';
 import { SmartPrintStudioLazy } from './SmartPrintStudioLazy';
 
 /** One pricing-board row — the shop's real cheapest slab for a combo. */
@@ -73,6 +74,10 @@ export interface ShopOrderPageProps {
    * threaded so the studio uses the REAL per-page rates + min-order value
    * instead of always falling back to hardcoded defaults. */
   pricingConfig?: { bw_a4_per_page?: number; color_a4_per_page?: number; bw_a4_double_per_page?: number; min_order_value?: number } | null;
+  /** The shop's ACTIVE add-on catalog (binding / staple / lamination…),
+   * threaded to the studio's add-on picker in the print-settings step.
+   * Omitted/empty → the picker renders nothing (shop has no add-ons). */
+  addons?: ShopCapabilities['addons'];
 }
 
 const cardClass = 'rounded-[22px] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-1';
@@ -170,7 +175,7 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
     bwPrice, colorPrice, doubleBwPrice, bwPerPagePaise, colorPerPagePaise, pricesFromConfig,
     hours, waitMinutes, printerCount, shopPhone, shopAddress, closed,
     logoUrl, services, openNow, openLabel, pricingBoard, weeklyHours,
-    fullAddress, description, paymentMethods, pricingConfig, city, state, pincode,
+    fullAddress, description, paymentMethods, pricingConfig, addons, city, state, pincode,
   } = props;
   const [started, setStarted] = useState(false);
 
@@ -399,6 +404,7 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
         paymentMethods={paymentMethods}
         pricingConfig={pricingConfig}
         paperSizes={pricingBoard?.map(g => g.paperSize) ?? undefined}
+        addons={addons}
         supportsDuplex /* Defect-8: backend fully supports duplex — see SmartPrintStudioLazy */
       />
     );

@@ -2,10 +2,10 @@
 
 import { useState, useMemo } from 'react';
 import {
-  ArrowLeft, ArrowRight, Copy, RotateCcw, Layers, AlertCircle, Eye,
+  ArrowLeft, ArrowRight, Copy, RotateCcw, Layers, AlertCircle, Eye, Check, Paperclip,
 } from 'lucide-react';
 import type { StudioFile, ShopCapabilities, PrintSettings, PrintMode, UiPageMode } from '../types';
-import { formatSize } from '../types';
+import { formatSize, formatRupees } from '../types';
 
 /**
  * Step 2 — Select Print Settings.
@@ -14,6 +14,11 @@ import { formatSize } from '../types';
  *   - Print mode: B&W / Colour / Mixed
  *   - For Mixed: a range input to assign specific pages to colour vs B&W
  *   - Copies, paper size, single/double-sided, pages per sheet, paper type
+ *
+ * ORDER-LEVEL add-ons (binding / staple / lamination) are picked once in
+ * this step — they apply to the whole order, not per file. The catalog
+ * comes from `shop.addons` (the shop's ACTIVE add-ons); when a shop has
+ * none configured, the section renders nothing.
  *
  * Only options the selected shop supports are shown (colour hidden if the
  * shop has no colour printer, duplex hidden if no duplex printer, paper
@@ -70,11 +75,23 @@ function formatRanges(pages: number[]): string {
   return parts.join(', ');
 }
 
+/** Pricing-unit hint — the server multiplies PER_COPY / PER_SHEET add-ons
+ *  by the order's copy / sheet counts, so the customer is told upfront. */
+function addonUnitHint(pricingUnit: string): string {
+  if (pricingUnit === 'PER_COPY') return 'Charged per copy';
+  if (pricingUnit === 'PER_SHEET') return 'Charged per sheet';
+  return 'Charged once for the whole order';
+}
+
 export function StepPrintSettings({
-  files, shop, onPatchSettings, onApplyToAll, onBack, onNext, canNext,
+  files, shop, selectedAddonIds, onToggleAddon, onPatchSettings, onApplyToAll, onBack, onNext, canNext,
 }: {
   files: StudioFile[];
   shop: ShopCapabilities;
+  /** Order-level add-on IDs currently selected (multi-select). */
+  selectedAddonIds: string[];
+  /** Toggle one add-on in/out of the selection. */
+  onToggleAddon: (id: string) => void;
   onPatchSettings: (id: string, patch: Partial<PrintSettings>) => void;
   onApplyToAll: (settings: Partial<PrintSettings>) => void;
   onBack: () => void;
@@ -154,6 +171,68 @@ export function StepPrintSettings({
           <RotateCcw className="size-3.5" /> Reset this file
         </button>
       </div>
+
+      {/* Add-ons — ORDER-level finishing options (binding / staple /
+          lamination). Rendered ONLY when the shop has an active catalog:
+          a shop with no add-ons sees nothing here. Multi-select; the
+          selection feeds `addonIds` into the debounced quote refresh, the
+          sticky summary rail, and the final order payload. */}
+      {shop.addons.length > 0 && (
+        <div className="rounded-[14px] border border-[var(--hairline)] bg-[var(--surface)] p-5">
+          <p className="flex items-center gap-2 text-[13px] font-semibold text-[var(--label)]">
+            <Paperclip className="size-4 text-[var(--accent)]" aria-hidden="true" /> Add-ons
+          </p>
+          <p className="mt-0.5 text-[12px] text-[var(--label-2)]">
+            Finishing options for your whole order — the total updates instantly.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            {shop.addons.map((a) => {
+              const selected = selectedAddonIds.includes(a.id);
+              return (
+                <label
+                  key={a.id}
+                  className={[
+                    'flex cursor-pointer select-none items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left transition-colors',
+                    selected
+                      ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
+                      : 'border-[var(--hairline)] bg-[var(--surface)] hover:bg-[var(--ground)]',
+                  ].join(' ')}
+                >
+                  {/* Visually-hidden native checkbox — keyboard + screen-reader
+                      semantics for free (same peer technique as the Clear
+                      checkbox component, sized to this step's typography). */}
+                  <input
+                    type="checkbox"
+                    checked={selected}
+                    onChange={() => onToggleAddon(a.id)}
+                    className="peer sr-only"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className={[
+                      'flex size-5 shrink-0 items-center justify-center rounded-[6px] border-2 transition-colors',
+                      'peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--accent)] peer-focus-visible:ring-offset-2',
+                      selected ? 'border-[var(--accent)] bg-[var(--accent)]' : 'border-[var(--hairline)] bg-transparent',
+                    ].join(' ')}
+                  >
+                    {selected && <Check className="size-3.5 text-[var(--on-accent)]" strokeWidth={3} />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] font-semibold text-[var(--label)]">{a.label}</span>
+                    <span className="mt-0.5 block text-[11px] text-[var(--label-2)]">{addonUnitHint(a.pricingUnit)}</span>
+                  </span>
+                  {/* Price straight from the shop's catalog (paise → INR). The
+                      server quote remains authoritative — PER_COPY/PER_SHEET
+                      charges are multiplied by the quote engine, not here. */}
+                  <span className="shrink-0 text-[13px] font-semibold text-[var(--label)]">
+                    {formatRupees(a.pricePaise)}
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Navigation */}
       <div className="flex items-center justify-between border-t border-[var(--hairline)] pt-4">

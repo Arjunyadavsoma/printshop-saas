@@ -24,10 +24,10 @@
   --shadow-card-hover: 0 12px 32px rgb(15 23 42 / 0.10);
   --shadow-pop: 0 24px 48px rgb(15 23 42 / 0.12);
   --shadow-sky-active: 0 12px 32px rgb(59 130 246 / 0.15);
-  /* Shopkeeper selected/active elevation — violet edition of the
+  /* Shopkeeper selected/active elevation — brand-green edition of the
      sky-active glow; used on pressed/selected accent surfaces under
      .shop-surface (e.g. payment-verification mode cards). */
-  --shadow-accent-active: 0 12px 32px rgb(91 75 196 / 0.16);
+  --shadow-accent-active: 0 12px 32px rgb(21 128 61 / 0.16);
   --shadow-sun-glow: 0 0 24px rgb(252 211 77 / 0.4);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   /* Skylearn gentle spring — standard 240ms motion */
@@ -257,18 +257,20 @@
   --pale-blue: #DBEAFE;
 
   /* Shopkeeper Desktop-First Identity — PRINTELYX canonical edition.
-     One product family: the shopkeeper console runs on the Printelyx
-     steel-blue + violet identity (canonical spec: DESIGN.md +
-     docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md). Deep steel-blue
-     operational sidebar, violet interactive accents, white content
-     surfaces on a light neutral ground. Every value below is WCAG-AA
-     verified: #5B4BC4 carries 6.47:1 with white text; #334E68 carries
+     One product family, two clear personalities: the consumer app runs on
+     Sky Deep blue; the shopkeeper console runs on the Printelyx BRAND
+     green over a deep steel-blue operational sidebar (canonical spec:
+     DESIGN.md + docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md). Green =
+     the business side of the brand (same hue family as the signature
+     green dot), blue = the customer app — unmistakable at a glance, the
+     same split the auth screens carry. Every value below is WCAG-AA
+     verified: #15803D carries 6.35:1 with white text; #334E68 carries
      8.63:1 with white; ink-2/ink-3 pass 4.5:1 on white. */
   --shop-steel: #334E68;          /* Steel Blue — sidebar foundation, branding */
   --shop-steel-deep: #243B53;     /* Steel Deep — sidebar hover, pressed */
-  --shop-accent: #5B4BC4;         /* Violet — CTAs, links, active nav, focus rings */
-  --shop-accent-press: #3A2D97;   /* Violet Deep — press/hover */
-  --shop-accent-soft: #F1EFFF;    /* Violet Soft — tint backgrounds, active rows */
+  --shop-accent: #15803D;         /* Brand Green — CTAs, links, active nav, focus rings */
+  --shop-accent-press: #166534;   /* Green Deep — press/hover */
+  --shop-accent-soft: #ECFDF5;    /* Green Soft — tint backgrounds, active rows */
   --shop-light-steel: #D8E1E6;    /* Light Steel — subtle borders, dividers */
   --shop-surface: #FFFFFF;        /* cards, panels — white content surfaces */
   --shop-bg: #F5F7FA;             /* page background — light neutral ground */

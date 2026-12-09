@@ -3,10 +3,9 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider } from '@/components/auth/auth-ui';
+import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider, AuthLegalLinks } from '@/components/auth/auth-ui';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
-import { isClerkEnabled } from '@/lib/clerk';
 import { LogIn } from 'lucide-react';
 
 /**
@@ -50,12 +49,16 @@ export default function AuthLoginPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Defect-9 fix (Feature 6): gate on BOTH Clerk keys (publishable + secret)
-  // via isClerkEnabled() — the ClerkProvider in layout.tsx mounts only when
-  // both are set, and `useSignIn` inside CustomerGoogleButton throws without
-  // the provider. Gating on the publishable key alone rendered a dead button
-  // whenever the secret was missing.
-  const clerkEnabled = isClerkEnabled();
+  // Clerk gate, hydration-safe edition. `isClerkEnabled()` reads
+  // CLERK_SECRET_KEY, which Next never inlines into the client bundle —
+  // so on Clerk-configured deploys the server rendered true (Google
+  // button present) while the client hydrated false (button removed):
+  // a hydration mismatch that a refresh "fixed". The publishable key IS
+  // inlined at build time, so checking it here gives the same value on
+  // server and client. The provider in layout.tsx mounts on the same
+  // publishable-key check, so `useSignIn` inside CustomerGoogleButton
+  // always finds a provider.
+  const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   const fieldErrors = (() => {
     const e: { email?: string; password?: string } = {};
@@ -198,6 +201,9 @@ export default function AuthLoginPage() {
         Don&apos;t have an account?{' '}
         <Link href="/auth/signup" className="au-link">Sign up</Link>
       </div>
+
+      {/* Same legal row every other auth surface carries (shop/admin). */}
+      <AuthLegalLinks />
     </AuthShell>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { KeyRound, ArrowLeft, ShieldCheck } from 'lucide-react';
@@ -24,7 +24,7 @@ import {
  * signs in with their new password (the reset endpoint issues no tokens,
  * by design — it's a password mutation, not an auth event).
  */
-export default function ResetPasswordPage() {
+function ResetPasswordInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const token = searchParams.get('token') ?? '';
@@ -175,5 +175,19 @@ export default function ResetPasswordPage() {
         <Link href="/" className="au-link">Back to Printelyx</Link>
       </div>
     </AuthShell>
+  );
+}
+
+/**
+ * useSearchParams() must sit under a Suspense boundary or static
+ * prerendering of this route fails ("useSearchParams() should be wrapped
+ * in a suspense boundary") — the classic "hard load errors, in-app
+ * navigation works" defect. The wrapper keeps the inner page identical.
+ */
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={null}>
+      <ResetPasswordInner />
+    </Suspense>
   );
 }

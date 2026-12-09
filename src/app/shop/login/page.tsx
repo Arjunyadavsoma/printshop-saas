@@ -100,7 +100,8 @@ export default function ShopLoginPage() {
       portal="For print shops"
       panel={{
         eyebrow: 'For print shops',
-        headline: 'Run your print shop from one place.',
+        illustration: '/auth/shop-hero.png',
+        illustrationAlt: 'A friendly print shop counter with a printer, an order queue tablet and floating coins',
         highlights: [
           { icon: Store, text: 'Orders, print jobs and UPI payments in one queue' },
           { icon: ShieldCheck, text: '0% commission on orders — customers pay you directly (shop plans may apply)' },

@@ -84,11 +84,25 @@ export default async function ShopLanding({ params }: { params: Promise<{ shopSl
   // Each query is wrapped in its own try/catch so a single failure doesn't
   // crash the page. The shop identity + pricing board still render; only
   // the wait estimate degrades (falls back to "a few minutes").
-  const [printers, queued, rateRows] = await Promise.all([
+  // Addons load here too — the studio's add-on picker (print-settings step)
+  // needs the shop's ACTIVE catalog (binding / staple / lamination…).
+  const [printers, queued, rateRows, addonRows] = await Promise.all([
     safeQuery('printers', () => repos.printers.listForShop(shop.id), []),
     safeQuery('queue', () => repos.printJobs.findQueuedByShop(shop.id, 50), []),
     safeQuery('priceRules', () => repos.priceRules.activeForShop(shop.id), []),
+    safeQuery('addons', () => repos.addons.activeForShop(shop.id), []),
   ]);
+  // The active add-on catalog for the studio's picker — the AddonRow shape
+  // minus shopId/timestamps (id/kind/label/pricePaise/pricingUnit match
+  // ShopCapabilities['addons'] exactly). An empty array renders NO add-on
+  // section in the studio.
+  const studioAddons = addonRows.map((a) => ({
+    id: a.id,
+    kind: a.kind,
+    label: a.label,
+    pricePaise: a.pricePaise,
+    pricingUnit: a.pricingUnit,
+  }));
   const onlinePrinters = printers.filter(p => p.enabled && p.status === 'ONLINE');
   const queuedSheets = queued.reduce((sum, t) => sum + (t.sheetCount ?? 1) * (t.copies ?? 1), 0);
   // Default minutes-per-page to 1/2 when fields missing (in-memory adapter
@@ -189,6 +203,7 @@ export default async function ShopLanding({ params }: { params: Promise<{ shopSl
       description={description}
       paymentMethods={shop.paymentMethods === 'upi' || shop.paymentMethods === 'cash' || shop.paymentMethods === 'both' || shop.paymentMethods === 'split' ? shop.paymentMethods : undefined}
       pricingConfig={pricingCfg}
+      addons={studioAddons}
       city={shop.city ?? null}
       state={shop.state ?? null}
       pincode={shop.pincode ?? null}

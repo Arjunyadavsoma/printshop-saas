@@ -661,7 +661,7 @@ export default function ShopBillingPage() {
           name: 'Printelyx',
           description: `${selectedPlan.name} — ${periodLabel(quote.billingPeriod)} subscription`,
           // Printelyx violet — the checkout modal carries the shop identity.
-          theme: { color: '#5B4BC4' },
+          theme: { color: '#15803D' },
           // The handler response is NEVER trusted for activation — it only
           // starts the poll; the ACTIVE state arrives via the provider
           // event (webhook) processed server-side.

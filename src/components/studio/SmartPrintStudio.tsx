@@ -61,6 +61,9 @@ interface DraftSnapshot {
   customerName: string;
   customerPhone: string;
   note: string;
+  /** Selected order-level add-on IDs (binding / staple / lamination).
+   * Optional — drafts saved before the add-on picker existed lack it. */
+  addonIds?: string[];
 }
 
 function loadDraft(shopSlug: string): DraftSnapshot | null {
@@ -102,6 +105,10 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [note, setNote] = useState('');
+  // Order-level add-on selection (binding / staple / lamination). The IDs
+  // feed the quote request (debounced refresh below) and the final order
+  // payload — the server prices them; the client never computes money.
+  const [addonIds, setAddonIds] = useState<string[]>([]);
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const [pricesChanged, setPricesChanged] = useState<number | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<PaymentStatus>('submitted');
@@ -128,6 +135,14 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
       setCustomerName(draft.customerName);
       setCustomerPhone(draft.customerPhone);
       setNote(draft.note);
+      // Restore the add-on selection, FILTERED to the shop's current active
+      // catalog — an add-on the shopkeeper removed mid-draft must not keep
+      // charging (the quote API also drops unknown IDs, but a clean state
+      // keeps the picker and the quote in agreement).
+      if (draft.addonIds?.length) {
+        const catalog = new Set(shop.addons.map((a) => a.id));
+        setAddonIds(draft.addonIds.filter((id) => catalog.has(id)));
+      }
       setFiles(draft.files.map((f) => ({
         id: f.id,
         fileId: f.fileId,
@@ -222,8 +237,9 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
         pageCount: f.pageCount ?? null, settings: f.settings,
       })),
       customerName, customerPhone, note,
+      addonIds,
     });
-  }, [files, orderId, orderToken, customerName, customerPhone, note, shop.slug]);
+  }, [files, orderId, orderToken, customerName, customerPhone, note, addonIds, shop.slug]);
 
   /* ── Cleanup timers on unmount ──────────────────────────────────────── */
   useEffect(() => {
@@ -435,10 +451,28 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
     setFiles((fs) => fs.map((f) => f.id ? { ...f, settings: { ...f.settings, ...settings } } : f));
   }, []);
 
+  /* ── Toggle an order-level add-on (multi-select). Add-ons are ORDER-wide
+     (never per-file), so the selection lives here — the print-settings step
+     renders the picker from shop.addons and reports toggles upward.
+     Selection is capped at 10: the quote API's Zod schema rejects more
+     (addonIds .max(10)), so an 11th pick is ignored rather than letting
+     every debounced quote request fail validation. */
+  const toggleAddon = useCallback((id: string) => {
+    setAddonIds((ids) => {
+      if (ids.includes(id)) return ids.filter((x) => x !== id);
+      if (ids.length >= 10) return ids;
+      return [...ids, id];
+    });
+  }, []);
+
   /* ── Debounced quote refresh ────────────────────────────────────────── */
   const quoteKey = useMemo(() => {
-    return readyFiles.map((f) => `${f.fileId}:${f.settings.mode}:${f.settings.copies}:${f.settings.sides}:${f.settings.paperSize}:${f.settings.colourPages.length}:${f.settings.skipPages.length}`).join('|');
-  }, [readyFiles]);
+    // Add-ons change the quote too (order-level charges) — the sorted ID
+    // list joins the file key so toggling one re-triggers the debounced
+    // refresh, exactly like a per-file settings change does.
+    const filesKey = readyFiles.map((f) => `${f.fileId}:${f.settings.mode}:${f.settings.copies}:${f.settings.sides}:${f.settings.paperSize}:${f.settings.colourPages.length}:${f.settings.skipPages.length}`).join('|');
+    return `${filesKey}#${[...addonIds].sort().join(',')}`;
+  }, [readyFiles, addonIds]);
 
   useEffect(() => {
     if (readyFiles.length === 0) { setQuote(null); return; }
@@ -449,7 +483,7 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
     quoteAbortRef.current = controller;
     quoteTimerRef.current = setTimeout(async () => {
       try {
-        const q = await fetchQuote(shop.slug, readyFiles.map((f) => ({ fileId: f.fileId!, pageCount: f.pageCount!, settings: f.settings })));
+        const q = await fetchQuote(shop.slug, readyFiles.map((f) => ({ fileId: f.fileId!, pageCount: f.pageCount!, settings: f.settings })), addonIds);
         if (!controller.signal.aborted) { setQuote(q); setError(null); }
       } catch (err) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Could not price the order');
@@ -490,7 +524,7 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
         await saveSpec(shop.slug, { orderId, orderToken, fileId: f.fileId!, pageCount: f.pageCount!, settings: f.settings });
       }
       const result = await placeOrder(shop.slug, {
-        orderId, orderToken, addonIds: [],
+        orderId, orderToken, addonIds,
         customerName: customerName || null,
         customerPhone: customerPhone.replace(/\D/g, '') || null,
         note: note || null,
@@ -525,7 +559,7 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
     } finally {
       setPlacing(false);
     }
-  }, [orderId, orderToken, readyFiles, shop.slug, shopName, customerName, customerPhone, note, quote, api, placing]);
+  }, [orderId, orderToken, readyFiles, shop.slug, shopName, customerName, customerPhone, note, addonIds, quote, api, placing]);
 
   const submitUtr = useCallback(async (utr: string): Promise<void> => {
     if (!placed || paymentSubmitting) return;
@@ -733,6 +767,8 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
             <StepPrintSettings
               files={files}
               shop={shop}
+              selectedAddonIds={addonIds}
+              onToggleAddon={toggleAddon}
               onPatchSettings={patchSettings}
               onApplyToAll={applyToAll}
               onBack={() => setStep('upload')}

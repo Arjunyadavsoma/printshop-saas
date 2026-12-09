@@ -56,11 +56,18 @@ function inr(paise: number | null | undefined): string {
 }
 
 function todayISO(): string {
-  const d = new Date();
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  // Fixed product timezone (Asia/Kolkata). The previous local-date
+  // version made the server (UTC) and IST browsers disagree on "today"
+  // for hours every evening — the SSR render and the hydration render
+  // produced different description strings (classic refresh-fixes-it
+  // hydration mismatch). en-CA formats as the ISO YYYY-MM-DD the
+  // analytics API expects, deterministically on both sides.
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
 }
 
 interface MetricCardProps {

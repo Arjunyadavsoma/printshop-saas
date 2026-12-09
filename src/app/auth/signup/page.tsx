@@ -3,9 +3,8 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider } from '@/components/auth/auth-ui';
+import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider, AuthLegalLinks } from '@/components/auth/auth-ui';
 import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
-import { isClerkEnabled } from '@/lib/clerk';
 import { UserPlus } from 'lucide-react';
 import { useApiClient } from '@/components/portal/use-api-client';
 
@@ -52,8 +51,9 @@ export default function AuthSignupPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Defect-9 fix (Feature 6): gate on BOTH Clerk keys — see login page.
-  const clerkEnabled = isClerkEnabled();
+  // Clerk gate, hydration-safe edition — see the login page for the full
+  // rationale (publishable-key check only; matches the layout provider).
+  const clerkEnabled = Boolean(process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY);
 
   const errors = validate(email, phone, password, name);
   const hasErrors = Object.keys(errors).length > 0;
@@ -224,6 +224,9 @@ export default function AuthSignupPage() {
         <br />
         <Link href="/" className="au-link" style={{ fontSize: 13 }}>Continue without an account</Link>
       </div>
+
+      {/* Same legal row every other auth surface carries (shop/admin). */}
+      <AuthLegalLinks />
     </AuthShell>
   );
 }

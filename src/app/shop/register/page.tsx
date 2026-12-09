@@ -474,7 +474,8 @@ export default function ShopRegisterPage() {
       colWide
       panel={{
         eyebrow: 'For print shops',
-        headline: 'Set up your print shop.',
+        illustration: '/auth/shop-hero.png',
+        illustrationAlt: 'A friendly print shop counter with a printer, an order queue tablet and floating coins',
         highlights: [
           { icon: Store, text: 'Your public shop page and QR — instantly' },
           { icon: CheckCircle2, text: 'UPI payments straight to your bank' },

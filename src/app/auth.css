@@ -71,20 +71,24 @@
   background: var(--au-bg);
 }
 
-/* ── Shopkeeper tone ─────────────────────────────────────────────────── */
+/* ── Shopkeeper tone ───────────────────────────────────────────────────
+   Identity v2: the shopkeeper portal carries the Printelyx BRAND green —
+   the people who run shops ARE the brand's customers — while the consumer
+   app stays Sky Deep blue. Green vs blue is unmistakable at a glance
+   (the previous violet read as "blue-ish" next to the consumer tone). */
 [data-auth][data-tone='shop'] {
-  --au-accent: #5B4BC4;            /* 6.46:1 with white */
-  --au-accent-deep: #3A2D97;       /* 10.49:1 */
-  --au-accent-soft: #F1EFFF;
-  --au-accent-soft-hover: #E4DEFC;
-  --au-btn: #5B4BC4;
-  --au-mark: #5B4BC4;
-  --au-panel-grad: linear-gradient(160deg, #F1EFFF 0%, #F8FAFC 60%, #FFFFFF 100%);
-  --au-panel-ink: #172033;
-  --au-panel-ink-2: #475569;
+  --au-accent: #15803D;            /* brand green-700, 6.3:1 with white */
+  --au-accent-deep: #166534;       /* green-800, 9.2:1 */
+  --au-accent-soft: #ECFDF5;
+  --au-accent-soft-hover: #D1FAE5;
+  --au-btn: #15803D;
+  --au-mark: #15803D;
+  --au-panel-grad: linear-gradient(160deg, #ECFDF5 0%, #F0FDF4 55%, #FFFFFF 100%);
+  --au-panel-ink: #14231A;
+  --au-panel-ink-2: #475969;
   --au-panel-ink-3: #64748B;
-  --au-panel-chip: rgba(91, 75, 196, 0.10);
-  --au-panel-chip-ink: #5B4BC4;
+  --au-panel-chip: rgba(21, 128, 61, 0.10);
+  --au-panel-chip-ink: #15803D;
 }
 
 /* ── Admin tone (steel UI, violet P mark, dark panel) ────────────────── */
@@ -245,6 +249,13 @@
   mix-blend-mode: multiply;
   -webkit-mask-image: radial-gradient(ellipse 72% 72% at 50% 50%, #000 55%, transparent 98%);
   mask-image: radial-gradient(ellipse 72% 72% at 50% 50%, #000 55%, transparent 98%);
+}
+/* Identity v2: panels that pair the illustration with highlight rows
+   (shopkeeper login/register) size the art down so the whole
+   illustration + rows composition fits the split panel gracefully. */
+.au-panel-mid:has(.au-panel-highlights) img {
+  width: min(64%, 380px);
+  margin: 0 auto 6px;
 }
 .au-panel-headline {
   margin: 0;

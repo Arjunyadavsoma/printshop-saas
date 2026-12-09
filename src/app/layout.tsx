@@ -142,14 +142,21 @@ export default function RootLayout({
           */}
           <ThemeProvider attribute="class" forcedTheme="light" disableTransitionOnChange>
             {/*
-              Clerk (Google sign-in) is mounted only when its keys are set
-              (`isClerkEnabled()` — see src/lib/clerk.ts). Without keys the
-              tree renders exactly as before: the JWT email+password login
-              is the only sign-in, and no Clerk SDK code runs. Clerk is an
-              additional way in during the migration, not a replacement —
-              the JWT session behind `withAuth` is unchanged.
+              Clerk (Google sign-in) is mounted only when its publishable
+              key is set — the ONLY thing ClerkProvider needs client-side.
+              (Previously gated on `isClerkEnabled()`, i.e. publishable AND
+              secret keys; but client auth pages gate on the publishable
+              key alone, so a half-configured deploy — publishable set,
+              secret missing — mounted Clerk components WITHOUT a provider
+              and crashed /shop/login. Server-only paths (sso-callback,
+              webhook routes) keep using isClerkEnabled(), which requires
+              both keys.) Without the publishable key the tree renders
+              exactly as before: the JWT email+password login is the only
+              sign-in, and no Clerk SDK code runs. Clerk is an additional
+              way in during the migration, not a replacement — the JWT
+              session behind `withAuth` is unchanged.
             */}
-            {isClerkEnabled() ? (
+            {process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY ? (
               <ClerkProvider>{children}</ClerkProvider>
             ) : (
               children

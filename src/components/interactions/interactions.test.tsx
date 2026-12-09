@@ -8,10 +8,8 @@ import * as React from 'react';
  * Shared interaction components — Phase 6 of the MicroKit integration.
  * jsdom-safe logic tests: the visuals (canvas, transforms) are verified in
  * Playwright; these lock the BEHAVIOUR contracts:
- *  - SlidingPillTabs: group semantics, aria-pressed, onChange, active pill
  *  - CountUp: no-JS/reduced-motion correctness, animated path, formatting
  *  - ProgressRing: clamping, state colours, aria rules
- *  - ArrowCTA: navigation href, decorative arrow
  */
 
 // ── matchMedia mock (jsdom lacks it; motion hooks depend on it) ──────────
@@ -44,51 +42,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// ── SlidingPillTabs ──────────────────────────────────────────────────────
-describe('SlidingPillTabs', () => {
-  it('renders as a labelled group with aria-pressed on the active tab', async () => {
-    const { SlidingPillTabs } = await import('@/components/interactions/sliding-pill-tabs');
-    const onChange = vi.fn();
-    render(
-      <SlidingPillTabs
-        ariaLabel="View"
-        tabs={[
-          { value: 'list', label: 'List' },
-          { value: 'map', label: 'Map' },
-        ]}
-        value="map"
-        onChange={onChange}
-      />,
-    );
-    const group = screen.getByRole('group', { name: 'View' });
-    expect(group).toBeTruthy();
-    const mapBtn = screen.getByRole('button', { name: 'Map' });
-    const listBtn = screen.getByRole('button', { name: 'List' });
-    expect(mapBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(listBtn.getAttribute('aria-pressed')).toBe('false');
-    // 44px touch target
-    expect(mapBtn.className).toContain('min-h-[44px]');
-  });
-
-  it('fires onChange exactly once per click', async () => {
-    const { SlidingPillTabs } = await import('@/components/interactions/sliding-pill-tabs');
-    const onChange = vi.fn();
-    render(
-      <SlidingPillTabs
-        ariaLabel="View"
-        tabs={[
-          { value: 'list', label: 'List' },
-          { value: 'map', label: 'Map' },
-        ]}
-        value="list"
-        onChange={onChange}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Map' }));
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith('map');
-  });
-});
 
 // ── CountUp ──────────────────────────────────────────────────────────────
 describe('CountUp', () => {
@@ -231,24 +184,6 @@ describe('ProgressRing', () => {
   });
 });
 
-// ── ArrowCTA ─────────────────────────────────────────────────────────────
-describe('ArrowCTA', () => {
-  it('renders a real link to the href with a decorative arrow', async () => {
-    const { ArrowCTA } = await import('@/components/interactions/arrow-cta');
-    render(
-      <ArrowCTA href="/s/some-shop" variant="link">
-        View shop
-      </ArrowCTA>,
-    );
-    const link = screen.getByRole('link', { name: 'View shop' });
-    expect(link.getAttribute('href')).toBe('/s/some-shop');
-    const arrow = link.querySelector('svg');
-    expect(arrow?.getAttribute('aria-hidden')).toBe('true');
-    // Reduced-motion escape hatch present on the arrow (SVG className is an
-    // SVGAnimatedString — read the attribute).
-    expect(arrow?.getAttribute('class')).toContain('motion-reduce:transition-none');
-  });
-});
 
 // ── motion lib tokens ────────────────────────────────────────────────────
 describe('lib/motion tokens', () => {

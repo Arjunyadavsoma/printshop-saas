@@ -80,7 +80,7 @@ import {
  *   - Hourly distribution bar chart (peak-hour heatmap)
  *   - Top customers with horizontal value bars
  *
- * Branding: steel-blue (#334E68) + violet (#5B4BC4) — the shopkeeper
+ * Branding: steel-blue (#334E68) + brand green (#15803D) — the shopkeeper
  * visual identity. Charts use violet accents with semantic status colours.
  */
 
@@ -122,15 +122,15 @@ const RANGE_LABEL: Record<DateRange, string> = {
 const STATUS_COLORS: Record<string, string> = {
   awaiting_payment: '#D97706',
   paid: '#0EA5E9',
-  printing: '#5B4BC4',
+  printing: '#15803D',
   ready: '#22C55E',
   collected: '#16A34A',
   cancelled: '#DC2626',
   refunded: '#94A3B8',
 };
 
-const VIOLET = '#5B4BC4';
-const VIOLET_SOFT = '#A78BFA';
+const BRAND_GREEN = '#15803D';
+const GREEN_SOFT = '#6EE7A8';
 const STEEL = '#334E68';
 
 /** True if the ISO timestamp falls inside the selected range. */
@@ -579,7 +579,7 @@ export default function ReportsPage() {
           value={formatINRFromPaise(aovPaise)}
           subtitle={`${completionRate}% completion rate`}
           icon={<ShoppingBag className="size-5" aria-hidden="true" />}
-          accent={VIOLET}
+          accent={BRAND_GREEN}
         />
         <KpiCard
           label="Unique Customers"
@@ -626,8 +626,8 @@ export default function ReportsPage() {
                   <AreaChart data={daily} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
                     <defs>
                       <linearGradient id="revGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={VIOLET} stopOpacity={0.35} />
-                        <stop offset="100%" stopColor={VIOLET} stopOpacity={0.02} />
+                        <stop offset="0%" stopColor={BRAND_GREEN} stopOpacity={0.35} />
+                        <stop offset="100%" stopColor={BRAND_GREEN} stopOpacity={0.02} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -656,11 +656,11 @@ export default function ReportsPage() {
                       type="monotone"
                       dataKey="collectedPaise"
                       name="Collected"
-                      stroke={VIOLET}
+                      stroke={BRAND_GREEN}
                       strokeWidth={2.5}
                       fill="url(#revGradient)"
                       dot={false}
-                      activeDot={{ r: 5, fill: VIOLET, stroke: '#fff', strokeWidth: 2 }}
+                      activeDot={{ r: 5, fill: BRAND_GREEN, stroke: '#fff', strokeWidth: 2 }}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -773,8 +773,8 @@ export default function ReportsPage() {
                   <BarChart data={daily} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
                     <defs>
                       <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor={VIOLET} stopOpacity={0.95} />
-                        <stop offset="100%" stopColor={VIOLET_SOFT} stopOpacity={0.7} />
+                        <stop offset="0%" stopColor={BRAND_GREEN} stopOpacity={0.95} />
+                        <stop offset="100%" stopColor={GREEN_SOFT} stopOpacity={0.7} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
@@ -874,7 +874,7 @@ export default function ReportsPage() {
                       {hourly.map((entry, i) => (
                         <Cell
                           key={i}
-                          fill={i === peakHour ? STEEL : VIOLET_SOFT}
+                          fill={i === peakHour ? STEEL : GREEN_SOFT}
                           fillOpacity={entry.count === 0 ? 0.25 : 1}
                         />
                       ))}
@@ -941,8 +941,8 @@ export default function ReportsPage() {
                             style={{
                               width: `${pct}%`,
                               background: idx === 0
-                                ? `linear-gradient(90deg, ${STEEL}, ${VIOLET})`
-                                : VIOLET,
+                                ? `linear-gradient(90deg, ${STEEL}, ${BRAND_GREEN})`
+                                : BRAND_GREEN,
                             }}
                             aria-hidden="true"
                           />
