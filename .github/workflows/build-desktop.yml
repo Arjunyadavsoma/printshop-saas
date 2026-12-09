@@ -67,14 +67,17 @@ jobs:
       - name: Download SumatraPDF (portable print engine)
         shell: pwsh
         run: |
+          # SumatraPDF ships release binaries from its official site (the
+          # GitHub releases carry no binary assets). The zip holds ONE
+          # portable executable — no install, no extra dlls needed.
           $sumatraVersion = "3.5.2"
-          $url = "https://github.com/sumatrapdfreader/sumatrapdf/releases/download/$sumatraVersion/SumatraPDF-$sumatraVersion-64.zip"
+          $url = "https://www.sumatrapdfreader.org/dl/rel/$sumatraVersion/SumatraPDF-$sumatraVersion-64.zip"
           Invoke-WebRequest -Uri $url -OutFile sumatra.zip -MaximumRetryCount 3
           Expand-Archive -Path sumatra.zip -DestinationPath sumatra-tmp -Force
           New-Item -ItemType Directory -Force -Path publish/sumatra | Out-Null
-          Copy-Item sumatra-tmp/SumatraPDF.exe publish/sumatra/SumatraPDF.exe
-          Copy-Item sumatra-tmp/*.dll publish/sumatra/ -ErrorAction SilentlyContinue
-          Copy-Item sumatra-tmp/LICENSE.txt publish/sumatra/ -ErrorAction SilentlyContinue
+          $exe = Get-ChildItem -Path sumatra-tmp -Filter "*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "SumatraPDF exe not found in the downloaded zip" }
+          Copy-Item $exe.FullName publish/sumatra/SumatraPDF.exe
 
       - name: Write starter README next to the exe
         shell: pwsh
