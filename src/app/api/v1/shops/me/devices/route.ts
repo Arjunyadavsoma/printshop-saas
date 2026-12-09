@@ -33,6 +33,12 @@ interface PrintAgentRow {
   isEnabled: boolean;
   createdAt: Date;
   updatedAt: Date;
+  // PC-first delivery storage telemetry (nullable — not reported yet).
+  storageUsedMb?: number | null;
+  storageFileCount?: number | null;
+  storageQuotaMb?: number | null;
+  storageFreeDiskMb?: number | null;
+  storageReportedAt?: Date | null;
 }
 
 interface DeviceDto {
@@ -45,6 +51,13 @@ interface DeviceDto {
   version: string | null;
   os: string | null;
   createdAt: string;
+  // PC-first delivery: the companion's local document store, as reported by
+  // its heartbeat. Null = not reported (old companion build).
+  storageUsedMb: number | null;
+  storageFileCount: number | null;
+  storageQuotaMb: number | null;
+  storageFreeDiskMb: number | null;
+  storageReportedAt: string | null;
 }
 
 export const GET = withAuth(async (_req, _ctx, principal) => {
@@ -68,6 +81,11 @@ export const GET = withAuth(async (_req, _ctx, principal) => {
     version: r.version,
     os: r.os,
     createdAt: r.createdAt.toISOString(),
+    storageUsedMb: r.storageUsedMb ?? null,
+    storageFileCount: r.storageFileCount ?? null,
+    storageQuotaMb: r.storageQuotaMb ?? null,
+    storageFreeDiskMb: r.storageFreeDiskMb ?? null,
+    storageReportedAt: r.storageReportedAt ? r.storageReportedAt.toISOString() : null,
   }));
 
   // Touch the shop repo so the owner-scoped shop lookup still runs — this

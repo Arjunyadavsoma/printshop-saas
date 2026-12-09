@@ -1,0 +1,184 @@
+<UserControl x:Class="Printelyx.Companion.Views.StatsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel>
+
+        <!-- How delivery works right now -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="PC-first delivery" Style="{StaticResource TextHeading}"/>
+                <TextBlock Style="{StaticResource TextSecondary}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="While this PC is connected, every uploaded document is pulled into this machine's own storage within seconds and printed from the local copy — the cloud keeps its bytes only as backup. If this PC is offline, uploads wait in the cloud and sync the moment it reconnects."/>
+            </StackPanel>
+        </Border>
+
+        <!-- Local storage -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="LOCAL STORAGE" Style="{StaticResource TextCaption}"/>
+                        <TextBlock FontFamily="{StaticResource FontApp}" FontSize="26" FontWeight="SemiBold"
+                                   Foreground="{StaticResource BrushText}" Margin="0,6,0,0">
+                            <Run Text="{Binding StorageUsed, Mode=OneWay}"/>
+                            <Run Text=" / " Foreground="{StaticResource BrushText3}"/>
+                            <Run Text="{Binding StorageQuota, Mode=OneWay}" Foreground="{StaticResource BrushText3}"/>
+                        </TextBlock>
+                        <TextBlock Text="{Binding StorageFileCount, StringFormat='{}{0} files kept on this PC', Mode=OneWay}"
+                                   Style="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Open folder" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding OpenStorageFolderCommand}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Content="Refresh" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding RefreshStatsCommand}" VerticalAlignment="Center"/>
+                </Grid>
+
+                <!-- Quota bar -->
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding StorageUsedPct, Mode=OneWay}"
+                             Height="8" Margin="0,14,0,0">
+                    <ProgressBar.Template>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Grid>
+                                <Border Height="8" CornerRadius="4" Background="{StaticResource BrushCanvas}"/>
+                                <Border x:Name="PART_Track"/>
+                                <Grid x:Name="PART_Indicator" HorizontalAlignment="Left">
+                                    <Border Height="8" CornerRadius="4" Background="{StaticResource BrushBrand}" ClipToBounds="True"/>
+                                </Grid>
+                            </Grid>
+                        </ControlTemplate>
+                    </ProgressBar.Template>
+                </ProgressBar>
+
+                <Grid Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="FREE DISK" Style="{StaticResource TextCaption}"/>
+                        <TextBlock Text="{Binding FreeDisk}" Style="{StaticResource TextBody}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1">
+                        <TextBlock Text="RETENTION" Style="{StaticResource TextCaption}"/>
+                        <TextBlock Text="{Binding Retention}" Style="{StaticResource TextBody}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="EVICTED (LIFETIME)" Style="{StaticResource TextCaption}"/>
+                        <TextBlock Text="{Binding Evicted}" Style="{StaticResource TextBody}" Margin="0,4,0,0"/>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="{Binding StoragePath}" Style="{StaticResource TextCaption}"
+                           Margin="0,12,0,0" TextTrimming="CharacterEllipsis"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Jobs -->
+        <Grid Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="PRINTED TODAY" Style="{StaticResource TextCaption}"/>
+                    <TextBlock Text="{Binding TodayPrinted}" FontFamily="{StaticResource FontApp}"
+                               FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource BrushText}"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="2" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="FAILED TODAY" Style="{StaticResource TextCaption}"/>
+                    <TextBlock Text="{Binding TodayFailed}" FontFamily="{StaticResource FontApp}"
+                               FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource BrushRed}"
+                               Margin="0,6,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="4" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="SUCCESS RATE" Style="{StaticResource TextCaption}"/>
+                    <TextBlock Text="{Binding SuccessRate}" FontFamily="{StaticResource FontApp}"
+                               FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource BrushText}"
+                               Margin="0,6,0,0"/>
+                    <TextBlock Text="{Binding LastJob, StringFormat='last job {0}', Mode=OneWay}"
+                               Style="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+            <Border Grid.Column="6" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="ALL TIME" Style="{StaticResource TextCaption}"/>
+                    <TextBlock FontFamily="{StaticResource FontApp}" FontSize="28" FontWeight="SemiBold"
+                               Foreground="{StaticResource BrushText}" Margin="0,6,0,0">
+                        <Run Text="{Binding TotalPrinted, Mode=OneWay}"/>
+                        <Run Text=" / " Foreground="{StaticResource BrushText3}"/>
+                        <Run Text="{Binding TotalFailed, Mode=OneWay}" Foreground="{StaticResource BrushRed}"/>
+                    </TextBlock>
+                    <TextBlock Text="printed / failed" Style="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Mini server -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Mini server" Style="{StaticResource TextHeading}"/>
+                <TextBlock Text="{Binding ServerUrl}" Style="{StaticResource TextBody}" Margin="0,8,0,0"/>
+                <TextBlock Text="{Binding ServerLanText}" Style="{StaticResource TextSecondary}"
+                           Margin="0,4,0,0" TextWrapping="Wrap"/>
+                <TextBlock Style="{StaticResource TextSecondary}" Margin="0,10,0,0" TextWrapping="Wrap"
+                           Text="GET /health · /stats · /files/{id} — POST /files?filename=… uploads straight into this PC's storage. Configure port and LAN access in Settings."/>
+            </StackPanel>
+        </Border>
+
+        <!-- Files kept on this PC -->
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Text="Files kept on this PC" Style="{StaticResource TextHeading}" Margin="0,0,0,10"/>
+                <ItemsControl ItemsSource="{Binding Files}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Filename}" Style="{StaticResource TextBody}"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Size}" Style="{StaticResource TextSecondary}"
+                                           Margin="16,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="2" Text="{Binding Origin}" Style="{StaticResource TextSecondary}"
+                                           Margin="16,0,0,0" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="3" Text="{Binding KeptAt}" Style="{StaticResource TextSecondary}"
+                                           Margin="16,0,0,0" VerticalAlignment="Center"/>
+                                <Border Grid.Column="4" Style="{StaticResource Pill}" Margin="16,0,0,0"
+                                        Background="{StaticResource BrushBrandFaint}" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding State}" FontSize="10.5"
+                                               Foreground="{StaticResource BrushBrandDark}"/>
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Oldest printed files are evicted automatically (retention + quota). Unprinted files are never removed."
+                           Style="{StaticResource TextCaption}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

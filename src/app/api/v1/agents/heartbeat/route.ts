@@ -44,6 +44,17 @@ const HeartbeatSchema = z.object({
    *  device whose sync loop is wedged can now SAY so while its heartbeats
    *  keep flowing. */
   updateState: z.enum(['idle', 'syncing', 'error', 'paused']).optional(),
+  // ── PC-first delivery: local storage telemetry (additive) ──
+  /** State of the companion's own document store (%APPDATA%\Printelyx\storage).
+   *  Sent by Windows companions that keep print files on the shop PC; the
+   *  Devices page shows it as "PC storage: 312 MB · 12 files". Bytes are
+   *  converted to MB before persisting (Int4-safe). */
+  storage: z.object({
+    usedBytes: z.number().int().min(0),
+    fileCount: z.number().int().min(0),
+    quotaMb: z.number().int().min(0),
+    freeDiskBytes: z.number().int().min(0),
+  }).optional(),
 });
 
 /**
@@ -95,6 +106,16 @@ export const POST = withDeviceAuth(async (req, _ctx, { agent, shopId }) => {
     // rather than clobbering it with null).
     ...(body.connectionState !== undefined ? { connectionState: body.connectionState } : {}),
     ...(body.updateState !== undefined ? { updateState: body.updateState } : {}),
+    // PC-first delivery: persist the storage telemetry as MB (Int4-safe;
+    // byte precision is dashboard-irrelevant). Absent on old clients — the
+    // last known value stays intact instead of being reset.
+    ...(body.storage ? {
+      storageUsedMb: Math.min(2_000_000_000, Math.round(body.storage.usedBytes / 1e6)),
+      storageFileCount: body.storage.fileCount,
+      storageQuotaMb: body.storage.quotaMb,
+      storageFreeDiskMb: Math.min(2_000_000_000, Math.round(body.storage.freeDiskBytes / 1e6)),
+      storageReportedAt: new Date(),
+    } : {}),
   });
 
   // Realtime presence ping — the dashboard's device list updates live.

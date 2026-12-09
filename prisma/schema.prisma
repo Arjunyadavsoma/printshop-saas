@@ -532,6 +532,17 @@ model PrintAgent {
   // dedupe/re-link/audit hint only — the token hash remains the credential.
   // Nullable: legacy rows and old clients skip machine dedupe entirely.
   machineId       String?
+  // ── Local storage telemetry (PC-first delivery, additive) ──
+  // Reported by the Windows companion's heartbeat so the shop dashboard can
+  // show "PC storage: 312 MB · 12 files" next to the device. Stored as MB
+  // (Int) — byte precision is irrelevant on a dashboard and Int4 overflow
+  // becomes impossible. All nullable: old clients never report them; null
+  // means "not reported" (never zero).
+  storageUsedMb      Int?
+  storageFileCount   Int?
+  storageQuotaMb     Int?
+  storageFreeDiskMb  Int?
+  storageReportedAt  DateTime?
 
   @@index([shopId, isOnline])
   @@index([shopId, isEnabled])

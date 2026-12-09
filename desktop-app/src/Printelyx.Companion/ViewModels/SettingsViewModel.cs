@@ -22,6 +22,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _agentName;
     [ObservableProperty] private string _saveFeedback = string.Empty;
 
+    // ── Local storage & mini server ──
+    [ObservableProperty] private int _storageQuotaMb;
+    [ObservableProperty] private int _storageRetentionDays;
+    [ObservableProperty] private int _lanPort;
+    [ObservableProperty] private bool _enableLanAccess;
+
     public string Version => _config.Version;
 
     public SettingsViewModel(AppConfig config, ConfigStore configStore, TokenStore tokens, ApiClient api)
@@ -34,6 +40,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         _startWithWindows = AutoStart.IsEnabled();
         _notificationsEnabled = config.NotificationsEnabled;
         _agentName = config.AgentName;
+        _storageQuotaMb = config.StorageQuotaMb;
+        _storageRetentionDays = config.StorageRetentionDays;
+        _lanPort = config.LanPort;
+        _enableLanAccess = config.EnableLanAccess;
     }
 
     [RelayCommand]
@@ -51,10 +61,17 @@ public sealed partial class SettingsViewModel : ObservableObject
         _api.ApiBaseUrl = url;
         _config.NotificationsEnabled = NotificationsEnabled;
         _config.AgentName = AgentName.Trim();
+        _config.StorageQuotaMb = Math.Clamp(StorageQuotaMb, 64, 100_000);
+        _config.StorageRetentionDays = Math.Clamp(StorageRetentionDays, 1, 365);
+        _config.LanPort = Math.Clamp(LanPort, 1024, 65535);
+        _config.EnableLanAccess = EnableLanAccess;
         _configStore.Save(_config);
         AutoStart.SetEnabled(StartWithWindows);
-        SaveFeedback = "Saved.";
-        Log.Info($"settings saved (api={url}, autostart={StartWithWindows})");
+        SaveFeedback = EnableLanAccess
+            ? "Saved. Restart the companion to apply the mini server port / LAN setting."
+            : "Saved.";
+        Log.Info($"settings saved (api={url}, autostart={StartWithWindows}, quota={_config.StorageQuotaMb}MB, " +
+                  $"retention={_config.StorageRetentionDays}d, port={_config.LanPort}, lan={_config.EnableLanAccess})");
     }
 
     partial void OnStartWithWindowsChanged(bool value)

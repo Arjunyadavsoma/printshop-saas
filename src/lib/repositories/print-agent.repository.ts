@@ -30,6 +30,12 @@ interface PrintAgentRow {
   // ── Presence diagnostics (Phase B.1; additive, nullable) ──
   connectionState?: string | null;
   updateState?: string | null;
+  // ── Local storage telemetry (PC-first delivery; additive, nullable) ──
+  storageUsedMb?: number | null;
+  storageFileCount?: number | null;
+  storageQuotaMb?: number | null;
+  storageFreeDiskMb?: number | null;
+  storageReportedAt?: Date | null;
 }
 
 function toDomain(row: PrintAgentRow): PrintAgent {
@@ -63,6 +69,13 @@ function toDomain(row: PrintAgentRow): PrintAgent {
     // client vocabulary values are displayed verbatim downstream).
     connectionState: row.connectionState ?? null,
     updateState: row.updateState ?? null,
+    // PC-first delivery storage telemetry — nullable passthrough. A null
+    // means "not reported" (old client / companion not yet upgraded).
+    storageUsedMb: row.storageUsedMb ?? null,
+    storageFileCount: row.storageFileCount ?? null,
+    storageQuotaMb: row.storageQuotaMb ?? null,
+    storageFreeDiskMb: row.storageFreeDiskMb ?? null,
+    storageReportedAt: row.storageReportedAt ?? null,
   };
 }
 

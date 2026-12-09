@@ -16,6 +16,7 @@ public sealed class JobOrchestrator : IDisposable
     private readonly ApiClient _api;
     private readonly PrinterService _printer;
     private readonly HistoryStore _history;
+    private readonly StorageService _storage;
     private readonly AppConfig _config;
 
     private readonly CancellationTokenSource _cts = new();
@@ -25,13 +26,18 @@ public sealed class JobOrchestrator : IDisposable
     /// <summary>UI-visible state, raised on the dispatcher thread by the view model wrapper.</summary>
     public event Action<OrchestratorEvent>? EventRaised;
 
-    public JobOrchestrator(ApiClient api, PrinterService printer, HistoryStore history, AppConfig config)
+    public JobOrchestrator(ApiClient api, PrinterService printer, HistoryStore history,
+        StorageService storage, AppConfig config)
     {
         _api = api;
         _printer = printer;
         _history = history;
+        _storage = storage;
         _config = config;
     }
+
+    /// <summary>Storage stats for the Statistics page / mini server / heartbeat.</summary>
+    public StorageService Storage => _storage;
 
     public void Start()
     {
@@ -63,7 +69,10 @@ public sealed class JobOrchestrator : IDisposable
     {
         try
         {
-            return await _api.HeartbeatAsync(_config, ct);
+            // Storage telemetry rides the heartbeat so the shop dashboard can
+            // show "PC storage: …". Best-effort — a failure is never fatal.
+            var telemetry = _storage.GetTelemetry(_config);
+            return await _api.HeartbeatAsync(_config, telemetry, ct);
         }
         catch
         {
@@ -193,11 +202,21 @@ public sealed class JobOrchestrator : IDisposable
                     Log.Info($"job {Short(job.JobId)} checksum verified ({actual[..12]}…)");
                 }
 
-                var tempPath = Path.Combine(Path.GetTempPath(), $"printelyx-{SanitizeFilename(job.Filename)}");
-                await File.WriteAllBytesAsync(tempPath, bytes, ct);
-                Log.Info($"job {Short(job.JobId)} downloaded {bytes.Length} bytes");
+                // ── PC-first delivery: keep the file in the shop PC's own
+                // storage and print from the LOCAL copy. The cloud keeps its
+                // bytes as the backup. A storage failure (disk full, perms)
+                // degrades to the temp-file path so the print still happens.
+                var storedPath = _storage.StoreJobFile(job.JobId, job.Filename, bytes, ct);
+                var printPath = storedPath;
+                if (printPath is null)
+                {
+                    printPath = Path.Combine(Path.GetTempPath(), $"printelyx-{SanitizeFilename(job.Filename)}");
+                    await File.WriteAllBytesAsync(printPath, bytes, ct);
+                }
+                Log.Info($"job {Short(job.JobId)} downloaded {bytes.Length} bytes" +
+                          (storedPath is not null ? " (kept in PC storage)" : " (temp copy — storage unavailable)"));
 
-                var result = await _printer.PrintPdfAsync(tempPath, settings, _config.PrinterName, ct);
+                var result = await _printer.PrintPdfAsync(printPath, settings, _config.PrinterName, ct);
                 if (!result.Ok)
                 {
                     await FailAsync(job, result.Error ?? "print failed", ct);
@@ -206,6 +225,11 @@ public sealed class JobOrchestrator : IDisposable
 
                 var reported = await _api.ReportCompletedAsync(job.JobId, result.PrinterName, ct);
                 if (!reported) await PersistPendingReportAsync(job.JobId, "completed", result.PrinterName);
+
+                // The file printed from local storage — start its retention
+                // clock and apply quota/age eviction.
+                _storage.MarkPrinted(job.JobId);
+                _storage.EnforcePolicy(_config);
 
                 _history.Add(new JobHistoryEntry
                 {
@@ -224,6 +248,7 @@ public sealed class JobOrchestrator : IDisposable
                     TaskDownloadUrl = job.TaskDownloadUrl,
                     TaskPdfSha256 = job.TaskPdfSha256,
                     PdfSha256 = job.PdfSha256,
+                    StoragePath = storedPath,
                 });
 
                 Log.Info($"job {Short(job.JobId)} completed ({result.PrinterName})");
@@ -262,6 +287,9 @@ public sealed class JobOrchestrator : IDisposable
             TaskDownloadUrl = job.TaskDownloadUrl,
             TaskPdfSha256 = job.TaskPdfSha256,
             PdfSha256 = job.PdfSha256,
+            // If the file made it into local storage before the failure it
+            // stays there (unprinted files are never evicted) for a reprint.
+            StoragePath = _storage.GetFilePath(job.JobId),
         });
         Raise(new OrchestratorEvent(OrchestratorEventKind.JobFailed, job.JobId, job.Filename, error));
     }

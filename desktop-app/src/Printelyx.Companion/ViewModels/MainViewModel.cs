@@ -21,12 +21,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly TokenStore _tokens;
     private readonly JobOrchestrator _orchestrator;
     private readonly ConfigStore _configStore;
+    private readonly StorageService _storage;
+    private readonly MiniServer _miniServer;
     private System.Windows.Forms.NotifyIcon? _tray;
 
     public DashboardViewModel Dashboard { get; }
     public JobsViewModel Jobs { get; }
     public HistoryViewModel History { get; }
     public SettingsViewModel Settings { get; }
+    public StatsViewModel Stats { get; }
 
     [ObservableProperty] private object? _currentPage;
     [ObservableProperty] private string _currentPageTitle = "Dashboard";
@@ -42,12 +45,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _api = new ApiClient { ApiBaseUrl = config.ApiBaseUrl, DeviceToken = deviceToken };
         _printer = new PrinterService();
         _history = new HistoryStore();
-        _orchestrator = new JobOrchestrator(_api, _printer, _history, config);
+        _storage = new StorageService();
+        _orchestrator = new JobOrchestrator(_api, _printer, _history, _storage, config);
+        _miniServer = new MiniServer(_storage, _history, config, () => IsOnline);
 
         Dashboard = new DashboardViewModel(_api, _printer, _orchestrator, config, _history);
         Jobs = new JobsViewModel();
         History = new HistoryViewModel(_history, _printer, config);
         Settings = new SettingsViewModel(config, _configStore, _tokens, _api);
+        Stats = new StatsViewModel(_storage, _history, config, _miniServer);
 
         Dashboard.PauseChanged += paused => Application.Current?.Dispatcher.BeginInvoke(() =>
         {
@@ -73,9 +79,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         await _orchestrator.ReplayPendingReportsAsync(CancellationToken.None);
         _orchestrator.Start();
+        _miniServer.Start();
         CreateTrayIcon();
         await Dashboard.RefreshIdentityAsync();
         Jobs.AddSystemRow("Connected — listening for jobs");
+        Jobs.AddSystemRow($"Mini server on {_miniServer.Describe()}");
     }
 
     // ── Navigation ───────────────────────────────────────────────────────
@@ -87,6 +95,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             "jobs" => Jobs,
             "history" => History,
+            "stats" => Stats,
             "settings" => Settings,
             _ => Dashboard,
         };
@@ -94,9 +103,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             "jobs" => "Jobs",
             "history" => "History",
+            "stats" => "Statistics",
             "settings" => "Settings",
             _ => "Dashboard",
         };
+        if (page == "stats") Stats.Refresh();
     }
 
     [RelayCommand]
@@ -129,6 +140,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Jobs.FinishRow(evt.Id!, succeeded: true, evt.Detail);
                 Dashboard.JobFinished(succeeded: true);
                 History.Reload();
+                Stats.Refresh();
                 Notify("Print job completed", evt.Filename ?? "Document", success: true);
                 break;
 
@@ -136,6 +148,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Jobs.FinishRow(evt.Id!, succeeded: false, evt.Detail);
                 Dashboard.JobFinished(succeeded: false);
                 History.Reload();
+                Stats.Refresh();
                 Notify("Print job failed", $"{evt.Filename ?? "Document"} — {evt.Detail}", success: false);
                 break;
 
@@ -245,6 +258,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _orchestrator.Dispose();
+        _miniServer.Dispose();
+        Stats.Dispose();
         try { _tray?.Dispose(); } catch { /* gone */ }
     }
 }

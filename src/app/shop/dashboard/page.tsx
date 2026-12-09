@@ -423,6 +423,13 @@ const todaysOrders = useMemo(
     () => agents.filter((a) => a.isEnabled && !a.isOnline),
     [agents],
   );
+  // PC-first delivery status: the same live presence the dispatcher gate
+  // uses decides where new uploads land. Told to the shopkeeper at a glance
+  // instead of being an invisible protocol detail.
+  const onlineAgents = useMemo(
+    () => agents.filter((a) => a.isEnabled && a.isOnline),
+    [agents],
+  );
   const nextInQueue = useMemo(() => {
     // The print queue: confirmed payments land in 'queued' (the task
     // builder runs paid → queued); 'paid' is the transient in-between.
@@ -517,6 +524,40 @@ const todaysOrders = useMemo(
           </div>
         </Group>
       </div>
+
+      {/* PC-first delivery status — live agent presence decides where new
+          uploads land (exactly what the dispatcher gate enforces server-side).
+          Hidden while loading and when no device is paired (the "Needs you"
+          section already nudges pairing then). */}
+      {!loading && agents.length > 0 ? (
+        onlineAgents.length > 0 ? (
+          <div
+            className="flex items-start gap-3 rounded-[14px] border border-[var(--success-tint)] bg-[var(--success-tint)] px-4 py-3"
+            role="status"
+          >
+            <Wifi className="mt-0.5 size-5 shrink-0 text-[var(--success)]" strokeWidth={1.75} aria-hidden="true" />
+            <p className="min-w-0 text-sm text-[var(--label)]">
+              <span className="font-semibold">Shop PC online — uploads go straight to the PC.</span>{' '}
+              <span className="text-[var(--label-2)]">
+                Every new document is pulled onto the PC's own storage within seconds and printed from the local copy — the cloud keeps the backup. Open the companion's Statistics page for storage and job numbers.
+              </span>
+            </p>
+          </div>
+        ) : (
+          <div
+            className="flex items-start gap-3 rounded-[14px] border border-[var(--warning-tint)] bg-[var(--warning-tint)] px-4 py-3"
+            role="status"
+          >
+            <WifiOff className="mt-0.5 size-5 shrink-0 text-[var(--warning-text)]" strokeWidth={1.75} aria-hidden="true" />
+            <p className="min-w-0 text-sm text-[var(--label)]">
+              <span className="font-semibold">Shop PC offline — the cloud is holding uploads.</span>{' '}
+              <span className="text-[var(--label-2)]">
+                Nothing is lost: new uploads wait in the cloud and sync to the PC the moment it reconnects.
+              </span>
+            </p>
+          </div>
+        )
+      ) : null}
 
       {/* Main two-column body on desktop: operations (2/3) + controls (1/3). */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3 lg:items-start">

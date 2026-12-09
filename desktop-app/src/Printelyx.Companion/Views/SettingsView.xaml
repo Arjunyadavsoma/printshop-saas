@@ -28,6 +28,37 @@
             </StackPanel>
         </Border>
 
+        <!-- Local storage & mini server -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+                <TextBlock Text="Local storage &amp; mini server" Style="{StaticResource TextHeading}"/>
+                <TextBlock Text="Documents are kept on this PC and printed from the local copy; the cloud stores the backup. Oldest printed files are evicted automatically."
+                           Style="{StaticResource TextSecondary}" Margin="0,4,0,12" TextWrapping="Wrap"/>
+
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="16"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="STORAGE QUOTA (MB)" Style="{StaticResource TextCaption}" Margin="0,0,0,6"/>
+                        <TextBox Style="{StaticResource InputBox}" Text="{Binding StorageQuotaMb, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="KEEP PRINTED FILES (DAYS)" Style="{StaticResource TextCaption}" Margin="0,0,0,6"/>
+                        <TextBox Style="{StaticResource InputBox}" Text="{Binding StorageRetentionDays, UpdateSourceTrigger=PropertyChanged}"/>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="MINI SERVER PORT" Style="{StaticResource TextCaption}" Margin="0,14,0,6"/>
+                <TextBox Style="{StaticResource InputBox}" Text="{Binding LanPort, UpdateSourceTrigger=PropertyChanged}"/>
+                <CheckBox Content="Allow access from the shop network (LAN) — lets phones on the shop Wi-Fi reach this PC. Needs a Windows URLACL or an elevated run; falls back to localhost when denied. Restart the app to apply."
+                          FontSize="12.5" Margin="0,12,0,0" TextWrapping="Wrap"
+                          IsChecked="{Binding EnableLanAccess}"/>
+            </StackPanel>
+        </Border>
+
         <!-- Save -->
         <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
             <Button Content="Save settings" Style="{StaticResource BtnPrimary}" Command="{Binding SaveCommand}"/>

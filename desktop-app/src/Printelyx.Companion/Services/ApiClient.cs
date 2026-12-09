@@ -103,7 +103,14 @@ public sealed class ApiClient
     // ── Heartbeat ────────────────────────────────────────────────────────
 
     /// <summary>POST /api/v1/agents/heartbeat — also used to validate a pasted token.</summary>
-    public async Task<bool> HeartbeatAsync(AppConfig config, CancellationToken ct)
+    public Task<bool> HeartbeatAsync(AppConfig config, CancellationToken ct) =>
+        HeartbeatAsync(config, telemetry: null, ct);
+
+    /// <summary>
+    /// POST /api/v1/agents/heartbeat with local-storage telemetry. The server
+    /// surfaces it on the shop dashboard's Devices page ("PC storage: …").
+    /// </summary>
+    public async Task<bool> HeartbeatAsync(AppConfig config, StorageTelemetry? telemetry, CancellationToken ct)
     {
         try
         {
@@ -117,6 +124,15 @@ public sealed class ApiClient
                 agentName = NullIfEmpty(config.AgentName),
                 connectionState = config.Paused ? "degraded" : "connected",
                 updateState = config.Paused ? "paused" : "idle",
+                storage = telemetry is null
+                    ? null
+                    : new
+                    {
+                        usedBytes = telemetry.UsedBytes,
+                        fileCount = telemetry.FileCount,
+                        quotaMb = telemetry.QuotaMb,
+                        freeDiskBytes = telemetry.FreeDiskBytes,
+                    },
             });
             using var res = await _http.SendAsync(req, ct);
             return res.IsSuccessStatusCode;

@@ -21,6 +21,9 @@
         <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
             <views:HistoryView/>
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:StatsViewModel}">
+            <views:StatsView/>
+        </DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
             <views:SettingsView/>
         </DataTemplate>
@@ -97,6 +100,12 @@
                             Command="{Binding NavigateCommand}" CommandParameter="history">
                         <Button.Tag>
                             <Binding Path="CurrentPageTitle" Converter="{StaticResource NavActiveConverter}" ConverterParameter="History"/>
+                        </Button.Tag>
+                    </Button>
+                    <Button Content="  Statistics" Style="{StaticResource BtnNav}" Margin="0,4,0,0"
+                            Command="{Binding NavigateCommand}" CommandParameter="stats">
+                        <Button.Tag>
+                            <Binding Path="CurrentPageTitle" Converter="{StaticResource NavActiveConverter}" ConverterParameter="Statistics"/>
                         </Button.Tag>
                     </Button>
                     <Button Content="  Settings" Style="{StaticResource BtnNav}" Margin="0,4,0,0"

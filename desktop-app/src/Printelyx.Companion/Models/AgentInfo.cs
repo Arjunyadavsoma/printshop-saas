@@ -46,6 +46,21 @@ public sealed class AppConfig
     /// <summary>When true the agent does not dispatch new jobs (remote pause or local pause).</summary>
     public bool Paused { get; set; }
 
+    // ── Local storage / mini server (PC-first delivery) ──
+
+    /// <summary>Size cap for %APPDATA%\Printelyx\storage (oldest printed files evicted first).</summary>
+    public int StorageQuotaMb { get; set; } = 512;
+
+    /// <summary>Days a printed file is kept locally before eviction.</summary>
+    public int StorageRetentionDays { get; set; } = 7;
+
+    /// <summary>Port of the companion's mini HTTP server (health/stats/files).</summary>
+    public int LanPort { get; set; } = 8751;
+
+    /// <summary>Bind the mini server machine-wide (shop LAN) instead of localhost-only.
+    /// Needs a URLACL (netsh) or an elevated run; degrades to localhost when denied.</summary>
+    public bool EnableLanAccess { get; set; }
+
     public string Version { get; set; } = "1.0.0";
 }
 
@@ -85,4 +100,7 @@ public sealed class JobHistoryEntry
     public string? TaskPdfSha256 { get; set; }
 
     public string? PdfSha256 { get; set; }
+
+    /// <summary>Local storage copy kept on this PC (null when the write failed and a temp file was used).</summary>
+    public string? StoragePath { get; set; }
 }

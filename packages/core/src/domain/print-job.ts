@@ -55,6 +55,14 @@ export interface PrintAgent {
   // (forward compatibility). Nullable: old clients never report them.
   connectionState?: string | null;
   updateState?: string | null;
+  // ── Local storage telemetry (PC-first delivery, additive) ──
+  // Reported by the Windows companion's heartbeat. MB precision — byte
+  // precision is irrelevant on a dashboard. Null = "not reported yet".
+  storageUsedMb?: number | null;
+  storageFileCount?: number | null;
+  storageQuotaMb?: number | null;
+  storageFreeDiskMb?: number | null;
+  storageReportedAt?: Date | null;
 }
 
 export const PrintAgentSchema = z.object({

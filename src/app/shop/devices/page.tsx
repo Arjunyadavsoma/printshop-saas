@@ -50,6 +50,7 @@ import {
   Plus,
   RefreshCw,
   Monitor,
+  Database,
   Wifi,
   WifiOff,
   Copy,
@@ -95,6 +96,13 @@ interface Device {
   version: string | null;
   os: string | null;
   createdAt: string;
+  // PC-first delivery: the companion's local document store, as reported by
+  // its heartbeat. Null = not reported (pre-upgrade companion build).
+  storageUsedMb?: number | null;
+  storageFileCount?: number | null;
+  storageQuotaMb?: number | null;
+  storageFreeDiskMb?: number | null;
+  storageReportedAt?: string | null;
 }
 
 /** Pairing ticket returned by POST /api/v1/companion/pairing/begin. */
@@ -1279,6 +1287,23 @@ function DeviceCard({
           </MetaRow>
           <MetaRow icon={<Printer className="size-3.5" aria-hidden="true" />} label="Printer">
             {device.printerName ?? 'Not reported'}
+          </MetaRow>
+          <MetaRow icon={<Database className="size-3.5" aria-hidden="true" />} label="PC storage">
+            {device.storageUsedMb != null ? (
+              <>
+                <span className="font-medium">
+                  {device.storageUsedMb >= 1024
+                    ? `${(device.storageUsedMb / 1024).toFixed(1)} GB`
+                    : `${device.storageUsedMb} MB`}
+                  {device.storageQuotaMb ? ` of ${device.storageQuotaMb >= 1024 ? `${(device.storageQuotaMb / 1024).toFixed(1)} GB` : `${device.storageQuotaMb} MB`}` : ''}
+                </span>
+                <span className="text-muted-foreground">
+                  · {device.storageFileCount ?? 0} file{(device.storageFileCount ?? 0) === 1 ? '' : 's'} kept
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">Not reported (update the companion)</span>
+            )}
           </MetaRow>
           <MetaRow icon={<Cpu className="size-3.5" aria-hidden="true" />} label="Version">
             {device.version ?? '—'}
