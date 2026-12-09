@@ -74,7 +74,7 @@ describe('Companion API — Pairing', () => {
     const json = await res.json();
     expect(res.status).toBe(200);
     expect(json.data.ticket).toMatch(/^[0-9a-f]{64}$/);
-    expect(json.data.pairingUrl).toContain('printshop://pair?ticket=');
+    expect(json.data.pairingUrl).toContain('printelyx://pair?ticket=');
     expect(json.data.shopId).toBe(shopId);
   });
 

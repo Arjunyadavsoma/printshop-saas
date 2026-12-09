@@ -21,7 +21,7 @@ export const EXAMPLES: Record<string, unknown[]> = {
       success: true,
       data: {
         ticket: 'a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8a1b2c3d4e5f6a7b8',
-        pairingUrl: 'printshop://pair?ticket=a1b2c3d4e5f6&shop=8476e148-37f9-4787-9845-dd0f0ec815a0',
+        pairingUrl: 'printelyx://pair?ticket=a1b2c3d4e5f6&shop=8476e148-37f9-4787-9845-dd0f0ec815a0',
         expiresAt: '2026-11-20T13:05:00.000Z',
         shopId: '8476e148-37f9-4787-9845-dd0f0ec815a0',
       },

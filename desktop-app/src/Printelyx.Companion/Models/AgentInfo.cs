@@ -31,7 +31,7 @@ public sealed class AgentInfo
 public sealed class AppConfig
 {
     /// <summary>Base URL of the Printelyx API. No trailing slash.</summary>
-    public string ApiBaseUrl { get; set; } = "https://printshop-saas-three.vercel.app";
+    public string ApiBaseUrl { get; set; } = "https://printelyx.cc.cd";
 
     /// <summary>Windows printer used for all jobs (empty = OS default).</summary>
     public string PrinterName { get; set; } = string.Empty;

@@ -3,13 +3,17 @@ using System.IO;
 namespace Printelyx.Companion.Services;
 
 /// <summary>
-/// Cross-process handoff for <c>printelyx://pair?token=…</c> deep links.
+/// Cross-process handoff for <c>printelyx://pair?ticket=…</c> deep links.
 ///
 /// The URI scheme is registered in HKCU\Software\Classes at runtime (no
 /// installer needed). When Windows launches a SECOND process for a link,
 /// that process writes the link to a well-known file, signals a named
 /// event, and exits; the running instance picks it up and pre-fills the
-/// pairing screen.
+/// pairing screen with the ticket.
+///
+/// The link carries a short-lived pairing TICKET (not a device token):
+/// the companion exchanges it for a long-lived device token via
+/// POST /api/v1/companion/pair.
 /// </summary>
 public static class DeepLink
 {
@@ -41,8 +45,8 @@ public static class DeepLink
         }
     }
 
-    /// <summary>Extract the token from a printelyx://pair?token=… argument (null if absent).</summary>
-    public static string? ExtractToken(string[] args)
+    /// <summary>Extract the ticket from a printelyx://pair?ticket=… argument (null if absent).</summary>
+    public static string? ExtractTicket(string[] args)
     {
         foreach (var arg in args)
         {
@@ -53,7 +57,7 @@ public static class DeepLink
             foreach (var pair in query[(qm + 1)..].Split('&'))
             {
                 var kv = pair.Split('=', 2);
-                if (kv.Length == 2 && kv[0].Equals("token", StringComparison.OrdinalIgnoreCase))
+                if (kv.Length == 2 && kv[0].Equals("ticket", StringComparison.OrdinalIgnoreCase))
                 {
                     return Uri.UnescapeDataString(kv[1]);
                 }

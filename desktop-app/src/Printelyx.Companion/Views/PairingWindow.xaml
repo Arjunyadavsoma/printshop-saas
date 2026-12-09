@@ -41,7 +41,7 @@
                         <TextBlock Text="1" Foreground="{StaticResource BrushBrandDark}" FontWeight="SemiBold"
                                    FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Text="On the web dashboard, open Printer Setup and add a printer. Copy the device token it shows."
+                    <TextBlock Text="On the web dashboard, open Devices and click “Pair a PrintEXE PC”. Copy the ticket code it shows."
                                Style="{StaticResource TextBody}" TextWrapping="Wrap" Margin="12,0,0,0"
                                VerticalAlignment="Center"/>
                 </StackPanel>
@@ -52,7 +52,7 @@
                         <TextBlock Text="2" Foreground="{StaticResource BrushBrandDark}" FontWeight="SemiBold"
                                    FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                     </Border>
-                    <TextBlock Text="Paste the token below." Style="{StaticResource TextBody}"
+                    <TextBlock Text="Paste the ticket code below (or the pairing link — both work)." Style="{StaticResource TextBody}"
                                Margin="12,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
 
@@ -66,7 +66,7 @@
                                Margin="12,0,0,0" VerticalAlignment="Center"/>
                 </StackPanel>
 
-                <TextBlock Text="DEVICE TOKEN" Style="{StaticResource TextCaption}" Margin="0,0,0,6"/>
+                <TextBlock Text="PAIRING CODE" Style="{StaticResource TextCaption}" Margin="0,0,0,6"/>
                 <PasswordBox x:Name="TokenBox" Style="{StaticResource InputPassword}"
                              PasswordChar="•" PasswordChanged="TokenBox_PasswordChanged"/>
 
@@ -85,7 +85,7 @@
             <Button Content="{Binding IsBusy, Converter={StaticResource BusyToLinkText}, FallbackValue=Link this PC}"
                     Command="{Binding LinkCommand}"
                     Style="{StaticResource BtnPrimary}" Height="44" FontSize="14"/>
-            <TextBlock Text="Your token is stored encrypted on this PC and can be revoked any time from the dashboard."
+            <TextBlock Text="Your device credential is stored encrypted on this PC and can be revoked any time from the dashboard."
                        Style="{StaticResource TextCaption}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
         </StackPanel>
     </Grid>

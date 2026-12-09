@@ -18,7 +18,7 @@ import { requireQuota } from '@/lib/subscriptions/quota-gate';
  *   - Rate-limited to 5 requests/minute per source IP to prevent ticket spam.
  *
  * The shopkeeper hands the ticket to the companion either by clicking a
- * `printshop://pair?ticket=...&shop=...` deep link or by pasting the ticket
+ * `printelyx://pair?ticket=...&shop=...` deep link or by pasting the ticket
  * into the companion's pairing UI.
  */
 export const POST = withRateLimit(
@@ -74,9 +74,16 @@ export const POST = withRateLimit(
       ip: req.headers.get('x-forwarded-for') ?? null,
     });
 
+    // The deep-link scheme is `printelyx://` — the SAME scheme the Windows
+    // companion registers in HKCU\Software\Classes (see DeepLink.cs). Using a
+    // scheme that matches the app name (not the legacy `printshop://`) means
+    // clicking the link on the shop PC actually launches the companion instead
+    // of being silently dropped by the OS. The companion extracts the
+    // `ticket` query param and exchanges it for a device token via
+    // POST /api/v1/companion/pair.
     return ok({
       ticket,
-      pairingUrl: `printshop://pair?ticket=${ticket}&shop=${shop.id}`,
+      pairingUrl: `printelyx://pair?ticket=${ticket}&shop=${shop.id}`,
       expiresAt: expiresAt.toISOString(),
       shopId: shop.id,
     });

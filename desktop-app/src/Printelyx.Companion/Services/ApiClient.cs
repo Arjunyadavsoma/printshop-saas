@@ -18,6 +18,36 @@ public enum ClaimOutcome
 }
 
 /// <summary>
+/// Result of a successful pairing exchange: the long-lived device token
+/// (returned ONCE by the server) plus the shop identity it is bound to.
+/// </summary>
+public sealed class PairResult
+{
+    public string? AgentId { get; set; }
+    public string? DeviceToken { get; set; }
+    public string? ShopId { get; set; }
+    public string? ShopName { get; set; }
+}
+
+/// <summary>
+/// Outcome of <see cref="ApiClient.PairAsync"/> — carries either the minted
+/// device token (success) or a precise HTTP status code for the UI to surface
+/// (401 = invalid/expired ticket, 409 = already consumed, 402 = quota exceeded,
+/// 0 = transport/network error).
+/// </summary>
+public sealed class PairOutcome
+{
+    public bool Success { get; init; }
+    public int StatusCode { get; init; }
+    public string? Error { get; init; }
+    public PairResult? Data { get; init; }
+
+    public static PairOutcome Ok(PairResult data) => new() { Success = true, Data = data };
+    public static PairOutcome Fail(int status, string? error) =>
+        new() { Success = false, StatusCode = status, Error = error };
+}
+
+/// <summary>
 /// Typed HTTP client for the Printelyx device API. Every call is
 /// fault-tolerated: a return value indicates failure, never an exception
 /// (the orchestrator treats offline as a normal state, not a crash).
@@ -31,7 +61,7 @@ public sealed class ApiClient
 
     private readonly HttpClient _http;
 
-    public string ApiBaseUrl { get; set; } = "https://printshop-saas-three.vercel.app";
+    public string ApiBaseUrl { get; set; } = "https://printelyx.cc.cd";
 
     public string? DeviceToken { get; set; }
 
@@ -42,7 +72,7 @@ public sealed class ApiClient
         // captive portals that black-hole requests).
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "PrintelyxCompanion/1.0.0 (+https://printshop-saas-three.vercel.app)");
+            "PrintelyxCompanion/1.0.0 (+https://printelyx.cc.cd)");
     }
 
     private HttpRequestMessage Request(HttpMethod method, string path, object? body = null, bool withAuth = true)
@@ -86,6 +116,58 @@ public sealed class ApiClient
         {
             Log.Error("heartbeat failed", ex);
             return false;
+        }
+    }
+
+    // ── Pairing (ticket → device token exchange) ────────────────────────
+
+    /// <summary>
+    /// POST /api/v1/companion/pair — exchange a single-use pairing ticket for
+    /// a long-lived device token. UNAUTHENTICATED: the ticket IS the credential.
+    /// On success <see cref="PairOutcome.Data"/>.DeviceToken is the credential
+    /// to persist; on failure <see cref="PairOutcome.StatusCode"/> lets the UI
+    /// give a precise message (401 = invalid/expired, 409 = already consumed,
+    /// 402 = quota exceeded, 0 = network/transport error).
+    /// </summary>
+    public async Task<PairOutcome> PairAsync(
+        string ticket, string deviceName, AppConfig config, CancellationToken ct)
+    {
+        try
+        {
+            var body = new
+            {
+                ticket,
+                deviceName,
+                version = config.Version,
+                os = "windows",
+                printerName = NullIfEmpty(config.PrinterName),
+            };
+            using var req = Request(HttpMethod.Post, "/api/v1/companion/pair", body, withAuth: false);
+            using var res = await _http.SendAsync(req, ct);
+            var text = await res.Content.ReadAsStringAsync(ct);
+            if (!res.IsSuccessStatusCode)
+            {
+                string? serverMsg = null;
+                try
+                {
+                    var errEnv = JsonSerializer.Deserialize<ErrorEnvelope>(text, JsonOpts);
+                    serverMsg = errEnv?.Error?.Message;
+                }
+                catch { /* malformed body — fall back to a generic message */ }
+                Log.Error($"pair failed: HTTP {(int)res.StatusCode} {serverMsg ?? ""}");
+                return PairOutcome.Fail((int)res.StatusCode, serverMsg);
+            }
+            var envelope = JsonSerializer.Deserialize<PairEnvelope>(text, JsonOpts);
+            if (string.IsNullOrEmpty(envelope?.Data?.DeviceToken))
+            {
+                return PairOutcome.Fail((int)res.StatusCode, "Server did not return a device token.");
+            }
+            return PairOutcome.Ok(envelope!.Data!);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("pair request failed", ex);
+            return PairOutcome.Fail(0, ex.Message);
         }
     }
 
@@ -265,6 +347,24 @@ public sealed class ApiClient
     private sealed class MeEnvelope
     {
         public AgentInfo? Data { get; set; }
+    }
+
+    // ── Pairing response envelopes ───────────────────────────────────────
+
+    private sealed class PairEnvelope
+    {
+        public PairResult? Data { get; set; }
+    }
+
+    private sealed class ErrorEnvelope
+    {
+        public ErrorBody? Error { get; set; }
+    }
+
+    private sealed class ErrorBody
+    {
+        public string? Code { get; set; }
+        public string? Message { get; set; }
     }
 
     private static string? NullIfEmpty(string? s) =>

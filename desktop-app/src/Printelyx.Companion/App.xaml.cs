@@ -73,7 +73,10 @@ public partial class App : Application
 
     private void ShowPairing(string[] args, Models.AppConfig config, string? token)
     {
-        var prefill = token ?? DeepLink.ExtractToken(args);
+        // `token` is a persisted DEVICE token (already-paired relaunch). When
+        // absent, a printelyx://pair?ticket=… deep link (or arg) pre-fills the
+        // pairing screen with the TICKET the shopkeeper minted on the web.
+        var prefill = token ?? DeepLink.ExtractTicket(args);
         var vm = new PairingViewModel(config, prefill);
         var win = new PairingWindow { DataContext = vm };
         MainWindow = win;
@@ -83,7 +86,7 @@ public partial class App : Application
         {
             Dispatcher.BeginInvoke(() =>
             {
-                var t = DeepLink.ExtractToken(new[] { link });
+                var t = DeepLink.ExtractTicket(new[] { link });
                 if (t is not null) vm.PrefillToken(t);
             });
         });
@@ -115,7 +118,7 @@ public partial class App : Application
         {
             Dispatcher.BeginInvoke(() =>
             {
-                var t = DeepLink.ExtractToken(new[] { link });
+                var t = DeepLink.ExtractTicket(new[] { link });
                 if (t is not null)
                 {
                     MessageBox.Show(
