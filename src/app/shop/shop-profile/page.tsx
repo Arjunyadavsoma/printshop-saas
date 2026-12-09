@@ -65,10 +65,10 @@ import { CardSkeleton } from '@/components/shared/loading-skeleton';
  * /shop/shop-profile — the consolidated shop-management page.
  *
  * Everything the shopkeeper can configure about their SHOP (identity,
- * location, business hours, payment details, UPI QR, shop-ordering QR)
- * lives here as ONE vertically-stacked, individually-carded form — one
- * section after another, label-above-input, full-width rows. Each card
- * saves on its own (same PATCH /api/v1/shops/me contract as before), so
+ * location, business hours, estimated ready time, payment details, UPI QR,
+ * shop-ordering QR) lives here as ONE vertically-stacked, individually-carded
+ * form — one section after another, label-above-input, full-width rows. Each
+ * card saves on its own (same PATCH /api/v1/shops/me contract as before), so
  * a problem in one section never blocks the others.
  *
  * History: this content used to be the tabs of /shop/settings (Profile,
@@ -115,6 +115,11 @@ interface ShopInfo {
   longitude?: number | null;
   locationVerified?: boolean;
   locationUpdatedAt?: string | null;
+  // Queue wait estimate (research item #8) — minutes per printed page,
+  // shown to customers as "Ready in ~N min" in the print studio.
+  // Optional: the API defaults them to 1 / 2 (the column defaults).
+  minutesPerPageBw?: number;
+  minutesPerPageColor?: number;
 }
 
 interface QrResponse {
@@ -266,6 +271,16 @@ export default function ShopProfilePage() {
   const [hoursSaved, setHoursSaved] = useState(false);
   const [hoursError, setHoursError] = useState<string | null>(null);
 
+  // ── Estimated ready time (research item #8) ──
+  // Kept as strings in the form (number inputs); parsed + clamped on
+  // save. Both fields 0 = hide the "Ready in ~N min" line in the studio
+  // (the shopkeeper's opt-out) — see src/lib/queue/wait-estimate.ts.
+  const [minutesBw, setMinutesBw] = useState('1');
+  const [minutesColor, setMinutesColor] = useState('2');
+  const [savingWait, setSavingWait] = useState(false);
+  const [waitSaved, setWaitSaved] = useState(false);
+  const [waitError, setWaitError] = useState<string | null>(null);
+
   // ── Payment ──
   const [upiId, setUpiId] = useState('');
   const [paymentPhone, setPaymentPhone] = useState('');
@@ -313,6 +328,8 @@ export default function ShopProfilePage() {
         setLocationVerified(s.locationVerified ?? false);
         setLocationUpdatedAt(s.locationUpdatedAt ?? null);
         setGeocodedName(null);
+        setMinutesBw(String(s.minutesPerPageBw ?? 1));
+        setMinutesColor(String(s.minutesPerPageColor ?? 2));
       } else if (shopR.status === 401) {
         setError('Session expired. Please log in again.');
       } else {
@@ -522,6 +539,46 @@ export default function ShopProfilePage() {
       setHoursError(err instanceof Error ? err.message : 'Network error');
     } finally {
       setSavingHours(false);
+    }
+  };
+
+  // ── Save the estimated ready time (research item #8) ──
+  // Same PATCH /api/v1/shops/me contract as the other cards. Values are
+  // parsed client-side first (whole minutes, 0–600 — mirroring the
+  // server's Zod bounds) so a typo surfaces as a field error instead of
+  // a generic "Invalid request" from the API.
+  const saveWaitEstimate = async () => {
+    const bw = Number.parseInt(minutesBw, 10);
+    const color = Number.parseInt(minutesColor, 10);
+    if (!Number.isInteger(bw) || bw < 0 || bw > 600 || !Number.isInteger(color) || color < 0 || color > 600) {
+      setWaitError('Enter whole minutes between 0 and 600 for both fields.');
+      return;
+    }
+    setSavingWait(true);
+    setWaitError(null);
+    setWaitSaved(false);
+    try {
+      const body = { minutesPerPageBw: bw, minutesPerPageColor: color };
+      const r = await api.request<{ data?: ShopInfo; error?: { message?: string } }>(
+        'PATCH',
+        '/api/v1/shops/me',
+        { body },
+      );
+      if (r.status !== 200) {
+        setWaitError(r.data?.error?.message ?? `Update failed (HTTP ${r.status}).`);
+        return;
+      }
+      // Echo the saved values so the inputs stay in sync with the server.
+      if (r.data?.data) {
+        setMinutesBw(String(r.data.data.minutesPerPageBw ?? bw));
+        setMinutesColor(String(r.data.data.minutesPerPageColor ?? color));
+      }
+      setWaitSaved(true);
+      setTimeout(() => setWaitSaved(false), 3000);
+    } catch (err) {
+      setWaitError(err instanceof Error ? err.message : 'Network error');
+    } finally {
+      setSavingWait(false);
     }
   };
 
@@ -1214,7 +1271,79 @@ export default function ShopProfilePage() {
         </CardFooter>
       </Card>
 
-      {/* ── 4. Payment details ──
+      {/* ── 4. Estimated ready time (research item #8) ──
+          Minutes per printed page — the customer's page count × these
+          rates becomes the "Ready in ~N min" line in the print studio
+          (see src/lib/queue/wait-estimate.ts). Small card, its own save
+          (same PATCH endpoint as every other card here). */}
+      <Card id="wait-estimate" className="scroll-mt-24 bg-surface">
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base font-semibold">
+            <Clock className="size-4 text-brand" aria-hidden="true" /> Estimated ready time
+          </CardTitle>
+          <CardDescription className="text-sm text-muted-foreground">
+            Used to show customers an estimated ready time while they order.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="minutesBw">Minutes per page (B&amp;W)</Label>
+              <Input
+                id="minutesBw"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={600}
+                step={1}
+                value={minutesBw}
+                onChange={(e) => setMinutesBw(e.target.value)}
+                disabled={savingWait}
+                className="h-11 sm:h-9"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="minutesColor">Minutes per page (colour)</Label>
+              <Input
+                id="minutesColor"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={600}
+                step={1}
+                value={minutesColor}
+                onChange={(e) => setMinutesColor(e.target.value)}
+                disabled={savingWait}
+                className="h-11 sm:h-9"
+              />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Customers see “Ready in ~N min” based on their page count and these rates. Set both to 0 to hide the estimate.
+          </p>
+          {waitError && (
+            <p className="text-sm text-danger" role="alert">
+              <span aria-hidden="true">⚠ </span>
+              {waitError}
+            </p>
+          )}
+        </CardContent>
+        <CardFooter className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:gap-2">
+          <Button
+            onClick={() => void saveWaitEstimate()}
+            disabled={savingWait}
+            className="w-full min-h-[44px] gap-1.5 bg-brand text-brand-foreground hover:bg-brand/90 sm:w-auto"
+          >
+            {savingWait ? <Loader2 className="size-4 animate-spin" /> : waitSaved ? <Check className="size-4" /> : <Save className="size-4" />}
+            {savingWait ? 'Saving…' : waitSaved ? 'Saved' : 'Save estimate'}
+          </Button>
+          {waitSaved && (
+            <span className="text-xs font-medium text-success">✓ Estimate saved.</span>
+          )}
+        </CardFooter>
+      </Card>
+
+      {/* ── 5. Payment details ──
           Where customers pay you: the UPI ID, payment phone,
           after-payment instructions and cash-on-pickup switch. The
           PROVIDER credentials (PhonePe / Paytm) are managed here too via
@@ -1315,7 +1444,7 @@ export default function ShopProfilePage() {
         </Card>
       </section>
 
-      {/* ── 5. UPI QR (uploaded image) ── */}
+      {/* ── 6. UPI QR (uploaded image) ── */}
       <Card id="upi-qr" className="scroll-mt-24 bg-surface">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
@@ -1391,7 +1520,7 @@ export default function ShopProfilePage() {
         </CardContent>
       </Card>
 
-      {/* ── 6. Shop QR (ordering) ── */}
+      {/* ── 7. Shop QR (ordering) ── */}
       <Card id="shop-qr" className="scroll-mt-24 bg-surface">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">

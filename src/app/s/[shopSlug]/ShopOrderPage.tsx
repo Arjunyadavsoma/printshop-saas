@@ -66,6 +66,12 @@ export interface ShopOrderPageProps {
   city: string | null;
   state: string | null;
   pincode: string | null;
+  /** Research item #8 (queue wait estimate): the shop's minutes-per-page
+   * rates, threaded to the studio so it can show "Ready in ~N min" for
+   * the customer's own job. 0/missing on both = feature off — the
+   * studio hides the line (see src/lib/queue/wait-estimate.ts). */
+  minutesPerPageBw?: number;
+  minutesPerPageColor?: number;
   /** Defect-8 fix (Feature 6): the shop's real paymentMethods value
    * ('upi' | 'cash' | 'both' | 'split') — threaded to the studio so the
    * payment step only offers what the shop accepts. */
@@ -176,6 +182,7 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
     hours, waitMinutes, printerCount, shopPhone, shopAddress, closed,
     logoUrl, services, openNow, openLabel, pricingBoard, weeklyHours,
     fullAddress, description, paymentMethods, pricingConfig, addons, city, state, pincode,
+    minutesPerPageBw, minutesPerPageColor,
   } = props;
   const [started, setStarted] = useState(false);
 
@@ -405,6 +412,8 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
         pricingConfig={pricingConfig}
         paperSizes={pricingBoard?.map(g => g.paperSize) ?? undefined}
         addons={addons}
+        minutesPerPageBw={minutesPerPageBw}
+        minutesPerPageColor={minutesPerPageColor}
         supportsDuplex /* Defect-8: backend fully supports duplex — see SmartPrintStudioLazy */
       />
     );

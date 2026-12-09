@@ -42,6 +42,14 @@ const PatchShopSchema = z.object({
   pamphletEnabled: z.boolean().optional(),
   pamphletPricePaise: z.number().int().min(0).max(100000).optional(),
   pamphletName: z.string().max(100).nullable().optional(),
+  // ── Queue wait estimate (research item #8) ──
+  // Minutes per printed page, shown to customers as "Ready in ~N min"
+  // in the print studio (src/lib/queue/wait-estimate.ts). Whole minutes
+  // only; 0 on both fields hides the estimate (the shopkeeper's
+  // opt-out). Upper bound 600 (10 h/page) just catches fat-fingered
+  // input — anything beyond that is nonsense for a print job.
+  minutesPerPageBw: z.number().int().min(0).max(600).optional(),
+  minutesPerPageColor: z.number().int().min(0).max(600).optional(),
   // Feature 6.7 fix (DASH-2): allow toggling shop active status + order acceptance from dashboard.
   isActive: z.boolean().optional(),
   acceptingOrders: z.boolean().optional(),
@@ -141,6 +149,10 @@ export const GET = withAuth(async (_req, _ctx, principal) => {
     longitude: shop.longitude ?? null,
     locationVerified: shop.locationVerified ?? false,
     locationUpdatedAt: shop.locationUpdatedAt ?? null,
+    // Queue wait estimate (research item #8) — echoed so the shop
+    // profile page can prefill its "Minutes per page" inputs.
+    minutesPerPageBw: shop.minutesPerPageBw ?? 1,
+    minutesPerPageColor: shop.minutesPerPageColor ?? 2,
   });
 }, ['owner']);
 
@@ -270,6 +282,10 @@ export const PATCH = withAuth(async (req, _ctx, principal) => {
       longitude: updated.longitude ?? null,
       locationVerified: updated.locationVerified ?? false,
       locationUpdatedAt: updated.locationUpdatedAt ?? null,
+      // Queue wait estimate — echo the saved values back (the repository
+      // maps them through; see shop.repository.ts toDomain).
+      minutesPerPageBw: updated.minutesPerPageBw ?? 1,
+      minutesPerPageColor: updated.minutesPerPageColor ?? 2,
     });
   } catch (cause) {
     if (isUnknownLocationArgError(cause)) {

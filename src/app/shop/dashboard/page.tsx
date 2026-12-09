@@ -13,6 +13,10 @@
  *   - Page counts: GET /api/v1/shops/me/analytics (best-effort; the
  *     order list carries no per-page data, so B&W/colour pages come from
  *     here and show "—" when analytics is unavailable)
+ *   - 7-day revenue trend: the SAME analytics fetch's `dailyRevenue`
+ *     (audit fix 2026-12: daily paid revenue + order counts bucketed in
+ *     the shop's timezone by the server) feeds the "Last 7 days" sparkline
+ *     in the right rail — also gated by the plan's analytics entitlement.
  *
  * Toggles — Feature 6.7 (DASH-2): the server DOES persist these. PATCH
  * /api/v1/shops/me accepts isActive + acceptingOrders; the switches seed
@@ -57,9 +61,21 @@ import {
   Palette,
   Lock,
 } from 'lucide-react';
+// Audit fix (2026-12): 7-day revenue trend card — recharts is already a
+// dependency (the /shop/reports page charts with it); the compact area
+// sparkline below follows the same pattern.
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from 'recharts';
 
 const OPEN_KEY = 'printshop:shop-open';
 const ACCEPTING_KEY = 'printshop:shop-accepting';
+
+/**
+ * Shopkeeper chart identity for the trend card. Literal hexes (NOT var())
+ * because recharts writes SVG *attributes*, where CSS custom properties do
+ * not resolve — the values ARE the design tokens: #15803D = --shop-accent
+ * (brand green, the dashboard's accent inside .shop-surface).
+ */
+const TREND_GREEN = '#15803D';
 
 interface OrderRow {
   id: string;
@@ -96,6 +112,10 @@ interface AgentRow {
 
 interface Analytics {
   popular?: { color?: number; bw?: number };
+  /** Audit fix: daily paid revenue + order counts for the last 7
+   * shop-timezone days (oldest → newest, zero-filled), from the analytics
+   * endpoint. Optional so an older API shape simply hides the trend card. */
+  dailyRevenue?: Array<{ date: string; revenuePaise: number; orders: number }>;
 }
 
 interface ShopInfo {
@@ -118,6 +138,33 @@ return fmt.format(new Date(iso)) === fmt.format(new Date());
   } catch {
     return false;
   }
+}
+
+/** Minimal tooltip for the 7-day trend — the same surface + hairline
+ * language as the /shop/reports charts, sized for the dashboard's right
+ * rail. Amounts format through formatINRFromPaise (integer paise in,
+ * INR string out). */
+function TrendTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: { date?: string; revenuePaise?: number; orders?: number } }>;
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+  const row = payload[0]?.payload;
+  if (!row) return null;
+  return (
+    <div className="rounded-lg border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2 shadow-lg">
+      <p className="text-xs font-medium text-[var(--label-2)]">{row.date}</p>
+      <p className="text-sm font-semibold tabular-nums text-[var(--label)]">
+        {formatINRFromPaise(row.revenuePaise ?? 0)}
+      </p>
+      <p className="text-xs text-[var(--label-3)]">
+        {row.orders ?? 0} order{(row.orders ?? 0) === 1 ? '' : 's'}
+      </p>
+    </div>
+  );
 }
 
 export default function ShopDashboardPage() {
@@ -338,6 +385,34 @@ const todaysOrders = useMemo(
         .reduce((acc, o) => acc + (o.totalAmountPaise ?? 0), 0),
     [todaysOrders],
   );
+  // ── 7-day revenue trend (audit fix 2026-12) ──
+  // The analytics endpoint now returns `dailyRevenue`: the last 7
+  // SHOP-TIMEZONE days of PAID revenue + order counts, zero-filled,
+  // oldest → newest. Server-side bucketing means the card agrees with the
+  // reports page's day boundaries even when the browser runs in another
+  // timezone. Amounts stay integer paise end-to-end; only display goes
+  // through formatINRFromPaise.
+  const trend = useMemo(() => {
+    const rows = analytics?.dailyRevenue ?? [];
+    let totalPaise = 0;
+    let orders = 0;
+    const data = rows.map((d) => {
+      totalPaise += d.revenuePaise ?? 0;
+      orders += d.orders ?? 0;
+      return {
+        date: d.date,
+        // Weekday label for the tz-local calendar date the SERVER bucketed
+        // by — parsed at UTC midnight so the weekday matches the key.
+        label: new Date(`${d.date}T00:00:00Z`).toLocaleDateString('en-IN', {
+          weekday: 'short',
+          timeZone: 'UTC',
+        }),
+        revenuePaise: d.revenuePaise ?? 0,
+        orders: d.orders ?? 0,
+      };
+    });
+    return { data, totalPaise, orders };
+  }, [analytics]);
   const stuckPrinting = useMemo(() => {
     const tenMinAgo = Date.now() - 10 * 60 * 1000;
     return orders.filter(
@@ -660,13 +735,79 @@ const todaysOrders = useMemo(
               </div>
             </Group>
           ) : (
-            <Group>
-              <p className="text-xs leading-relaxed text-[var(--label-2)]">
-                Page counts come from your plan&apos;s analytics. When analytics is
-                unavailable the page figures show &ldquo;—&rdquo; rather than a
-                guessed number.
-              </p>
-            </Group>
+            <>
+              {/* Last 7 days — a quiet revenue sparkline (audit fix). The
+                  numbers come from the SAME analytics fetch as the page
+                  counts, so the card rides the plan gate with them and
+                  shows a skeleton while that request is in flight. Kept
+                  deliberately small — the operations queue stays this
+                  page's hero; this is the ambient Stripe-style trend. */}
+              <Group title="Last 7 days">
+                {loading ? (
+                  <div className="flex flex-col gap-2 py-1" role="status">
+                    <SkeletonBox width={104} height={26} />
+                    <SkeletonBox height={110} width="100%" />
+                  </div>
+                ) : trend.data.length === 0 ? (
+                  <p className="py-6 text-sm text-[var(--label-2)]">
+                    Collected revenue appears here once orders are paid.
+                  </p>
+                ) : (
+                  <div className="flex flex-col">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <p className="text-[22px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+                        {formatINRFromPaise(trend.totalPaise)}
+                      </p>
+                      <p className="text-xs text-[var(--label-2)]">
+                        {trend.orders} order{trend.orders === 1 ? '' : 's'}
+                      </p>
+                    </div>
+                    <p className="mt-0.5 text-xs text-[var(--label-2)]">Collected revenue by day</p>
+                    <div
+                      className="mt-2 h-[110px] w-full"
+                      role="img"
+                      aria-label={`Daily collected revenue for the last 7 days: ${formatINRFromPaise(trend.totalPaise)} total across ${trend.orders} orders.`}
+                    >
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={trend.data} margin={{ top: 4, right: 4, left: 4, bottom: 0 }}>
+                          <defs>
+                            <linearGradient id="dashTrendFill" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" stopColor={TREND_GREEN} stopOpacity={0.32} />
+                              <stop offset="100%" stopColor={TREND_GREEN} stopOpacity={0.02} />
+                            </linearGradient>
+                          </defs>
+                          <XAxis
+                            dataKey="label"
+                            tick={{ fontSize: 11, fill: '#586783' }}
+                            axisLine={{ stroke: '#E2E8F0' }}
+                            tickLine={false}
+                            interval={0}
+                          />
+                          <Tooltip content={<TrendTooltip />} cursor={{ stroke: '#E2E8F0', strokeWidth: 1 }} />
+                          <Area
+                            type="monotone"
+                            dataKey="revenuePaise"
+                            name="Collected"
+                            stroke={TREND_GREEN}
+                            strokeWidth={2}
+                            fill="url(#dashTrendFill)"
+                            dot={false}
+                            activeDot={{ r: 4, fill: TREND_GREEN, stroke: '#fff', strokeWidth: 2 }}
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+                )}
+              </Group>
+              <Group>
+                <p className="text-xs leading-relaxed text-[var(--label-2)]">
+                  Page counts come from your plan&apos;s analytics. When analytics is
+                  unavailable the page figures show &ldquo;—&rdquo; rather than a
+                  guessed number.
+                </p>
+              </Group>
+            </>
           )}
         </div>
       </div>

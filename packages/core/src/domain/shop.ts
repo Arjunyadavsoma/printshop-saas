@@ -130,6 +130,13 @@ export interface Shop {
   pamphletEnabled: boolean;
   pamphletPricePaise: number;
   pamphletName: string | null;
+  // ── Queue wait estimate (research item #8): minutes per printed page,
+  // used to show customers "Ready in ~N min" in the print studio (see
+  // src/lib/queue/wait-estimate.ts). Optional so pre-column shapes keep
+  // compiling; the repository defaults them to the Prisma column defaults
+  // (1 / 2). 0 on BOTH fields is the shopkeeper's opt-out (no estimate).
+  minutesPerPageBw?: number;
+  minutesPerPageColor?: number;
   createdAt: Date;
   updatedAt: Date;
 }

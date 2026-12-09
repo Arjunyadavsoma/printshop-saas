@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShopCapabilities, StudioFile, StudioStep, Quote, PlacedOrder, PrintSettings, DEFAULT_SETTINGS, formatRupees, STEP_ORDER } from './types';
+import { estimateWaitMinutes } from '@/lib/queue/wait-estimate';
 import type { PaymentStatus } from './steps/StepConfirmation';
 import {
   startUpload, uploadChunk, cancelUpload, completeUpload, uploadStatus,
@@ -264,6 +265,51 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
     }, 0);
   }, [readyFiles]);
   const bwPages = totalPages - colourPages;
+
+  /* ── Estimated ready time (research item #8) ─────────────────────
+   * The customer's OWN job — printable pages × the shop's configured
+   * minutes-per-page rates — shown as "Ready in ~N min" in the summary
+   * rail and on the review step. Not a queue estimate (the landing page
+   * already shows that); this answers "how long will MY print take".
+   *
+   * Computed per file, split by colour mode, so mixed jobs use the exact
+   * colour/B&W page counts instead of the lib's average-rate fallback.
+   * Copies are folded in; skipped pages never hit the printer. Returns
+   * null (line hidden) when the shop hasn't configured rates (both 0 /
+   * absent — the shopkeeper's opt-out) or nothing is printable yet. */
+  const waitEstimateMinutes = useMemo(() => {
+    const bwRate = shop.minutesPerPageBw ?? 0;
+    const colorRate = shop.minutesPerPageColor ?? 0;
+    let total = 0;
+    let estimable = false;
+    for (const f of readyFiles) {
+      const pageCount = f.pageCount ?? 0;
+      if (pageCount <= 0) continue;
+      const copies = Math.max(1, f.settings.copies);
+      const printable = Math.max(0, pageCount - f.settings.skipPages.length);
+      if (printable <= 0) continue;
+      const colourCount = f.settings.mode === 'colour'
+        ? printable
+        : f.settings.mode === 'mixed'
+          ? Math.min(f.settings.colourPages.length, printable)
+          : 0;
+      const colourMin = estimateWaitMinutes({
+        pages: colourCount * copies,
+        colorMode: 'color',
+        minutesPerPageBw: bwRate,
+        minutesPerPageColor: colorRate,
+      });
+      const bwMin = estimateWaitMinutes({
+        pages: (printable - colourCount) * copies,
+        colorMode: 'bw',
+        minutesPerPageBw: bwRate,
+        minutesPerPageColor: colorRate,
+      });
+      if (colourMin != null) { total += colourMin; estimable = true; }
+      if (bwMin != null) { total += bwMin; estimable = true; }
+    }
+    return estimable ? total : null;
+  }, [readyFiles, shop.minutesPerPageBw, shop.minutesPerPageColor]);
 
   /* ── Upload one file via the chunked protocol ───────────────────────── */
   const uploadOne = useCallback(async (file: globalThis.File, existingOrderId?: string, existingOrderToken?: string) => {
@@ -783,6 +829,7 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
               shopName={shopName}
               quote={quote}
               placing={placing}
+              waitEstimateMinutes={waitEstimateMinutes}
               onBack={() => setStep('settings')}
               onProceed={() => { void placeTheOrder(); }}
               customerName={customerName}
@@ -833,6 +880,7 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
                 bwPages={bwPages}
                 copies={readyFiles.reduce((s, f) => s + f.settings.copies, 0)}
                 shop={shop}
+                waitEstimateMinutes={waitEstimateMinutes}
               />
             </div>
           </aside>

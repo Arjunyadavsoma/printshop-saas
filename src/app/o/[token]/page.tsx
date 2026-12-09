@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Phone, MapPin, Share2, XCircle, AlertTriangle, Loader2, CheckCircle2,
-  ChevronRight, FileText, QrCode,
+  ChevronRight, FileText, QrCode, RotateCcw,
 } from 'lucide-react';
 
 import { StatusPill } from '@/components/clear/status-pill';
@@ -22,7 +22,7 @@ import { useTrackPoll, type FetchResult } from '@/lib/hooks/use-track-poll';
 import { useOnline, useShare } from '@/lib/hooks/use-online';
 import {
   mapToPill, buildTimeline, formatStepTimestamp, statusLabel,
-  isCancelledStatus, canCancel,
+  isCancelledStatus, canCancel, isTerminalStatus,
 } from '@/lib/customer/order-status-mapping';
 import { openStreetMapUrl } from '@/lib/location/validation';
 import { saveRecentOrder } from '@/lib/customer/recent-orders';
@@ -396,6 +396,45 @@ export default function TrackOrderPage() {
     }
   }, [data, token, refresh]);
 
+  // ── Action: one-tap reorder (finished orders only) ──
+  // POST /api/v1/o/[token]/reorder clones the order (same shop, files,
+  // specs) into a fresh awaiting_payment order; the page then redirects to
+  // the new /o/[token] to pay. On FILES_EXPIRED (the shop's retention
+  // window lapsed — files are kept `retentionHours` after pickup, 7 days
+  // max) the button is replaced by a friendly note + a link back to the
+  // shop page. The shop slug arrives in the error payload (the tracking
+  // API itself does not expose it).
+  const [reordering, setReordering] = useState(false);
+  const [reorderExpired, setReorderExpired] = useState<{ shopSlug: string | null } | null>(null);
+  const onReorder = useCallback(async () => {
+    setReordering(true);
+    setReorderExpired(null);
+    try {
+      const res = await fetch(`/api/v1/o/${token}/reorder`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        if (d?.error?.code === 'FILES_EXPIRED') {
+          const details = (d.error.details ?? {}) as { shopSlug?: unknown };
+          setReorderExpired({
+            shopSlug: typeof details.shopSlug === 'string' ? details.shopSlug : null,
+          });
+          return;
+        }
+        throw new Error(d?.error?.message ?? 'Could not reorder');
+      }
+      setToast({ variant: 'success', message: `Order ${d.data.orderNumber} created — pay to start printing.` });
+      router.push(`/o/${d.data.token}`);
+    } catch (e) {
+      setToast({ variant: 'error', message: e instanceof Error ? e.message : 'Could not reorder' });
+    } finally {
+      setReordering(false);
+    }
+  }, [token, router]);
+
   // ── Derived view state ──
   const track = data;
   const cancelled = track ? isCancelledStatus(track.order.status) : false;
@@ -616,6 +655,50 @@ export default function TrackOrderPage() {
             </p>
           </AppCard>
         ) : null}
+
+        {/* ── One-tap reorder (finished orders only) ──
+            Terminal state (collected / cancelled / failed / expired): offer
+            the same files + print settings as a fresh payable order. The
+            server re-prices and re-checks retention — on FILES_EXPIRED the
+            button is swapped for a "start again at the shop" note with a
+            deep link to the shop page (slug from the error payload). */}
+        {isTerminalStatus(track.order.status) && (
+          <AppCard className="p-4" ariaLabel="Reorder this order">
+            {reorderExpired ? (
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="mt-0.5 size-5 shrink-0 text-[#8A5A00]" aria-hidden="true" />
+                <div className="flex-1">
+                  <p className="text-[14px] font-semibold text-[var(--label)]">
+                    Files no longer available
+                  </p>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--label-2)]">
+                    {shopName} keeps order files for a limited time after pickup, so this order can no
+                    longer be reprinted as-is. Upload the files again to print with the same settings.
+                  </p>
+                  {reorderExpired.shopSlug && (
+                    <a
+                      href={`/s/${reorderExpired.shopSlug}`}
+                      className="mt-2 inline-flex min-h-[44px] items-center gap-2 text-[14px] font-semibold text-[var(--accent)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                    >
+                      <RotateCcw className="size-4" aria-hidden="true" />
+                      Start a new order at {shopName}
+                    </a>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <PrimaryButton onClick={onReorder} loading={reordering} className="w-full">
+                  <RotateCcw className="size-5" aria-hidden="true" />
+                  Reorder — same files & settings
+                </PrimaryButton>
+                <p className="text-center text-[12px] leading-relaxed text-[var(--label-2)]">
+                  Creates a new order at {shopName} with the same documents and print settings.
+                </p>
+              </div>
+            )}
+          </AppCard>
+        )}
 
         {/* ── Status timeline card ── */}
         <section aria-labelledby="status-heading">

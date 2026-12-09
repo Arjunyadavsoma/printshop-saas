@@ -76,6 +76,11 @@ model Shop {
   orderExpiryMinutes    Int              @default(30)
   urgencySurchargePaise Int              @default(0)
   scheduledOrders       Boolean          @default(false)
+  // ── Queue wait estimate (research item #8, P2): minutes per printed
+  // page, multiplied by the customer's page count to show "Ready in
+  // ~N min" in the print studio (src/lib/queue/wait-estimate.ts). Set by
+  // the shopkeeper on /shop/shop-profile; 0 on BOTH fields hides the
+  // estimate (the opt-out).
   minutesPerPageBw      Int              @default(1)
   minutesPerPageColor   Int              @default(2)
   // ── Device-sync outbox (Phase 6): per-shop monotonic revision counter ──

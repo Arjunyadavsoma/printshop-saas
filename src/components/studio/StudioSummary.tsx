@@ -1,8 +1,8 @@
 'use client';
 
-import { FileText, Layers } from 'lucide-react';
+import { Clock, FileText, Layers } from 'lucide-react';
 import type { Quote, ShopCapabilities } from './types';
-import { formatRupees } from './types';
+import { formatRupees, formatWaitMinutes } from './types';
 
 /**
  * StudioSummary — the sticky right-rail price + page-count panel (desktop).
@@ -12,12 +12,15 @@ import { formatRupees } from './types';
  *   - copies
  *   - line items (from the quote)
  *   - subtotal, add-ons, total
+ *   - "Ready in ~N min" (research item #8) — the customer's own job,
+ *     estimated from the shop's minutes-per-page rates; the row is
+ *     hidden when the shopkeeper hasn't configured them (null).
  *
  * The mobile equivalent is the compact bottom bar rendered inline in the
  * orchestrator (MobileSummary) — this component is desktop-only.
  */
 export function StudioSummary({
-  quote, quoting, totalFiles, totalPages, colourPages, bwPages, copies, shop,
+  quote, quoting, totalFiles, totalPages, colourPages, bwPages, copies, shop, waitEstimateMinutes,
 }: {
   quote: Quote | null;
   quoting: boolean;
@@ -27,6 +30,9 @@ export function StudioSummary({
   bwPages: number;
   copies: number;
   shop: ShopCapabilities;
+  /** Estimated print time of the customer's job — exact whole minutes
+   *  (see src/lib/queue/wait-estimate.ts). Null/absent = hide the row. */
+  waitEstimateMinutes?: number | null;
 }) {
   const total = quote?.totalPaise ?? null;
   const isEstimate = quote?.ruleMissing || (quote?.warnings?.length ?? 0) > 0;
@@ -64,6 +70,14 @@ export function StudioSummary({
           <dt className="text-[13px] text-[var(--label-2)]">Copies</dt>
           <dd className="text-[13px] font-semibold text-[var(--label)]">{copies}</dd>
         </div>
+        {waitEstimateMinutes != null && waitEstimateMinutes > 0 && (
+          <div className="flex items-center justify-between">
+            <dt className="flex items-center gap-1.5 text-[13px] text-[var(--label-2)]">
+              <Clock className="size-3.5" aria-hidden="true" /> Ready in
+            </dt>
+            <dd className="text-[13px] font-semibold text-[var(--label)]">{formatWaitMinutes(waitEstimateMinutes)}</dd>
+          </div>
+        )}
       </dl>
 
       {/* Line items */}

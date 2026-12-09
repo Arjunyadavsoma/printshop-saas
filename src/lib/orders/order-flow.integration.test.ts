@@ -3,7 +3,7 @@ import { PDFDocument, rgb } from 'pdf-lib';
 import { setContainerForTesting, getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { processUpload } from '@/lib/pipeline/process';
-import { quoteOrder, placeOrder, submitPayment, cancelOrder, orderTracking, confirmPayment, rejectPayment, refreshOrderPrintState } from '@/lib/orders/order-flow';
+import { quoteOrder, placeOrder, submitPayment, cancelOrder, orderTracking, confirmPayment, rejectPayment, refreshOrderPrintState, reorderOrder } from '@/lib/orders/order-flow';
 import { buildUpiIntentUrl } from '@/lib/payments/upi';
 import {
   InMemoryDatabaseAdapter,
@@ -145,6 +145,19 @@ function specFor(fileId: string, overrides: Partial<Parameters<typeof quoteOrder
   };
 }
 
+/** Place + "collect" an order so it sits in a terminal, reorderable state.
+ * (The collect flip is a direct row write — the shopkeeper collect route is
+ * out of scope here; reorderOrder only reads status + timestamps.) */
+async function placeCollected(collectedAt: Date = new Date()): Promise<{ orderId: string; orderToken: string; fileId: string; orderNumber: string; totalPaise: number }> {
+  const db = getContainer().db;
+  const { orderId, orderToken, fileId } = await uploadProcessed();
+  const shop = await db.findOne<Record<string, unknown>>('shop', { id: shopId });
+  const orderRow = await db.findOne<{ id: string; customerToken: string; status: string; notes: string | null }>('order', { id: orderId });
+  const placed = await placeOrder(shop!, orderRow!, [], false, 3600, 'Priya Sharma', '9876543210', 'staple top-left');
+  await db.update('order', { id: orderId }, { status: 'collected', collectedAt });
+  return { orderId, orderToken, fileId, orderNumber: placed.orderNumber, totalPaise: placed.totalPaise };
+}
+
 describe('customer journey (server-side)', () => {
   it('quote → place → pay → confirm → tasks → printed → ready → track', async () => {
     const { orderId, orderToken, fileId } = await uploadProcessed();
@@ -260,5 +273,100 @@ describe('customer journey (server-side)', () => {
     expect(quote.addonsPaise).toBe(1000); // staple PER_ORDER
     expect(quote.urgentPaise).toBe(2500);
     expect(quote.totalPaise).toBe(3600 + 1000 + 2500);
+  });
+});
+
+describe('one-tap reorder (research item #3)', () => {
+  it('clones a collected order into a fresh awaiting_payment order (same files, specs, price)', async () => {
+    const db = getContainer().db;
+    const { orderId, orderToken, fileId, orderNumber, totalPaise } = await placeCollected();
+    const srcFile = await repos.files.findById(fileId);
+
+    const result = await reorderOrder(orderToken);
+    expect(result.deduplicated).toBe(false);
+    expect(result.token).not.toBe(orderToken);          // fresh 128-bit token
+    expect(result.url).toBe(`/o/${result.token}`);      // client redirect target
+    expect(result.orderNumber).not.toBe(orderNumber);   // fresh order number
+    expect(result.totalPaise).toBe(totalPaise);         // re-priced to the SAME total
+
+    // The new order is a real, payable order with the cloned customer + note.
+    const newOrder = await db.findOne<{ status: string; customerName: string | null; notes: string | null; expiresAt: Date | null }>('order', { id: result.orderId });
+    expect(newOrder!.status).toBe('awaiting_payment');
+    expect(newOrder!.customerName).toBe('Priya Sharma');
+    expect(newOrder!.notes).toBe('staple top-left');
+    expect(newOrder!.expiresAt).not.toBeNull();         // payment window armed
+
+    // Files are cloned as NEW rows referencing the SAME stored bytes.
+    const newFiles = await repos.files.findByOrder(result.orderId);
+    expect(newFiles).toHaveLength(1);
+    expect(newFiles[0].status).toBe('ready');
+    expect(newFiles[0].pdfStorageKey).toBe(srcFile!.pdfStorageKey);
+    expect(newFiles[0].originalFilename).toBe(srcFile!.originalFilename);
+
+    // Specs are copied verbatim — the clone re-prices identically.
+    const newSpec = await db.findOne<{ copies: number; paperSize: string; pageModes: unknown }>('printSpec', { orderFileId: newFiles[0].id });
+    expect(newSpec!.copies).toBe(1);
+    expect(newSpec!.paperSize).toBe('A4');
+    expect(newSpec!.pageModes).toHaveLength(10);
+
+    // The tracking page resolves the NEW order by its token (no login).
+    const track = await orderTracking(result.token);
+    expect(track.order.status).toBe('awaiting_payment');
+    expect(track.order.pickupCode).toBe(result.pickupCode);
+
+    // The SOURCE order records the reorder (dedup marker + timeline entry).
+    const events = await repos.orderEvents.forOrder(orderId);
+    expect(events.some(e => e.type === 'reorder_placed')).toBe(true);
+  });
+
+  it('dedupes an identical open reorder within 10 minutes; a cancelled one does not block', async () => {
+    const { orderToken } = await placeCollected();
+
+    const first = await reorderOrder(orderToken);
+    const second = await reorderOrder(orderToken);
+    expect(second.deduplicated).toBe(true);
+    expect(second.token).toBe(first.token);
+    expect(second.orderId).toBe(first.orderId);
+
+    // Cancelling the open reorder frees the customer to reorder again.
+    await cancelOrder(first.token, 'Changed my mind');
+    const third = await reorderOrder(orderToken);
+    expect(third.deduplicated).toBe(false);
+    expect(third.token).not.toBe(first.token);
+  });
+
+  it('rejects FILES_EXPIRED (409) once retention — 24h after pickup — has lapsed, with the spec summary', async () => {
+    const { orderToken } = await placeCollected(new Date(Date.now() - 25 * 3_600_000));
+    await expect(reorderOrder(orderToken)).rejects.toMatchObject({
+      code: 'FILES_EXPIRED',
+      statusCode: 409,
+      context: {
+        shopSlug: expect.any(String),
+        summary: expect.arrayContaining([expect.objectContaining({ name: 'assignment-final.pdf', pages: 10 })]),
+      },
+    });
+  });
+
+  it('rejects FILES_EXPIRED (409) when the stored PDF is verifiably purged (retention cron beat the clock)', async () => {
+    const { orderToken, fileId } = await placeCollected();
+    const srcFile = await repos.files.findById(fileId);
+    await getContainer().storage.delete(srcFile!.pdfStorageKey!);
+    await expect(reorderOrder(orderToken)).rejects.toMatchObject({ code: 'FILES_EXPIRED', statusCode: 409 });
+  });
+
+  it('refuses to reorder an order that is still in progress', async () => {
+    const { orderToken } = await uploadProcessed(); // still a draft
+    await expect(reorderOrder(orderToken)).rejects.toThrow(/still in progress/);
+  });
+
+  it('refuses to reorder while the shop stopped accepting orders', async () => {
+    const { orderToken } = await placeCollected();
+    const db = getContainer().db;
+    await db.update('shop', { id: shopId }, { acceptingOrders: false });
+    try {
+      await expect(reorderOrder(orderToken)).rejects.toThrow(/not accepting orders/);
+    } finally {
+      await db.update('shop', { id: shopId }, { acceptingOrders: true });
+    }
   });
 });

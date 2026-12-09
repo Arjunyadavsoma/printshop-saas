@@ -132,6 +132,13 @@ export interface ShopCapabilities {
   isOpen: boolean;
   acceptingOrders: boolean;
   pricingSummary: { bwA4PerPage: number; colorA4PerPage: number; minOrderValue: number };
+  // ── Queue wait estimate (research item #8) ──
+  // Shop.minutesPerPageBw / minutesPerPageColor, threaded from the shop
+  // landing page. Optional: absent/0 on both = the shopkeeper hasn't
+  // enabled the estimate, and the "Ready in ~N min" line is hidden
+  // (estimateWaitMinutes returns null — see wait-estimate.ts).
+  minutesPerPageBw?: number;
+  minutesPerPageColor?: number;
 }
 
 export type StudioStep = 'upload' | 'settings' | 'preview' | 'payment' | 'confirmation';
@@ -149,6 +156,18 @@ export function formatRupees(paise: number | null | undefined): string {
   if (paise == null) return '—';
   const rs = paise / 100;
   return `₹${rs % 1 === 0 ? rs.toString() : rs.toFixed(2)}`;
+}
+
+/**
+ * Whole minutes → "~5 min" / "~1 hr 20 min" — the display side of the
+ * ready-time estimate (research item #8). The estimator returns EXACT
+ * minutes; this helper only formats, never rounds.
+ */
+export function formatWaitMinutes(minutes: number): string {
+  if (minutes < 60) return `~${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m === 0 ? `~${h} hr` : `~${h} hr ${m} min`;
 }
 
 export function formatSize(bytes: number): string {

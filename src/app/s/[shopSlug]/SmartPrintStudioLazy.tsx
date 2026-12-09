@@ -60,6 +60,12 @@ export interface SmartPrintStudioLazyProps {
   paperSizes?: string[];
   /** The shop's addon catalog. Empty array when the shop has no addons. */
   addons?: ShopCapabilities['addons'];
+  /** Research item #8 (queue wait estimate): the shop's minutes-per-page
+   * rates (Shop.minutesPerPageBw / minutesPerPageColor), threaded into
+   * the studio's ShopCapabilities so it can show "Ready in ~N min" for
+   * the customer's own job. Optional — absent/0 on both hides the line. */
+  minutesPerPageBw?: number;
+  minutesPerPageColor?: number;
   /** Defect-8 fix (Feature 6): explicit duplex capability override. The
    * backend fully supports duplex printing (quote engine prices DOUBLE
    * sides, specs persist it, the planner computes sheets, task-pdf pads
@@ -132,6 +138,11 @@ export function SmartPrintStudioLazy(props: SmartPrintStudioLazyProps) {
           colorA4PerPage,
           minOrderValue,
         },
+        // Research item #8: real minutes-per-page rates for the
+        // "Ready in ~N min" estimate — never fabricated; when the landing
+        // page doesn't pass them the studio simply hides the line.
+        minutesPerPageBw: props.minutesPerPageBw ?? 0,
+        minutesPerPageColor: props.minutesPerPageColor ?? 0,
       }}
       shopName={props.shopName}
     />

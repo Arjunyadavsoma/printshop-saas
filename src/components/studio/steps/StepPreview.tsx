@@ -3,6 +3,7 @@
 import {
   ArrowLeft,
   ArrowRight,
+  Clock,
   FileText,
   AlertTriangle,
   Store,
@@ -13,7 +14,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import type { StudioFile, ShopCapabilities, Quote, PrintSettings } from '../types';
-import { formatSize, formatRupees } from '../types';
+import { formatSize, formatRupees, formatWaitMinutes } from '../types';
 import { PrimaryButton } from '@/components/clear/button';
 
 /**
@@ -43,6 +44,11 @@ export interface StepPreviewProps {
    *  the proceed button and shows a spinner so the customer knows the app
    *  is working, not stuck. */
   placing?: boolean;
+  /** Research item #8: estimated print time of the customer's job (exact
+   *  whole minutes, from the shop's minutes-per-page rates — see
+   *  src/lib/queue/wait-estimate.ts). Null/absent = the shop hasn't
+   *  enabled the estimate; render nothing. */
+  waitEstimateMinutes?: number | null;
   onBack: () => void;
   onProceed: () => void;
   // Optional customer-details (preserved from the prior interface).
@@ -85,6 +91,7 @@ export function StepPreview({
   shopName,
   quote,
   placing,
+  waitEstimateMinutes,
   onBack,
   onProceed,
   customerName,
@@ -362,6 +369,15 @@ export function StepPreview({
                 <span className="text-[15px] font-semibold text-[var(--label)]">Total</span>
                 <span className="text-[22px] font-bold text-[var(--accent)]">{formatRupees(quote.totalPaise)}</span>
               </div>
+              {/* Research item #8: the customer's own job, estimated from the
+                  shop's minutes-per-page rates. Quiet caption — it's an
+                  approximation, not a promise (hence the "~"). */}
+              {waitEstimateMinutes != null && waitEstimateMinutes > 0 && (
+                <p className="mt-2 flex items-center gap-1.5 text-[12px] text-[var(--label-2)]">
+                  <Clock className="size-3.5" aria-hidden="true" />
+                  Ready in {formatWaitMinutes(waitEstimateMinutes)}
+                </p>
+              )}
               {(quote.ruleMissing || (quote.warnings?.length ?? 0) > 0) && (
                 <p className="mt-2 rounded-[8px] bg-[var(--warning-bg)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--warning)]">
                   Estimated price — some pricing rules are missing. Final amount is confirmed at checkout.
@@ -500,6 +516,9 @@ export function StepPreview({
             <div className="min-w-0 flex-1">
               <p className="truncate text-[11px] font-medium text-[var(--label-2)]">
                 {readyFiles.length} {readyFiles.length === 1 ? 'document' : 'documents'} · {readyFiles.reduce((s, f) => s + (f.pageCount ?? 0) * f.settings.copies, 0)} pages
+                {waitEstimateMinutes != null && waitEstimateMinutes > 0
+                  ? ` · Ready in ${formatWaitMinutes(waitEstimateMinutes)}`
+                  : ''}
               </p>
               <p className="text-[17px] font-bold leading-tight text-[var(--label)]">
                 {formatRupees(quote!.totalPaise)}

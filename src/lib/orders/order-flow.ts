@@ -573,6 +573,369 @@ export async function cancelOrder(token: string, reason: string): Promise<{ canc
   return { cancelled: true };
 }
 
+// ── One-tap reorder (research item #3, P1) ──────────────────────────────────
+
+/** Order statuses a customer may reorder FROM — every TERMINAL state (the
+ *  state machine has no outgoing transitions from these, so the source order
+ *  can never change under the clone). An in-progress order is refused: the
+ *  customer still owns a live path to payment/print for it. */
+const REORDERABLE_STATUSES = ['collected', 'cancelled', 'failed', 'expired'];
+
+/** Privacy-SLA hard cap on how long ANY shop keeps files, regardless of the
+ *  shop's retentionHours: "24 hours after pickup, 7 days at most" (see
+ *  /privacy, which mirrors the cleanup cron's contract). */
+const RETENTION_MAX_MS = 7 * 24 * 3_600_000;
+
+/** The dedup window: a second reorder tap within this period returns the
+ *  EXISTING open reorder instead of creating another one (guards the
+ *  double-tap / impatient-refresh case without a DB uniqueness constraint). */
+const REORDER_DEDUP_MS = 10 * 60_000;
+
+/** A single file's print spec, flattened for the FILES_EXPIRED payload so the
+ *  client can offer "re-create with the same settings" from real data. */
+export type ReorderFileSummary = {
+  name: string;
+  pages: number | null;
+  copies: number;
+  paperSize: string;
+  paperType: string;
+  sides: string;
+  pagesPerSheet: number;
+  colorPages: number;
+};
+
+/** printSpec row shape (mirrors the Prisma PrintSpec model; read via the
+ *  adapter exactly like `placeOrder` reads it). */
+type ReorderSpecRow = {
+  copies: number;
+  paperSize: string;
+  paperType: string;
+  orientation: string;
+  sides: string;
+  duplexEdge: string;
+  pagesPerSheet: number;
+  scale: string;
+  collate: boolean;
+  pageRangeText: string | null;
+  pageModes: Array<{ page: number; mode: string }> | unknown;
+};
+
+/**
+ * Compute when the source order's files fall out of retention.
+ *
+ * The product promise (shop landing page + /privacy) is: files are deleted
+ * `retentionHours` (Shop.retentionHours, default 24) after PICKUP, and 7 days
+ * at most. So the deadline is the EARLIER of:
+ *   - anchor + retentionHours, where anchor is the last lifecycle milestone
+ *     the order reached (collected → ready → paid → placed → created), and
+ *   - (placedAt ?? createdAt) + 7 days — the hard SLA cap.
+ *
+ * For a never-collected order (cancelled / expired) the anchor degrades to
+ * placedAt, i.e. retentionHours after placement — the conservative reading
+ * (a shop that never picked the order up still counts the clock from when
+ * the customer placed it).
+ */
+function fileRetentionDeadline(
+  order: { collectedAt: Date | null; readyAt: Date | null; paidAt: Date | null; placedAt: Date | null; createdAt: Date },
+  retentionHours: number,
+): Date {
+  const anchor = order.collectedAt ?? order.readyAt ?? order.paidAt ?? order.placedAt ?? order.createdAt;
+  const placedAnchor = order.placedAt ?? order.createdAt;
+  return new Date(Math.min(
+    anchor.getTime() + retentionHours * 3_600_000,
+    placedAnchor.getTime() + RETENTION_MAX_MS,
+  ));
+}
+
+/**
+ * One-tap reorder — clone a TERMINAL order into a fresh, payable order.
+ *
+ * The customer holds the source order's tracking token (`/o/[token]` — the
+ * token IS the auth, exactly like cancel/payment). Mirrors the normal
+ * placement path end-to-end so money math, notifications and the state
+ * machine stay in ONE place:
+ *
+ *   1. Resolve the source order by token (404 on unknown — same shape as
+ *      every other /o/[token] route, so tokens cannot be enumerated).
+ *   2. Dedup: if an earlier reorder from THIS source order is still open
+ *      (`awaiting_payment`, inside its payment window, created < 10 min ago)
+ *      return it instead of duplicating (see REORDER_DEDUP_MS).
+ *   3. Gate on the shop's acceptingOrders / isOpen flags — the same guard
+ *      `placeOrder` applies (it re-checks too; this fails fast BEFORE any
+ *      rows are written).
+ *   4. Retention gate: if the source files are past the shop's retention
+ *      deadline — or the normalized PDFs are verifiably GONE from storage
+ *      (`storage.head`) — throw the structured 409 FILES_EXPIRED error with
+ *      the order's spec summary + shop slug so the client can send the
+ *      customer to the shop page to re-create the order.
+ *   5. Clone: new draft order (fresh 128-bit token via the existing
+ *      `createWithUniqueToken` mint) + new PrintFile rows that REFERENCE the
+ *      same stored bytes (no copy — the normalized PDF is immutable) + new
+ *      PrintSpec rows copied verbatim.
+ *   6. Place via the EXISTING `placeOrder`: it re-prices server-side from
+ *      the cloned specs, mints a fresh orderNumber + pickupCode, transitions
+ *      draft → awaiting_payment (or → queued for counter-payment shops),
+ *      sets the payment window, and fires the new_order notification +
+ *      realtime event. Add-on selections are NOT cloned (the price snapshot
+ *      stores labels only, not add-on ids — follow-up note in the feature
+ *      docs); urgent IS cloned.
+ *
+ * The caller then redirects the customer to /o/[newToken] to pay.
+ *
+ * @param token      the SOURCE order's tracking token (the credential).
+ * @param customerId optional signed-in customer id (resolved + verified by
+ *                   the route, never trusted from the body) — links the
+ *                   reorder to the customer's account history, mirroring
+ *                   POST /api/v1/s/[slug]/orders.
+ */
+export async function reorderOrder(token: string, customerId: string | null = null): Promise<{
+  orderId: string;
+  /** The NEW order's tracking token — redirect to `/o/[token]`. */
+  token: string;
+  /** Client-relative tracking URL (`/o/<token>`). */
+  url: string;
+  orderNumber: string;
+  pickupCode: string;
+  totalPaise: number;
+  /** True when an existing open reorder was returned instead of creating one. */
+  deduplicated: boolean;
+}> {
+  const db = getContainer().db;
+
+  // ── 1. Token → source order (same lookup + 404 as cancel/track). ──
+  const order = await db.findOne<{
+    id: string; shopId: string; status: string; customerToken: string;
+    customerName: string | null; customerPhone: string | null; notes: string | null;
+    urgent: boolean; orderNumber: string | null;
+    collectedAt: Date | null; readyAt: Date | null; paidAt: Date | null;
+    placedAt: Date | null; createdAt: Date;
+  }>('order', { customerToken: token });
+  if (!order) throw new NotFoundError('Order not found');
+
+  if (!REORDERABLE_STATUSES.includes(order.status)) {
+    throw new ValidationError('This order is still in progress — only finished orders can be reordered.');
+  }
+
+  const shop = await db.findOne<Record<string, unknown>>('shop', { id: order.shopId });
+  if (!shop) throw new NotFoundError('Shop not found');
+
+  // ── 2. Dedup: reuse an identical OPEN reorder from the last 10 minutes. ──
+  // The linkage lives in the SOURCE order's event trail (`reorder_placed`
+  // events, appended on every successful reorder below) — cheap to scan
+  // (one order's events) and no schema change. Events come back
+  // createdAt-asc, so scanning newest-first we can stop at the first event
+  // older than the window.
+  const sourceEvents = await repos.orderEvents.forOrder(order.id);
+  const dedupCutoff = Date.now() - REORDER_DEDUP_MS;
+  for (let i = sourceEvents.length - 1; i >= 0; i--) {
+    const evt = sourceEvents[i];
+    if (evt.createdAt.getTime() < dedupCutoff) break; // older events can't qualify
+    if (evt.type !== 'reorder_placed') continue;
+    const targetId = (evt.data as { reorderOrderId?: unknown } | null)?.reorderOrderId;
+    if (typeof targetId !== 'string') continue;
+    const existing = await db.findOne<{
+      id: string; customerToken: string; status: string; orderNumber: string | null;
+      pickupCode: string | null; totalAmountPaise: number; expiresAt: Date | null;
+    }>('order', { id: targetId });
+    // "Open" = still awaiting payment AND inside its payment window. A
+    // cancelled / paid / window-expired earlier reorder does NOT block —
+    // the customer genuinely wants a fresh one.
+    if (
+      existing &&
+      existing.status === 'awaiting_payment' &&
+      (!existing.expiresAt || existing.expiresAt.getTime() > Date.now())
+    ) {
+      return {
+        orderId: existing.id,
+        token: existing.customerToken,
+        url: `/o/${existing.customerToken}`,
+        orderNumber: existing.orderNumber ?? '',
+        pickupCode: existing.pickupCode ?? '',
+        totalPaise: existing.totalAmountPaise,
+        deduplicated: true,
+      };
+    }
+  }
+
+  // ── 3. Shop gates — identical guard to placeOrder (which re-checks). ──
+  if ((shop.acceptingOrders as boolean) === false || (shop.isOpen as boolean) === false) {
+    throw new ValidationError('This shop is not accepting orders right now.');
+  }
+
+  // ── 4. Files + specs + retention gate. ──
+  const files = await repos.files.findByOrder(order.id);
+  const printable = files.filter(f => f.status === 'ready' && f.pdfStorageKey);
+
+  // Spec summary is needed for the FILES_EXPIRED payload — build it up-front
+  // so EVERY expiry path (no files / past deadline / purged bytes) returns
+  // the same structured context.
+  const specByFile = new Map<string, ReorderSpecRow>();
+  for (const f of files) {
+    const spec = await db.findOne<ReorderSpecRow>('printSpec', { orderFileId: f.id });
+    if (spec) specByFile.set(f.id, spec);
+  }
+  const summary: ReorderFileSummary[] = files.map(f => {
+    const spec = specByFile.get(f.id);
+    const pageModes = spec && Array.isArray(spec.pageModes) ? spec.pageModes : [];
+    return {
+      name: f.originalFilename,
+      pages: f.pageCount,
+      copies: spec?.copies ?? f.copies,
+      paperSize: spec?.paperSize ?? f.paperSize,
+      paperType: spec?.paperType ?? 'PLAIN',
+      sides: spec?.sides ?? (f.duplex ? 'DOUBLE' : 'SINGLE'),
+      pagesPerSheet: spec?.pagesPerSheet ?? 1,
+      colorPages: pageModes.filter(m => m?.mode === 'color').length,
+    };
+  });
+  const filesExpired = () => new AppError(
+    'The files from this order are no longer available — shops keep order files for a limited time after pickup. Start a new order at the shop to print again.',
+    'FILES_EXPIRED',
+    409,
+    { summary, shopSlug: shop.slug as string, shopName: shop.name as string },
+  );
+
+  if (printable.length === 0) throw filesExpired();
+
+  const retentionHours = Number(shop.retentionHours ?? 24) || 24;
+  if (Date.now() >= fileRetentionDeadline(order, retentionHours).getTime()) {
+    throw filesExpired();
+  }
+
+  // Authoritative check: the normalized PDF must still EXIST in storage.
+  // `head` is a cheap metadata call (no download). null → the cleanup cron /
+  // operator already deleted the bytes → expired. A THROWN error (storage
+  // disabled / provider hiccup) is NOT treated as expiry — the time-window
+  // check above already decided the bytes are in retention.
+  const storage = getContainer().storage;
+  for (const f of printable) {
+    let present: boolean | null = null;
+    try {
+      present = (await storage.head(f.pdfStorageKey as string)) !== null;
+    } catch {
+      present = null; // unverifiable — fall back to the deadline verdict
+    }
+    if (present === false) throw filesExpired();
+  }
+
+  // Every printable file needs its spec — placeOrder would refuse to price a
+  // spec-less file, and a half-cloned order is worse than a clean refusal.
+  for (const f of printable) {
+    if (!specByFile.has(f.id)) {
+      throw new ValidationError(`Choose print options for ${f.originalFilename} first.`);
+    }
+  }
+
+  // ── 5. Clone: fresh draft order + file rows referencing the same bytes. ──
+  // Mirrors uploads/init: createWithUniqueToken mints the 128-bit tracking
+  // token, then the row is flipped to 'draft' so placeOrder's transition
+  // (draft → awaiting_payment / queued) matches the normal flow.
+  const draft = await repos.orders.createWithUniqueToken(
+    order.shopId,
+    {
+      customerPhone: order.customerPhone ?? null,
+      notes: order.notes ?? null,
+      regenerateCustomerToken: () =>
+        crypto.randomUUID().replace(/-/g, '') + crypto.randomUUID().replace(/-/g, ''),
+    },
+    (c, a) => String(900 + c + a),
+  );
+  await db.update('order', { id: draft.id }, { status: 'draft' });
+  await repos.orderEvents.append(draft.id, {
+    type: 'draft_created',
+    actorType: 'customer',
+    actorId: null,
+    data: { via: 'reorder', sourceOrderId: order.id, sourceOrderNumber: order.orderNumber },
+  });
+
+  for (const f of printable) {
+    const clone = await repos.files.create({
+      orderId: draft.id,
+      originalFilename: f.originalFilename,
+      // Same stored objects — the normalized PDF is immutable, so both orders
+      // can safely reference it (v1 trade-off: a future purge of the SOURCE
+      // order's keys would also affect the clone; retention gating above is
+      // what makes that window moot).
+      storageKey: f.storageKey,
+      mimeType: f.mimeType,
+      sizeBytes: f.sizeBytes,
+      pageCount: f.pageCount,
+      pageCountSource: f.pageCountSource,
+      status: 'ready',
+      pdfStorageKey: f.pdfStorageKey,
+      pageWidthPt: f.pageWidthPt,
+      pageHeightPt: f.pageHeightPt,
+      sha256: f.sha256,
+      checksum: f.checksum,
+      failReason: null,
+    });
+    // Display fields repos.files.create doesn't accept — set in a second
+    // write, exactly like the file-options routes do.
+    await repos.files.update(clone.id, {
+      copies: f.copies,
+      colorMode: f.colorMode,
+      pageRange: f.pageRange,
+      paperSize: f.paperSize,
+      duplex: f.duplex,
+      pricePaise: f.pricePaise,
+    });
+
+    const spec = specByFile.get(f.id) as ReorderSpecRow;
+    await db.insert('printSpec', {
+      id: crypto.randomUUID(),
+      orderFileId: clone.id,
+      copies: spec.copies,
+      paperSize: spec.paperSize,
+      paperType: spec.paperType,
+      orientation: spec.orientation,
+      sides: spec.sides,
+      duplexEdge: spec.duplexEdge,
+      pagesPerSheet: spec.pagesPerSheet,
+      scale: spec.scale,
+      collate: spec.collate,
+      pageRangeText: spec.pageRangeText,
+      pageModes: spec.pageModes,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
+
+  // ── 6. Place it through the SAME path as a normal order. ──
+  // clientTotalPaise is null (no client quote to disagree with), urgent is
+  // cloned, add-ons are not (see doc comment), and the note is null so the
+  // cloned order keeps the draft's (== source's) notes.
+  const placed = await placeOrder(
+    shop,
+    { id: draft.id, customerToken: draft.customerToken, status: 'draft', notes: draft.notes ?? null },
+    [],
+    order.urgent,
+    null,
+    order.customerName ?? null,
+    order.customerPhone ?? null,
+    null,
+    customerId,
+  );
+
+  // Record the reorder on the SOURCE order — the dedup marker (read in step
+  // 2) and a customer-visible "Reordered" entry in the source's timeline.
+  await repos.orderEvents.append(order.id, {
+    type: 'reorder_placed',
+    actorType: 'customer',
+    actorId: null,
+    data: { reorderOrderId: placed.orderId, reorderOrderNumber: placed.orderNumber },
+  });
+
+  return {
+    orderId: placed.orderId,
+    token: placed.token,
+    url: `/o/${placed.token}`,
+    orderNumber: placed.orderNumber,
+    pickupCode: placed.pickupCode,
+    totalPaise: placed.totalPaise,
+    deduplicated: false,
+  };
+}
+
 /** Tracking payload for /o/[token] — no login. */
 export async function orderTracking(token: string) {
   const db = getContainer().db;

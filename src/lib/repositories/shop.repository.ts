@@ -33,6 +33,12 @@ interface ShopRow {
   pamphletEnabled: boolean | null;
   pamphletPricePaise: number | null;
   pamphletName: string | null;
+  // ── Queue wait estimate (research item #8) — optional: rows written
+  // before the columns landed (or by the in-memory test adapter, which
+  // does not apply Prisma @default) simply lack them; toDomain falls
+  // back to the schema defaults (1 / 2).
+  minutesPerPageBw?: number;
+  minutesPerPageColor?: number;
   // ── Shop location — optional: the columns land with worker A's
   // schema change; rows read before the migration simply lack them.
   fullAddress?: string | null;
@@ -106,6 +112,10 @@ function toDomain(row: ShopRow): Shop {
     pamphletEnabled: row.pamphletEnabled ?? false,
     pamphletPricePaise: row.pamphletPricePaise ?? 0,
     pamphletName: row.pamphletName ?? null,
+    // Queue wait estimate — schema defaults when the row predates the
+    // columns (avoids NaN in the "Ready in ~N min" calculation).
+    minutesPerPageBw: row.minutesPerPageBw ?? 1,
+    minutesPerPageColor: row.minutesPerPageColor ?? 2,
     // Shop location — null/false when the row predates the columns.
     fullAddress: row.fullAddress ?? null,
     city: row.city ?? null,

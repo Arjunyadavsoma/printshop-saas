@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Clock, Printer, Package, XCircle, AlertCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Printer, Package, RotateCcw, XCircle, AlertCircle } from 'lucide-react';
 import { ProgressRing } from '@/components/interactions/progress-ring';
 
 interface TimelineEvent {
@@ -32,6 +32,9 @@ const EVENT_CONFIG: Record<string, { label: string; icon: typeof Clock; color: s
   ready: { label: 'Ready for pickup', icon: Package, color: 'var(--shop-success)', ring: 'complete' },
   collected: { label: 'Collected', icon: CheckCircle2, color: 'var(--shop-success)', ring: 'complete' },
   cancelled: { label: 'Cancelled', icon: XCircle, color: 'var(--shop-danger)', ring: 'error' },
+  // One-tap reorder (research item #3): appended to the SOURCE order when
+  // the customer re-orders it — the fresh order gets its own order_placed.
+  reorder_placed: { label: 'Reordered', icon: RotateCcw, color: 'var(--shop-accent)', ring: 'current' },
 };
 
 function formatTime(iso: string): string {

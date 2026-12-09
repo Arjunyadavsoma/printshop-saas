@@ -2,14 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronRight, FileText, Printer, Search, X } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { ChevronRight, FileText, Loader2, Printer, RotateCcw, Search, X } from 'lucide-react';
 import { AppScreen, CircularIconButton } from '@/components/clear/app-screen';
 import { AppCard, ChevronRow, IconTile, OrderProgress } from '@/components/clear/app-ui';
 import { SegmentedControl } from '@/components/clear/segmented-control';
 import {
   readRecentOrders, forgetOrder, type RecentOrderSummary,
 } from '@/lib/customer/recent-orders';
-import { mapToPill, statusLabel } from '@/lib/customer/order-status-mapping';
+import { mapToPill, statusLabel, isTerminalStatus } from '@/lib/customer/order-status-mapping';
 import { useApiClient } from '@/components/portal/use-api-client';
 
 const OTP_ENABLED = process.env.NEXT_PUBLIC_OTP_ENABLED === 'true';
@@ -36,6 +37,7 @@ interface AccountOrder {
   token: string;
   orderNumber: string | null;
   shopName: string | null;
+  shopSlug: string | null;
   status: string;
   totalAmountPaise: number;
   placedAt: string;
@@ -46,11 +48,19 @@ type OrderRow = {
   token: string;
   orderNumber: string | null;
   shopName: string;
+  /** For the reorder FILES_EXPIRED fallback link back to /s/[slug]. */
+  shopSlug: string | null;
   pickupCode: string | null;
   totalPaise: number | null;
   status: string;
   placedAt: string;
 };
+
+/** Per-row state for the compact Reorder action (keyed by tracking token). */
+type RowReorderState =
+  | { kind: 'loading' }
+  | { kind: 'error'; message: string }
+  | { kind: 'expired'; shopSlug: string | null };
 
 const ACTIVE_STATUSES = new Set([
   'draft', 'awaiting_payment', 'payment_submitted', 'paid', 'queued',
@@ -80,11 +90,13 @@ function progressFilled(status: string): number {
 }
 
 export default function MyOrdersPage() {
+  const router = useRouter();
   const [deviceOrders, setDeviceOrders] = useState<RecentOrderSummary[] | null>(null);
   const [accountOrders, setAccountOrders] = useState<AccountOrder[] | null>(null);
   const [tab, setTab] = useState<'active' | 'past'>('active');
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [reorderState, setReorderState] = useState<Record<string, RowReorderState>>({});
   const api = useApiClient();
   const signedInAsCustomer = Boolean(api.ready && api.token && api.role === 'customer');
 
@@ -126,6 +138,7 @@ export default function MyOrdersPage() {
         token: o.token,
         orderNumber: o.orderNumber,
         shopName: o.shopName ?? 'Print shop',
+        shopSlug: o.shopSlug ?? null,
         pickupCode: null,
         totalPaise: o.totalAmountPaise ?? null,
         status: o.status,
@@ -137,6 +150,7 @@ export default function MyOrdersPage() {
         token: o.token,
         orderNumber: o.orderNumber,
         shopName: o.shopName,
+        shopSlug: o.shopSlug ?? null,
         pickupCode: o.pickupCode ?? null,
         totalPaise: o.totalPaise ?? null,
         status: o.status,
@@ -161,6 +175,43 @@ export default function MyOrdersPage() {
     if (!window.confirm('Remove this order from your list? The order itself is not affected.')) return;
     forgetOrder(token);
     setDeviceOrders(readRecentOrders());
+  };
+
+  /* ── One-tap reorder (finished rows only) ──
+     POST /api/v1/o/[token]/reorder — the row already carries the tracking
+     token (the credential), so the compact action needs nothing else. On
+     success the customer is routed straight to the NEW order's tracking
+     page to pay. On FILES_EXPIRED the action collapses into a note with a
+     link back to the shop (slug from the error payload, falling back to
+     the row's saved slug). The server also dedupes: a second tap inside 10
+     minutes just returns the same open reorder. */
+  const onReorderRow = async (o: OrderRow) => {
+    if (reorderState[o.token]?.kind === 'loading') return;
+    setReorderState((s) => ({ ...s, [o.token]: { kind: 'loading' } }));
+    try {
+      const res = await fetch(`/api/v1/o/${o.token}/reorder`, { method: 'POST' });
+      const d = await res.json();
+      if (!res.ok) {
+        if (d?.error?.code === 'FILES_EXPIRED') {
+          const details = (d.error.details ?? {}) as { shopSlug?: unknown };
+          setReorderState((s) => ({
+            ...s,
+            [o.token]: {
+              kind: 'expired',
+              shopSlug: typeof details.shopSlug === 'string' ? details.shopSlug : o.shopSlug,
+            },
+          }));
+          return;
+        }
+        throw new Error(d?.error?.message ?? 'Could not reorder');
+      }
+      router.push(`/o/${d.data.token}`);
+    } catch (e) {
+      setReorderState((s) => ({
+        ...s,
+        [o.token]: { kind: 'error', message: e instanceof Error ? e.message : 'Could not reorder' },
+      }));
+    }
   };
 
   /* ── Card renderers ── */
@@ -201,7 +252,13 @@ export default function MyOrdersPage() {
     </AppCard>
   );
 
-  const pastRow = (o: OrderRow) => (
+  const pastRow = (o: OrderRow) => {
+    // Reorder is only offered where the row's status is KNOWN to be
+    // terminal (collected / cancelled / failed / expired) — the server
+    // re-validates eligibility + retention anyway, so a stale row can at
+    // worst surface a friendly server error.
+    const rs = reorderState[o.token];
+    return (
     <AppCard key={o.token} className="overflow-hidden">
       <div className="flex items-center">
         <Link
@@ -235,8 +292,48 @@ export default function MyOrdersPage() {
           </button>
         )}
       </div>
+      {/* ── Compact one-tap reorder (terminal rows) ── */}
+      {isTerminalStatus(o.status) && (
+        <div className="border-t border-[var(--hairline)] px-4 py-2">
+          {rs?.kind === 'expired' ? (
+            <p className="py-1 text-[12px] leading-relaxed text-[var(--label-2)]">
+              Files no longer available — shops keep order files for a limited time after pickup.
+              {rs.shopSlug && (
+                <>
+                  {' '}
+                  <a
+                    href={`/s/${rs.shopSlug}`}
+                    className="font-semibold text-[var(--accent)] underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                  >
+                    Start a new order at {o.shopName}
+                  </a>.
+                </>
+              )}
+            </p>
+          ) : (
+            <div className="flex min-h-[44px] items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => void onReorderRow(o)}
+                disabled={rs?.kind === 'loading'}
+                className="inline-flex items-center gap-1.5 rounded-[8px] text-[14px] font-semibold text-[var(--accent)] transition-colors hover:text-[var(--accent-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)] disabled:opacity-50"
+              >
+                {rs?.kind === 'loading'
+                  ? <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                  : <RotateCcw className="size-4" aria-hidden="true" />}
+                Reorder
+              </button>
+              <span className="text-[12px] text-[var(--label-3)]">Same files & settings</span>
+            </div>
+          )}
+          {rs?.kind === 'error' && (
+            <p className="pb-1 text-[12px] text-[#C0392B]" role="alert">{rs.message}</p>
+          )}
+        </div>
+      )}
     </AppCard>
-  );
+    );
+  };
 
   const loading = rows === null;
 

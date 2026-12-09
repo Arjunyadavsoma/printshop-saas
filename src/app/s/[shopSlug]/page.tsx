@@ -207,6 +207,8 @@ export default async function ShopLanding({ params }: { params: Promise<{ shopSl
       city={shop.city ?? null}
       state={shop.state ?? null}
       pincode={shop.pincode ?? null}
+      minutesPerPageBw={minBw}
+      minutesPerPageColor={minColor}
     />
   );
 }
