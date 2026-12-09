@@ -1,0 +1,466 @@
+using System.Net.Http;
+using System.IO;
+using System.Security.Cryptography;
+using Printelyx.Companion.Models;
+
+namespace Printelyx.Companion.Services;
+
+/// <summary>
+/// The daemon heart of the companion: heartbeat loop, job poll loop
+/// (claim → download → verify → print → report), device-command loop,
+/// pause/resume, and offline resilience. Mirrors the protocol semantics of
+/// the reference Bun agent (mini-services/print-agent) exactly.
+/// </summary>
+public sealed class JobOrchestrator : IDisposable
+{
+    private readonly ApiClient _api;
+    private readonly PrinterService _printer;
+    private readonly HistoryStore _history;
+    private readonly AppConfig _config;
+
+    private readonly CancellationTokenSource _cts = new();
+    private readonly SemaphoreSlim _jobGate = new(1, 1);
+    private readonly List<Task> _loops = new();
+
+    /// <summary>UI-visible state, raised on the dispatcher thread by the view model wrapper.</summary>
+    public event Action<OrchestratorEvent>? EventRaised;
+
+    public JobOrchestrator(ApiClient api, PrinterService printer, HistoryStore history, AppConfig config)
+    {
+        _api = api;
+        _printer = printer;
+        _history = history;
+        _config = config;
+    }
+
+    public void Start()
+    {
+        Log.Info("orchestrator starting");
+        _loops.Add(Task.Run(() => HeartbeatLoopAsync(_cts.Token)));
+        _loops.Add(Task.Run(() => JobPollLoopAsync(_cts.Token)));
+        _loops.Add(Task.Run(() => CommandLoopAsync(_cts.Token)));
+    }
+
+    public void Stop()
+    {
+        Log.Info("orchestrator stopping");
+        _cts.Cancel();
+    }
+
+    // ── Loops ────────────────────────────────────────────────────────────
+
+    private async Task HeartbeatLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            var ok = await SafeHeartbeatAsync(ct);
+            Raise(new OrchestratorEvent(OrchestratorEventKind.Heartbeat, ok ? "online" : "offline"));
+            await DelaySafe(TimeSpan.FromSeconds(15), ct);
+        }
+    }
+
+    private async Task<bool> SafeHeartbeatAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await _api.HeartbeatAsync(_config, ct);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private async Task JobPollLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (!_config.Paused)
+                {
+                    var jobs = await _api.GetPendingJobsAsync(ct);
+                    foreach (var job in jobs)
+                    {
+                        if (ct.IsCancellationRequested) break;
+                        // Serial execution: one job at a time keeps the printer
+                        // queue ordered and the claim/download/report sequence
+                        // deterministic.
+                        await HandleJobAsync(job, ct);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("job poll loop iteration failed", ex);
+            }
+            await DelaySafe(TimeSpan.FromSeconds(3), ct);
+        }
+    }
+
+    private async Task CommandLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                var commands = await _api.GetCommandsAsync(ct);
+                foreach (var cmd in commands)
+                {
+                    if (ct.IsCancellationRequested) break;
+                    if (cmd.IsExpired) continue;
+                    await HandleCommandAsync(cmd, ct);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("command loop iteration failed", ex);
+            }
+            await DelaySafe(TimeSpan.FromSeconds(10), ct);
+        }
+    }
+
+    private static Task DelaySafe(TimeSpan delay, CancellationToken ct)
+    {
+        try
+        {
+            return Task.Delay(delay, ct);
+        }
+        catch (TaskCanceledException)
+        {
+            return Task.CompletedTask;
+        }
+    }
+
+    // ── Job execution: claim → (pause guard) → download → verify → print → report ──
+
+    public async Task HandleJobAsync(PendingJob job, CancellationToken ct)
+    {
+        // One job at a time across poll + any future push path.
+        await _jobGate.WaitAsync(ct);
+        try
+        {
+            var claim = await _api.ClaimJobAsync(job.JobId, _config.PrinterName, ct);
+            if (claim != ClaimOutcome.Claimed)
+            {
+                if (claim == ClaimOutcome.Skipped) Log.Info($"job {Short(job.JobId)} skipped (already claimed)");
+                return;
+            }
+
+            // v1.2: prefer the planner's imposed task PDF + truthful settings.
+            var useTask = !string.IsNullOrEmpty(job.TaskDownloadUrl);
+            var downloadUrl = useTask ? job.TaskDownloadUrl! : job.DownloadUrl;
+            var expectedSha = useTask ? job.TaskPdfSha256 : job.PdfSha256;
+            var settings = new PrintSettings(
+                job.Task?.Copies ?? job.Copies,
+                job.Task?.ColorMode ?? job.ColorMode,
+                job.Task?.Duplex ?? job.Duplex,
+                job.Task?.PaperSize ?? job.PaperSize);
+
+            Log.Info($"job {Short(job.JobId)} claimed: {job.Filename}" +
+                     (useTask ? $" [task {job.Task?.Kind ?? ""}{(!string.IsNullOrEmpty(job.Task?.SetLabel) ? $"/{job.Task.SetLabel}" : "")}]" : "") +
+                     $" ({settings.Copies}x {settings.ColorMode}{(settings.Duplex ? "/duplex" : "")})");
+            Raise(new OrchestratorEvent(OrchestratorEventKind.JobStarted, job.JobId, job.Filename));
+
+            if (_config.Paused)
+            {
+                // Job is claimed; report failure so it returns to review
+                // instead of stalling the queue while paused.
+                await TryReportFailed(job.JobId, "agent paused", ct);
+                Raise(new OrchestratorEvent(OrchestratorEventKind.JobFailed, job.JobId, job.Filename, "Agent is paused"));
+                return;
+            }
+
+            try
+            {
+                var (bytes, downloadError) = await DownloadAsync(downloadUrl, ct);
+                if (downloadError is not null)
+                {
+                    await FailAsync(job, downloadError, ct);
+                    return;
+                }
+
+                // Integrity: a truncated or corrupted download must never
+                // reach the printer.
+                if (!string.IsNullOrEmpty(expectedSha))
+                {
+                    var actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+                    if (!string.Equals(actual, expectedSha, StringComparison.OrdinalIgnoreCase))
+                    {
+                        await FailAsync(job, $"checksum mismatch (expected {expectedSha[..Math.Min(12, expectedSha.Length)]}…)", ct);
+                        return;
+                    }
+                    Log.Info($"job {Short(job.JobId)} checksum verified ({actual[..12]}…)");
+                }
+
+                var tempPath = Path.Combine(Path.GetTempPath(), $"printelyx-{SanitizeFilename(job.Filename)}");
+                await File.WriteAllBytesAsync(tempPath, bytes, ct);
+                Log.Info($"job {Short(job.JobId)} downloaded {bytes.Length} bytes");
+
+                var result = await _printer.PrintPdfAsync(tempPath, settings, _config.PrinterName, ct);
+                if (!result.Ok)
+                {
+                    await FailAsync(job, result.Error ?? "print failed", ct);
+                    return;
+                }
+
+                var reported = await _api.ReportCompletedAsync(job.JobId, result.PrinterName, ct);
+                if (!reported) await PersistPendingReportAsync(job.JobId, "completed", result.PrinterName);
+
+                _history.Add(new JobHistoryEntry
+                {
+                    JobId = job.JobId,
+                    Filename = job.Filename,
+                    Outcome = "succeeded",
+                    Status = "completed",
+                    Copies = settings.Copies,
+                    ColorMode = settings.ColorMode,
+                    Duplex = settings.Duplex,
+                    TaskKind = job.Task?.Kind,
+                    SetLabel = job.Task?.SetLabel,
+                    PrinterName = result.PrinterName,
+                    FinishedAtUtc = DateTime.UtcNow,
+                    DownloadUrl = job.DownloadUrl,
+                    TaskDownloadUrl = job.TaskDownloadUrl,
+                    TaskPdfSha256 = job.TaskPdfSha256,
+                    PdfSha256 = job.PdfSha256,
+                });
+
+                Log.Info($"job {Short(job.JobId)} completed ({result.PrinterName})");
+                Raise(new OrchestratorEvent(OrchestratorEventKind.JobCompleted, job.JobId, job.Filename, result.PrinterName));
+            }
+            catch (Exception ex)
+            {
+                Log.Error($"job {Short(job.JobId)} failed", ex);
+                await FailAsync(job, ex.Message, ct);
+            }
+        }
+        finally
+        {
+            _jobGate.Release();
+        }
+    }
+
+    private async Task FailAsync(PendingJob job, string error, CancellationToken ct)
+    {
+        Log.Error($"job {Short(job.JobId)} failed: {error}");
+        await TryReportFailed(job.JobId, error, ct);
+        _history.Add(new JobHistoryEntry
+        {
+            JobId = job.JobId,
+            Filename = job.Filename,
+            Outcome = "failed",
+            Status = "failed",
+            Copies = job.Task?.Copies ?? job.Copies,
+            ColorMode = job.Task?.ColorMode ?? job.ColorMode,
+            Duplex = job.Task?.Duplex ?? job.Duplex,
+            TaskKind = job.Task?.Kind,
+            SetLabel = job.Task?.SetLabel,
+            Error = error,
+            FinishedAtUtc = DateTime.UtcNow,
+            DownloadUrl = job.DownloadUrl,
+            TaskDownloadUrl = job.TaskDownloadUrl,
+            TaskPdfSha256 = job.TaskPdfSha256,
+            PdfSha256 = job.PdfSha256,
+        });
+        Raise(new OrchestratorEvent(OrchestratorEventKind.JobFailed, job.JobId, job.Filename, error));
+    }
+
+    private async Task TryReportFailed(string jobId, string error, CancellationToken ct)
+    {
+        var reported = await _api.ReportFailedAsync(jobId, error, ct);
+        if (!reported) await PersistPendingReportAsync(jobId, "failed", null, error);
+    }
+
+    // ── Device commands ─────────────────────────────────────────────────
+
+    private async Task HandleCommandAsync(PendingCommand cmd, CancellationToken ct)
+    {
+        Log.Info($"command {cmd.CommandType} ({Short(cmd.CommandId)})");
+        await _api.ReportCommandAsync(cmd.CommandId, "accepted", ct: ct);
+
+        try
+        {
+            switch (cmd.CommandType)
+            {
+                case "test_print":
+                    await TestPrintAsync(ct);
+                    await _api.ReportCommandAsync(cmd.CommandId, "succeeded", note: "test page sent", ct: ct);
+                    break;
+
+                case "pause":
+                    _config.Paused = true;
+                    Raise(new OrchestratorEvent(OrchestratorEventKind.PausedChanged, "paused"));
+                    await _api.ReportCommandAsync(cmd.CommandId, "succeeded", note: "agent paused (held jobs stay queued)", ct: ct);
+                    break;
+
+                case "resume":
+                    _config.Paused = false;
+                    Raise(new OrchestratorEvent(OrchestratorEventKind.PausedChanged, "resumed"));
+                    await _api.ReportCommandAsync(cmd.CommandId, "succeeded", note: "agent resumed", ct: ct);
+                    break;
+
+                case "heartbeat":
+                case "refresh_printers":
+                case "restart_agent":
+                    // restart_agent: loops keep running; the acknowledge is the observable.
+                    Raise(new OrchestratorEvent(OrchestratorEventKind.RefreshRequested, cmd.CommandType));
+                    await _api.ReportCommandAsync(cmd.CommandId, "succeeded", note: $"{cmd.CommandType} acknowledged", ct: ct);
+                    break;
+
+                default:
+                    await _api.ReportCommandAsync(cmd.CommandId, "rejected",
+                        reason: $"command type '{cmd.CommandType}' not supported by this agent", ct: ct);
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"command {cmd.CommandType} failed", ex);
+            await _api.ReportCommandAsync(cmd.CommandId, "failed", error: ex.Message, ct: ct);
+        }
+    }
+
+    /// <summary>Print the built-in test page through the exact production path.</summary>
+    public async Task<PrintResult> TestPrintAsync(CancellationToken ct = default)
+    {
+        var path = TestPdf.WriteToTemp();
+        try
+        {
+            var result = await _printer.PrintPdfAsync(
+                path, new PrintSettings(1, "bw", false, "a4"), _config.PrinterName, ct);
+            Log.Info($"test print → {(result.Ok ? "ok" : $"failed: {result.Error}")}");
+            return result;
+        }
+        finally
+        {
+            try { File.Delete(path); } catch { /* temp file */ }
+        }
+    }
+
+    public void SetPaused(bool paused)
+    {
+        _config.Paused = paused;
+        Raise(new OrchestratorEvent(OrchestratorEventKind.PausedChanged, paused ? "paused" : "resumed"));
+    }
+
+    // ── Pending-report replay (claimed-but-unreported jobs) ──────────────
+
+    private string PendingReportPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Printelyx", "pendingReport.json");
+
+    private async Task PersistPendingReportAsync(string jobId, string status, string? printerName, string? error = null)
+    {
+        try
+        {
+            var list = ReadPendingReports();
+            list.RemoveAll(r => r.JobId == jobId);
+            list.Add(new PendingReport { JobId = jobId, Status = status, PrinterName = printerName, Error = error });
+            var dir = Path.GetDirectoryName(PendingReportPath);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            await File.WriteAllTextAsync(PendingReportPath,
+                System.Text.Json.JsonSerializer.Serialize(list), CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("could not persist pending report", ex);
+        }
+    }
+
+    /// <summary>Best-effort one-shot replay of reports lost to a crash or offline window.</summary>
+    public async Task ReplayPendingReportsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var list = ReadPendingReports();
+            if (list.Count == 0) return;
+            Log.Info($"replaying {list.Count} pending status report(s)");
+            foreach (var r in list)
+            {
+                if (r.Status == "completed")
+                    await _api.ReportCompletedAsync(r.JobId, r.PrinterName, ct);
+                else
+                    await _api.ReportFailedAsync(r.JobId, r.Error ?? "unknown error", ct);
+            }
+            File.Delete(PendingReportPath);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("pending report replay failed (will retry next start)", ex);
+        }
+    }
+
+    private List<PendingReport> ReadPendingReports()
+    {
+        try
+        {
+            if (!File.Exists(PendingReportPath)) return new List<PendingReport>();
+            return System.Text.Json.JsonSerializer.Deserialize<List<PendingReport>>(
+                File.ReadAllText(PendingReportPath)) ?? new List<PendingReport>();
+        }
+        catch
+        {
+            return new List<PendingReport>();
+        }
+    }
+
+    private sealed class PendingReport
+    {
+        public string JobId { get; set; } = string.Empty;
+        public string Status { get; set; } = "completed";
+        public string? PrinterName { get; set; }
+        public string? Error { get; set; }
+    }
+
+    // ── Helpers ──────────────────────────────────────────────────────────
+
+    private static async Task<(byte[] Bytes, string? Error)> DownloadAsync(string url, CancellationToken ct)
+    {
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+            using var res = await http.GetAsync(url, HttpCompletionOption.ResponseContentRead, ct);
+            if (!res.IsSuccessStatusCode)
+            {
+                return (Array.Empty<byte>(), $"download failed: HTTP {(int)res.StatusCode}");
+            }
+            var bytes = await res.Content.ReadAsByteArrayAsync(ct);
+            if (bytes.Length == 0) return (Array.Empty<byte>(), "downloaded file is empty");
+            return (bytes, null);
+        }
+        catch (Exception ex)
+        {
+            return (Array.Empty<byte>(), $"download failed: {ex.Message}");
+        }
+    }
+
+    private static string Short(string id) => id.Length <= 8 ? id : id[..8];
+
+    private static string SanitizeFilename(string name)
+    {
+        foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+        return name;
+    }
+
+    private void Raise(OrchestratorEvent evt) => EventRaised?.Invoke(evt);
+
+    public void Dispose()
+    {
+        Stop();
+        _jobGate.Dispose();
+        _cts.Dispose();
+    }
+}
+
+/// <summary>Something the UI should know about (marshalled to the UI thread by the view model).</summary>
+public sealed record OrchestratorEvent(OrchestratorEventKind Kind, string? Id = null, string? Filename = null, string? Detail = null);
+
+public enum OrchestratorEventKind
+{
+    Heartbeat,
+    JobStarted,
+    JobCompleted,
+    JobFailed,
+    PausedChanged,
+    RefreshRequested,
+}

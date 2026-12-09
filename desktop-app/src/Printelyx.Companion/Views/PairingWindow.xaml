@@ -1,0 +1,92 @@
+<Window x:Class="Printelyx.Companion.Views.PairingWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Link this PC — Printelyx Companion"
+        Width="460" Height="620"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="{StaticResource BrushCanvas}"
+        WindowStyle="SingleBorderWindow"
+        UseLayoutRounding="True">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Brand header -->
+        <StackPanel Grid.Row="0" Margin="36,36,36,8">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,18">
+                <Ellipse Width="14" Height="14" Fill="{StaticResource BrushBrand}" VerticalAlignment="Center"/>
+                <TextBlock Text="Printelyx" FontFamily="{StaticResource FontApp}" FontSize="20"
+                           FontWeight="SemiBold" Foreground="{StaticResource BrushText}"
+                           Margin="8,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <TextBlock Text="Link this PC to your shop"
+                       FontFamily="{StaticResource FontApp}" FontSize="24" FontWeight="SemiBold"
+                       Foreground="{StaticResource BrushText}"/>
+            <TextBlock Text="The companion watches your shop's cloud queue and prints new jobs automatically on the printer you choose."
+                       FontFamily="{StaticResource FontText}" FontSize="13"
+                       Foreground="{StaticResource BrushText2}" TextWrapping="Wrap" Margin="0,8,0,0"/>
+        </StackPanel>
+
+        <!-- Steps + token field -->
+        <Border Grid.Row="1" Margin="36,16,36,0" Style="{StaticResource Card}">
+            <StackPanel>
+                <!-- Step 1 -->
+                <StackPanel Orientation="Horizontal" Margin="0,2,0,12">
+                    <Border Width="24" Height="24" CornerRadius="12" Background="{StaticResource BrushBrandFaint}">
+                        <TextBlock Text="1" Foreground="{StaticResource BrushBrandDark}" FontWeight="SemiBold"
+                                   FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="On the web dashboard, open Printer Setup and add a printer. Copy the device token it shows."
+                               Style="{StaticResource TextBody}" TextWrapping="Wrap" Margin="12,0,0,0"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Step 2 -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                    <Border Width="24" Height="24" CornerRadius="12" Background="{StaticResource BrushBrandFaint}">
+                        <TextBlock Text="2" Foreground="{StaticResource BrushBrandDark}" FontWeight="SemiBold"
+                                   FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="Paste the token below." Style="{StaticResource TextBody}"
+                               Margin="12,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Step 3 -->
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                    <Border Width="24" Height="24" CornerRadius="12" Background="{StaticResource BrushBrandFaint}">
+                        <TextBlock Text="3" Foreground="{StaticResource BrushBrandDark}" FontWeight="SemiBold"
+                                   FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <TextBlock Text="Press Link — this PC starts printing your queue." Style="{StaticResource TextBody}"
+                               Margin="12,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <TextBlock Text="DEVICE TOKEN" Style="{StaticResource TextCaption}" Margin="0,0,0,6"/>
+                <PasswordBox x:Name="TokenBox" Style="{StaticResource InputPassword}"
+                             PasswordChar="•" PasswordChanged="TokenBox_PasswordChanged"/>
+
+                <!-- Error -->
+                <Border Style="{StaticResource Pill}" Background="{StaticResource BrushRedFaint}"
+                        Margin="0,12,0,0" Padding="12,7"
+                        Visibility="{Binding Error, Converter={StaticResource NonEmptyToVisible}}">
+                    <TextBlock Text="{Binding Error}" Foreground="{StaticResource BrushRed}"
+                               FontSize="12" TextWrapping="Wrap"/>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Link button -->
+        <StackPanel Grid.Row="2" Margin="36,20,36,32">
+            <Button Content="{Binding IsBusy, Converter={StaticResource BusyToLinkText}, FallbackValue=Link this PC}"
+                    Command="{Binding LinkCommand}"
+                    Style="{StaticResource BtnPrimary}" Height="44" FontSize="14"/>
+            <TextBlock Text="Your token is stored encrypted on this PC and can be revoked any time from the dashboard."
+                       Style="{StaticResource TextCaption}" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+        </StackPanel>
+    </Grid>
+</Window>

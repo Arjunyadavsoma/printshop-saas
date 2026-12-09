@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Allows `dotnet build` to succeed on Linux/macOS CI by pulling the
+         Windows reference packs from NuGet. The real binary is produced by
+         the windows-latest CI job. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>PrintelyxCompanion</AssemblyName>
+    <RootNamespace>Printelyx.Companion</RootNamespace>
+    <Version>1.0.0</Version>
+    <Product>Printelyx Print Companion</Product>
+    <Company>Printelyx</Company>
+    <Description>Windows print companion for Printelyx print shops — links a shop PC to the cloud queue and prints jobs automatically.</Description>
+    <Copyright>© Printelyx</Copyright>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+    <!-- System.Security.Cryptography.ProtectedData (DPAPI) ships with the
+         Windows Desktop reference pack — no explicit reference needed. -->
+  </ItemGroup>
+
+  <!-- WinForms is enabled only for System.Drawing (printer enumeration) and
+       the tray NotifyIcon. Its implicit global usings would clash with WPF
+       (Application, UserControl), so we remove them and fully qualify the
+       handful of WinForms types we use. -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+</Project>

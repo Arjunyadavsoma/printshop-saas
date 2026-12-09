@@ -1,0 +1,88 @@
+<UserControl x:Class="Printelyx.Companion.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel>
+
+        <!-- SumatraPDF missing banner -->
+        <Border Style="{StaticResource Pill}" Background="{StaticResource BrushRedFaint}"
+                Padding="14,10" Margin="0,0,0,14" CornerRadius="10"
+                Visibility="{Binding SumatraMissing, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Foreground="{StaticResource BrushRed}" FontSize="12.5" TextWrapping="Wrap"
+                       Text="The print engine (SumatraPDF) is missing from the app folder. Re-download the Printelyx Companion zip and unzip it completely, then restart the app."/>
+        </Border>
+
+        <!-- Connection + shop -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="10" Height="10" VerticalAlignment="Center" Margin="0,0,8,0"
+                                 Fill="{Binding IsOnline, Converter={StaticResource BoolToStatusBrush}}"/>
+                        <TextBlock Text="{Binding ConnectionText}" Style="{StaticResource TextHeading}"/>
+                    </StackPanel>
+                    <TextBlock Text="Jobs flow from the cloud queue to your printer automatically."
+                               Style="{StaticResource TextSecondary}" Margin="0,6,0,0"/>
+                </StackPanel>
+                <Button Grid.Column="1" Content="Refresh" Style="{StaticResource BtnSecondary}"
+                        Command="{Binding RefreshIdentityCommand}" VerticalAlignment="Center"/>
+            </Grid>
+        </Border>
+
+        <!-- Printer -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,14">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Printer" Style="{StaticResource TextHeading}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Content="Refresh list" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding RefreshPrintersCommand}" Margin="0,0,8,0"/>
+                    <Button Grid.Column="2" Content="Test print" Style="{StaticResource BtnPrimary}"
+                            Command="{Binding TestPrintCommand}"/>
+                </Grid>
+                <ComboBox ItemsSource="{Binding Printers}" SelectedItem="{Binding SelectedPrinter}"
+                          Style="{StaticResource InputCombo}" Margin="0,12,0,0"/>
+                <TextBlock Text="{Binding TestPrintFeedback}" Style="{StaticResource TextSecondary}"
+                           Margin="0,10,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding TestPrintFeedback, Converter={StaticResource NonEmptyToVisible}}"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Today's stats -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="14"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="PRINTED TODAY" Style="{StaticResource TextCaption}"/>
+                    <TextBlock Text="{Binding TodayPrinted}" FontFamily="{StaticResource FontApp}"
+                               FontSize="30" FontWeight="SemiBold" Foreground="{StaticResource BrushText}"
+                               Margin="0,6,0,0"/>
+                    <TextBlock Text="jobs completed" Style="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Style="{StaticResource Card}">
+                <StackPanel>
+                    <TextBlock Text="FAILED TODAY" Style="{StaticResource TextCaption}"/>
+                    <TextBlock Text="{Binding TodayFailed}" FontFamily="{StaticResource FontApp}"
+                               FontSize="30" FontWeight="SemiBold"
+                               Foreground="{StaticResource BrushRed}" Margin="0,6,0,0"/>
+                    <TextBlock Text="check History for reasons" Style="{StaticResource TextSecondary}" Margin="0,2,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </StackPanel>
+</UserControl>

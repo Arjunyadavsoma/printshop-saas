@@ -1,0 +1,88 @@
+using System.Text.Json.Serialization;
+
+namespace Printelyx.Companion.Models;
+
+/// <summary>Response of GET /api/v1/agents/me — non-secret device identity.</summary>
+public sealed class AgentInfo
+{
+    [JsonPropertyName("agentId")] public string? AgentId { get; set; }
+
+    [JsonPropertyName("name")] public string? Name { get; set; }
+
+    [JsonPropertyName("kind")] public string? Kind { get; set; }
+
+    [JsonPropertyName("shopId")] public string? ShopId { get; set; }
+
+    [JsonPropertyName("shopName")] public string? ShopName { get; set; }
+
+    [JsonPropertyName("isEnabled")] public bool? IsEnabled { get; set; }
+
+    /// <summary>fresh | stale | offline (server-clock derived).</summary>
+    [JsonPropertyName("presence")] public string? Presence { get; set; }
+
+    [JsonPropertyName("lastSeenAt")] public string? LastSeenAt { get; set; }
+
+    [JsonPropertyName("registeredAt")] public string? RegisteredAt { get; set; }
+
+    [JsonPropertyName("serverTime")] public string? ServerTime { get; set; }
+}
+
+/// <summary>User-visible app configuration (config.json). Secrets live in token.bin, never here.</summary>
+public sealed class AppConfig
+{
+    /// <summary>Base URL of the Printelyx API. No trailing slash.</summary>
+    public string ApiBaseUrl { get; set; } = "https://printshop-saas-three.vercel.app";
+
+    /// <summary>Windows printer used for all jobs (empty = OS default).</summary>
+    public string PrinterName { get; set; } = string.Empty;
+
+    /// <summary>Friendly device name shown on the dashboard.</summary>
+    public string AgentName { get; set; } = string.Empty;
+
+    public bool StartWithWindows { get; set; }
+
+    public bool NotificationsEnabled { get; set; } = true;
+
+    /// <summary>When true the agent does not dispatch new jobs (remote pause or local pause).</summary>
+    public bool Paused { get; set; }
+
+    public string Version { get; set; } = "1.0.0";
+}
+
+/// <summary>One entry of the persisted job history (history.json).</summary>
+public sealed class JobHistoryEntry
+{
+    public string JobId { get; set; } = string.Empty;
+
+    public string Filename { get; set; } = "document.pdf";
+
+    public string Status { get; set; } = "completed";
+
+    /// <summary>succeeded | failed</summary>
+    public string Outcome { get; set; } = "succeeded";
+
+    public int Copies { get; set; } = 1;
+
+    public string ColorMode { get; set; } = "bw";
+
+    public bool Duplex { get; set; }
+
+    public string? TaskKind { get; set; }
+
+    public string? SetLabel { get; set; }
+
+    public string? PrinterName { get; set; }
+
+    public string? Error { get; set; }
+
+    public DateTime FinishedAtUtc { get; set; } = DateTime.UtcNow;
+
+    /// <summary>Presigned URL retained for the re-print action (may expire).</summary>
+    public string? DownloadUrl { get; set; }
+
+    public string? TaskDownloadUrl { get; set; }
+
+    public string? TaskPdfSha256 { get; set; }
+
+    public string? PdfSha256 { get; set; }
+}

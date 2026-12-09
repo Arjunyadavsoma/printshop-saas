@@ -1,0 +1,120 @@
+<Window x:Class="Printelyx.Companion.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:Printelyx.Companion.ViewModels"
+        xmlns:views="clr-namespace:Printelyx.Companion.Views"
+        xmlns:ctl="clr-namespace:Printelyx.Companion.Controls"
+        Title="Printelyx Print Companion"
+        Width="1080" Height="700" MinWidth="920" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BrushCanvas}"
+        UseLayoutRounding="True">
+
+    <Window.Resources>
+        <!-- Page view-model → view mapping (navigation by content swap) -->
+        <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
+            <views:DashboardView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:JobsViewModel}">
+            <views:JobsView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:HistoryViewModel}">
+            <views:HistoryView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+            <views:SettingsView/>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ── Sidebar ───────────────────────────────────────────────── -->
+        <Border Grid.Column="0" Background="{StaticResource BrushSurface}"
+                BorderBrush="{StaticResource BrushHairline}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <!-- Brand -->
+                <StackPanel DockPanel.Dock="Top" Margin="20,22,20,26">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="12" Height="12" Fill="{StaticResource BrushBrand}"
+                                 VerticalAlignment="Center"/>
+                        <TextBlock Text="Printelyx" FontFamily="{StaticResource FontApp}" FontSize="17"
+                                   FontWeight="SemiBold" Foreground="{StaticResource BrushText}"
+                                   Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="Print Companion" Style="{StaticResource TextCaption}" Margin="20,4,0,0"/>
+                </StackPanel>
+
+                <!-- Shop card -->
+                <Border DockPanel.Dock="Top" Margin="14,0,14,18" Padding="12" CornerRadius="10"
+                        Background="{StaticResource BrushCanvas}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Margin="0,0,7,0"
+                                     Fill="{Binding IsOnline, Converter={StaticResource BoolToStatusBrush}}"/>
+                            <TextBlock Text="{Binding StatusText}" Style="{StaticResource TextSecondary}"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Dashboard.ShopName}" Style="{StaticResource TextBody}"
+                                   FontWeight="SemiBold" Margin="0,6,0,0" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding Dashboard.AgentName}" Style="{StaticResource TextCaption}"
+                                   TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Pause / resume -->
+                <Border DockPanel.Dock="Bottom" Margin="14,0,14,18">
+                    <Button Command="{Binding TogglePauseCommand}" Style="{StaticResource BtnSecondary}">
+                        <Grid>
+                            <TextBlock Text="{Binding IsPaused, Converter={StaticResource PausedToButtonText}, FallbackValue=Pause printing}"/>
+                        </Grid>
+                    </Button>
+                </Border>
+
+                <!-- Exit -->
+                <Border DockPanel.Dock="Bottom" Margin="14,0,14,10">
+                    <Button Content="Exit" Style="{StaticResource BtnSecondary}" Click="Exit_Click"/>
+                </Border>
+
+                <!-- Nav -->
+                <StackPanel Margin="14,0,14,0">
+                    <Button Content="  Dashboard" Style="{StaticResource BtnNav}"
+                            Command="{Binding NavigateCommand}" CommandParameter="dashboard">
+                        <Button.Tag>
+                            <Binding Path="CurrentPageTitle" Converter="{StaticResource NavActiveConverter}" ConverterParameter="Dashboard"/>
+                        </Button.Tag>
+                    </Button>
+                    <Button Content="  Jobs" Style="{StaticResource BtnNav}" Margin="0,4,0,0"
+                            Command="{Binding NavigateCommand}" CommandParameter="jobs">
+                        <Button.Tag>
+                            <Binding Path="CurrentPageTitle" Converter="{StaticResource NavActiveConverter}" ConverterParameter="Jobs"/>
+                        </Button.Tag>
+                    </Button>
+                    <Button Content="  History" Style="{StaticResource BtnNav}" Margin="0,4,0,0"
+                            Command="{Binding NavigateCommand}" CommandParameter="history">
+                        <Button.Tag>
+                            <Binding Path="CurrentPageTitle" Converter="{StaticResource NavActiveConverter}" ConverterParameter="History"/>
+                        </Button.Tag>
+                    </Button>
+                    <Button Content="  Settings" Style="{StaticResource BtnNav}" Margin="0,4,0,0"
+                            Command="{Binding NavigateCommand}" CommandParameter="settings">
+                        <Button.Tag>
+                            <Binding Path="CurrentPageTitle" Converter="{StaticResource NavActiveConverter}" ConverterParameter="Settings"/>
+                        </Button.Tag>
+                    </Button>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- ── Page content ──────────────────────────────────────────── -->
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="28,26,28,28" MaxWidth="860" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding CurrentPageTitle}" Style="{StaticResource TextTitle}" Margin="0,0,0,18"/>
+                <ContentControl Content="{Binding CurrentPage}"/>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</Window>

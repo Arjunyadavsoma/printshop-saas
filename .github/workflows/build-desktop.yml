@@ -1,0 +1,116 @@
+name: Build Desktop App
+
+# Builds the Printelyx Print Companion (Windows WPF app) into a
+# self-contained single-file .exe. The self-contained publish means the
+# user does NOT need any .NET runtime installed — the exe "just opens",
+# which was the #1 failure mode of the previous companion build.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop-app/**"
+      - ".github/workflows/build-desktop.yml"
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - "desktop-app/**"
+      - ".github/workflows/build-desktop.yml"
+  workflow_dispatch:
+
+jobs:
+  # Fast cross-platform compile check (no exe) — catches C# errors in PRs.
+  build-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore desktop-app/Printelyx.Companion.sln
+
+      - name: Build (Windows targeting on Linux)
+        run: dotnet build desktop-app/Printelyx.Companion.sln -c Release --no-restore
+
+  # The real thing: self-contained win-x64 single-file exe + SumatraPDF.
+  build-windows:
+    runs-on: windows-latest
+    needs: build-check
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Restore
+        run: dotnet restore desktop-app/Printelyx.Companion.sln
+
+      - name: Build
+        run: dotnet build desktop-app/Printelyx.Companion.sln -c Release --no-restore
+
+      - name: Publish self-contained single-file exe
+        run: >
+          dotnet publish desktop-app/src/Printelyx.Companion
+          -c Release -r win-x64 --self-contained true
+          /p:PublishSingleFile=true
+          /p:IncludeNativeLibrariesForSelfExtract=true
+          /p:EnableCompressionInSingleFile=true
+          -o publish
+
+      - name: Download SumatraPDF (portable print engine)
+        shell: pwsh
+        run: |
+          $sumatraVersion = "3.5.2"
+          $url = "https://github.com/sumatrapdfreader/sumatrapdf/releases/download/$sumatraVersion/SumatraPDF-$sumatraVersion-64.zip"
+          Invoke-WebRequest -Uri $url -OutFile sumatra.zip -MaximumRetryCount 3
+          Expand-Archive -Path sumatra.zip -DestinationPath sumatra-tmp -Force
+          New-Item -ItemType Directory -Force -Path publish/sumatra | Out-Null
+          Copy-Item sumatra-tmp/SumatraPDF.exe publish/sumatra/SumatraPDF.exe
+          Copy-Item sumatra-tmp/*.dll publish/sumatra/ -ErrorAction SilentlyContinue
+          Copy-Item sumatra-tmp/LICENSE.txt publish/sumatra/ -ErrorAction SilentlyContinue
+
+      - name: Write starter README next to the exe
+        shell: pwsh
+        run: |
+          @'
+          Printelyx Print Companion
+          =========================
+
+          1. Keep SumatraPDF.exe inside the "sumatra" folder (it prints the PDFs).
+          2. Run PrintelyxCompanion.exe.
+          3. On the web dashboard open Printer Setup, add a printer, copy the
+             device token and paste it into the app.
+
+          Windows SmartScreen may warn on first run (unsigned exe):
+          click "More info" then "Run anyway".
+          '@ | Out-File -FilePath publish/START-HERE.txt -Encoding utf8
+
+      - name: Zip the package
+        shell: pwsh
+        run: Compress-Archive -Path publish/* -DestinationPath Printelyx-Companion-Windows.zip
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Printelyx-Companion-Windows
+          path: Printelyx-Companion-Windows.zip
+          retention-days: 30
+
+      - name: Create GitHub Release (on version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release create $tag Printelyx-Companion-Windows.zip `
+            --title "Printelyx Companion $tag" `
+            --notes "Windows desktop companion. Self-contained exe - no .NET install needed. Unzip anywhere and run PrintelyxCompanion.exe. SmartScreen: More info - Run anyway." `
+            --latest
