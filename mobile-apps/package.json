@@ -1,0 +1,21 @@
+{
+  "name": "printelyx-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Printelyx mobile monorepo — Consumer + Shopkeeper React Native (Expo) apps sharing one backend.",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "shopkeeper": "yarn workspace @printelyx/shopkeeper start",
+    "shopkeeper:android": "yarn workspace @printelyx/shopkeeper android",
+    "consumer": "yarn workspace @printelyx/consumer start",
+    "consumer:android": "yarn workspace @printelyx/consumer android",
+    "typecheck": "yarn workspaces run typecheck",
+    "lint": "yarn workspaces run lint"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

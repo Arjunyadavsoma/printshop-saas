@@ -1,0 +1,35 @@
+name: CI — Typecheck & Lint
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile-apps/**'
+      - '.github/workflows/mobile-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'mobile-apps/**'
+
+jobs:
+  typecheck:
+    name: Typecheck (Expo + TypeScript)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-apps
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install yarn
+        run: npm install -g yarn
+      - name: Install dependencies
+        run: yarn install --frozen-lockfile || yarn install
+      - name: Typecheck shared core
+        run: yarn workspace @printelyx/core run typecheck
+      - name: Typecheck shopkeeper app
+        run: yarn workspace @printelyx/shopkeeper run typecheck
+      - name: Typecheck consumer app
+        run: yarn workspace @printelyx/consumer run typecheck

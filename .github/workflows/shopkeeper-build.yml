@@ -1,0 +1,33 @@
+name: Build Shopkeeper APK (EAS)
+
+on:
+  push:
+    tags:
+      - 'shopkeeper-v*'
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: EAS Build — Shopkeeper Android
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-apps/apps/shopkeeper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Setup Expo
+        uses: expo/expo-github-action@v8
+        with:
+          expo-version: latest
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Install dependencies
+        run: yarn install
+        working-directory: mobile-apps
+      - name: Build APK (preview profile)
+        run: eas build --platform android --profile preview --non-interactive
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
