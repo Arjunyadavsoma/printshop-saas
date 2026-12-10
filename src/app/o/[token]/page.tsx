@@ -359,6 +359,7 @@ export default function TrackOrderPage() {
   const [utrValue, setUtrValue] = useState('');
   const [utrError, setUtrError] = useState<string | null>(null);
   const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [counterPaying, setCounterPaying] = useState(false);
 
   // ── UPI deep-link capability + QR fallback ──
   // Phones hand `upi://` URIs to the OS intent picker; desktop browsers
@@ -407,7 +408,8 @@ export default function TrackOrderPage() {
   }, [data, token, utrValue, refresh]);
 
   const onCounterPay = useCallback(async () => {
-    if (!data) return;
+    if (!data || counterPaying) return;
+    setCounterPaying(true);
     try {
       const res = await fetch(`/api/v1/o/${token}/payment`, {
         method: 'POST',
@@ -420,8 +422,10 @@ export default function TrackOrderPage() {
       refresh();
     } catch (e) {
       setToast({ variant: 'error', message: e instanceof Error ? e.message : 'Could not switch to counter payment' });
+    } finally {
+      setCounterPaying(false);
     }
-  }, [data, token, refresh]);
+  }, [data, token, refresh, counterPaying]);
 
   // ── Action: one-tap reorder (finished orders only) ──
   // POST /api/v1/o/[token]/reorder clones the order (same shop, files,
@@ -1010,8 +1014,13 @@ export default function TrackOrderPage() {
                     </PrimaryButton>
                   </div>
                   <div className="flex items-center gap-2 pt-1">
-                    <TextButton onClick={onCounterPay} className="flex-1">
-                      Pay at counter instead
+                    <TextButton
+                      onClick={onCounterPay}
+                      loading={counterPaying}
+                      aria-busy={counterPaying || undefined}
+                      className="flex-1"
+                    >
+                      {counterPaying ? 'Switching…' : 'Pay at counter instead'}
                     </TextButton>
                   </div>
                 </div>

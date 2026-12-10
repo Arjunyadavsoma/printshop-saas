@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNod
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronRight, LocateFixed, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
+import { ChevronRight, LocateFixed, Loader2, MapPin, Search, SlidersHorizontal, X } from 'lucide-react';
 import { AppScreen, CircularIconButton } from '@/components/clear/app-screen';
 import { AppCard, AppChip } from '@/components/clear/app-ui';
 import { Chip } from '@/components/clear/chip';
@@ -949,9 +949,14 @@ export default function FindAShopPage() {
             type="button"
             onClick={() => void handleDetectLocation()}
             disabled={locating}
+            aria-busy={locating || undefined}
             className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--hairline)] bg-[var(--surface)] px-3.5 text-[13px] font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--fill)] disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
           >
-            <LocateFixed className="size-3.5" aria-hidden="true" />
+            {locating ? (
+              <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <LocateFixed className="size-3.5" aria-hidden="true" />
+            )}
             {locating ? 'Detecting…' : 'Detect location'}
           </button>
         )}
@@ -970,8 +975,10 @@ export default function FindAShopPage() {
               type="button"
               onClick={() => void handleDetectLocation()}
               disabled={locating}
-              className="mt-2 inline-flex min-h-[36px] items-center rounded-full bg-[var(--accent-tint)] px-4 text-[13px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none"
+              aria-busy={locating || undefined}
+              className="mt-2 inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--accent-tint)] px-4 text-[13px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none"
             >
+              {locating && <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />}
               Try again
             </button>
           )}
@@ -1143,9 +1150,11 @@ export default function FindAShopPage() {
                 <button
                   type="button"
                   disabled={loadingMore}
+                  aria-busy={loadingMore || undefined}
                   onClick={handleLoadMore}
-                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center rounded-full bg-[var(--accent-tint)] px-5 text-[14px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none lg:col-span-2"
+                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-tint)] px-5 text-[14px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none lg:col-span-2"
                 >
+                  {loadingMore && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                   {loadingMore ? 'Loading…' : 'Load more shops'}
                 </button>
               )}

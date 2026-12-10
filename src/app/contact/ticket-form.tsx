@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Send, Search, CheckCircle2 } from 'lucide-react';
+import { Send, Search, CheckCircle2, Loader2 } from 'lucide-react';
 
 /**
  * SupportTicketForm — the P0 ticketing surface on /contact.
@@ -252,9 +252,14 @@ export function SupportTicketPanel() {
         <button
           type="submit"
           disabled={submitting}
+          aria-busy={submitting || undefined}
           className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-6 text-[15px] font-semibold text-white transition-colors hover:bg-[var(--accent-press)] disabled:opacity-60 sm:w-auto"
         >
-          <Send className="size-4" aria-hidden="true" />
+          {submitting ? (
+            <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+          ) : (
+            <Send className="size-4" aria-hidden="true" />
+          )}
           {submitting ? 'Sending…' : 'Submit ticket'}
         </button>
       </form>
@@ -283,9 +288,14 @@ export function SupportTicketPanel() {
           <button
             type="submit"
             disabled={looking}
+            aria-busy={looking || undefined}
             className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-border bg-[var(--surface)] px-5 text-[15px] font-semibold text-[var(--label)] transition-colors hover:border-[var(--accent-tint)] disabled:opacity-60"
           >
-            <Search className="size-4" aria-hidden="true" />
+            {looking ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Search className="size-4" aria-hidden="true" />
+            )}
             {looking ? 'Checking…' : 'Check'}
           </button>
         </form>

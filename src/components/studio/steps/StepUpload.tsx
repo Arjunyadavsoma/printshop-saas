@@ -170,8 +170,12 @@ export function StepUpload({
             type="button"
             onClick={onNext}
             disabled={!canNext || processingCount > 0}
+            aria-busy={processingCount > 0 || undefined}
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] bg-[var(--accent)] px-6 text-[14px] font-semibold text-white transition-[background-color,transform] duration-[240ms] ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:bg-[var(--accent-press)] active:scale-[0.97] disabled:opacity-50 disabled:active:scale-100"
           >
+            {processingCount > 0 && (
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+            )}
             {processingCount > 0 ? `Processing ${processingCount}…` : `Continue (${readyCount} ready)`}
           </button>
         </div>
