@@ -364,9 +364,13 @@ function ShopRow({
         </span>
       )}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-[15px] font-bold leading-tight text-[var(--label)]">
+        {/* h3 — the list row's heading. A result list benefits from real
+            heading semantics (screen-reader heading navigation), and the
+            map E2E suite asserts the shop card link carries one. The
+            classes fully override h3 defaults, so rendering is unchanged. */}
+        <h3 className="truncate m-0 text-[15px] font-bold leading-tight text-[var(--label)]">
           {shop.name}
-        </span>
+        </h3>
         <span className="truncate text-[13px] leading-tight text-[var(--label-2)]">
           {showDistance && shop.distanceLabel ? `${shop.distanceLabel} · ` : ''}
           {shop.address || 'Address not listed'}

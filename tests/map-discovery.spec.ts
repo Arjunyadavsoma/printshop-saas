@@ -156,7 +156,31 @@ test.describe('ShopMap (MapCN) — /find-a-shop', () => {
     // Selecting a second marker moves the single popup (never stacks).
     if (shops.length > 1) {
       const other = shops.find((s) => s.id !== shop.id)!;
-      await page.locator(`.maplibregl-marker button[aria-label*="${other.name}"]`).click();
+      const otherMarker = page
+        .locator(`.maplibregl-marker button[aria-label*="${other.name}"]`)
+        .first();
+      // The selection flyTo focuses the first shop at street level (~z15),
+      // which pushes the second marker off-screen. Zoom out with the map
+      // control until the marker is inside the viewport AND actually
+      // hittable (not covered by the map's overlay chrome — the segmented
+      // List/Map toggle sits over the map's top edge).
+      const zoomOut = page.getByRole('button', { name: 'Zoom out' });
+      for (let i = 0; i < 10; i++) {
+        const bb = await otherMarker.boundingBox().catch(() => null);
+        const inViewport =
+          bb != null && bb.x >= 0 && bb.y >= 0 && bb.x + bb.width <= 1280 && bb.y + bb.height <= 900;
+        if (inViewport) {
+          const hittable = await otherMarker.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return at != null && (el as HTMLElement).contains(at);
+          });
+          if (hittable) break;
+        }
+        await zoomOut.click();
+        await page.waitForTimeout(450);
+      }
+      await otherMarker.click({ timeout: 10_000 });
       await expect(page.locator('.maplibregl-popup')).toContainText(other.name, {
         timeout: 10_000,
       });
