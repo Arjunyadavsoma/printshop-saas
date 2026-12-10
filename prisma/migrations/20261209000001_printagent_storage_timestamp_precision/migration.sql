@@ -1,0 +1,13 @@
+-- PC-first delivery follow-up: storageReportedAt precision drift fix.
+--
+-- The previous migration (20261209000000) created the column as bare
+-- TIMESTAMP, which PostgreSQL defaults to TIMESTAMP(6). Prisma's DateTime?
+-- maps to TIMESTAMP(3) (millisecond precision), so `prisma migrate diff`
+-- reported drift between the migration history and the datamodel —
+-- caught by the CI migration-integrity suite.
+--
+-- This converges both fresh installs and databases that already applied
+-- the original migration: a plain ALTER COLUMN ... SET DATA TYPE is
+-- idempotent-safe to run on either precision (6 → 3 truncates nothing
+-- Prisma wrote; Prisma only ever writes millisecond values).
+ALTER TABLE "PrintAgent" ALTER COLUMN "storageReportedAt" SET DATA TYPE TIMESTAMP(3);

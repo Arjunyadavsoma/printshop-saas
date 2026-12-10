@@ -1,6 +1,6 @@
 {
   "name": "printshop-companion",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "PrintShop Companion — Android app that integrates the web consumer app with native camera, UPI intent, secure storage, and local notifications.",
   "private": true,
   "scripts": {

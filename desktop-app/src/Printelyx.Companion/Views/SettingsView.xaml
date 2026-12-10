@@ -53,9 +53,12 @@
 
                 <TextBlock Text="MINI SERVER PORT" Style="{StaticResource TextCaption}" Margin="0,14,0,6"/>
                 <TextBox Style="{StaticResource InputBox}" Text="{Binding LanPort, UpdateSourceTrigger=PropertyChanged}"/>
-                <CheckBox Content="Allow access from the shop network (LAN) — lets phones on the shop Wi-Fi reach this PC. Needs a Windows URLACL or an elevated run; falls back to localhost when denied. Restart the app to apply."
-                          FontSize="12.5" Margin="0,12,0,0" TextWrapping="Wrap"
+                <CheckBox Content="Allow access from the shop network (LAN)"
+                          FontSize="12.5" Margin="0,12,0,0"
                           IsChecked="{Binding EnableLanAccess}"/>
+                <TextBlock Text="Lets phones on the shop Wi-Fi reach this PC. Needs a Windows URLACL or an elevated run; falls back to localhost when denied. Restart the app to apply."
+                           Style="{StaticResource TextSecondary}" FontSize="11.5"
+                           Margin="24,2,0,0" TextWrapping="Wrap"/>
             </StackPanel>
         </Border>
 
