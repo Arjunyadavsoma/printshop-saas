@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ShieldCheck,
@@ -12,11 +12,14 @@ import {
   Receipt,
   AlertCircle,
   Lock,
+  ScanLine,
 } from 'lucide-react';
 import type { PlacedOrder, ShopCapabilities, Quote } from '../types';
 import { formatRupees } from '../types';
 import { PrimaryButton } from '@/components/clear/button';
 import { UTRInput } from '@/components/clear/utr-input';
+import { UpiQrCard } from '@/components/clear/upi-qr';
+import { useMobileDevice } from '@/lib/hooks/use-mobile-device';
 
 /**
  * Step 4 — Payment (premium checkout).
@@ -118,6 +121,26 @@ export function StepPayment({
   // can come back if they switched away.
   const [upiLaunched, setUpiLaunched] = useState(false);
 
+  // Device capability: phones can launch the `upi://` intent; desktops
+  // cannot (ERR_UNKNOWN_URL_SCHEME). `null` until mounted — the UI renders
+  // the mobile affordance first and corrects after mount, so SSR and client
+  // markup always match.
+  const isMobileDevice = useMobileDevice();
+
+  // Set when a desktop customer taps the deep-link button — we then
+  // highlight the QR card + show the "UPI apps open on phones" hint
+  // instead of navigating into a scheme error.
+  const [qrHint, setQrHint] = useState(false);
+  const qrRef = useRef<HTMLDivElement>(null);
+
+  // Clear the hint shortly after pointing the customer at the QR, so the
+  // highlight doesn't stay stuck if they scroll away.
+  useEffect(() => {
+    if (!qrHint) return;
+    const t = window.setTimeout(() => setQrHint(false), 8000);
+    return () => window.clearTimeout(t);
+  }, [qrHint]);
+
   const [copiedOrder, copyOrder] = useCopiedFlag();
   const [copiedUpi, copyUpi] = useCopiedFlag();
 
@@ -134,6 +157,16 @@ export function StepPayment({
 
   const openUpiApp = () => {
     if (!upiIntentUrl) return;
+    // Desktop browsers (and sandboxed iframes) have NO app registered for
+    // the `upi://` scheme — `window.location.href = 'upi://…'` lands on
+    // Chrome's `net::ERR_UNKNOWN_URL_SCHEME` error page, which reads as
+    // "the site is broken". On those devices, point the customer at the
+    // scannable QR instead of navigating.
+    if (isMobileDevice === false) {
+      setQrHint(true);
+      qrRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     setUpiLaunched(true);
     onUpiLaunched?.();
     // A full navigation triggers the OS UPI intent picker. The pending-order
@@ -343,6 +376,36 @@ export function StepPayment({
         </div>
       </div>
 
+      {/* Scannable UPI QR — ABOVE the UPI ID. Encodes the full NPCI deep
+          link (shop VPA + exact amount + order ref), so any UPI app opens
+          pre-filled. This is the primary path on desktop, where `upi://`
+          deep links cannot open at all, and the fallback on phones when
+          the intent handler is missing. */}
+      {upiIntentUrl && (
+        <div ref={qrRef} className="mt-4">
+          <UpiQrCard
+            payload={upiIntentUrl}
+            amountLabel={formatRupees(placed.totalPaise)}
+            payeeName={shop.name}
+            highlighted={qrHint}
+          />
+          {qrHint && (
+            <p
+              role="status"
+              className="mt-2 flex items-start gap-2 rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] leading-snug text-amber-800"
+            >
+              <ScanLine className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <span>
+                <b>UPI apps open on phones.</b> This screen can't launch a UPI
+                app — scan the QR above with your phone's camera or UPI app to
+                pay {formatRupees(placed.totalPaise)}, or copy the UPI ID below
+                into your banking app.
+              </span>
+            </p>
+          )}
+        </div>
+      )}
+
       {/* UPI ID + copy affordance. */}
       <div className="mt-4 flex items-center gap-3 rounded-[10px] border border-[var(--hairline)] bg-[var(--ground)] px-3 py-2.5">
         <div className="min-w-0 flex-1">
@@ -369,7 +432,9 @@ export function StepPayment({
         </button>
       </div>
 
-      {/* UPI deep-link button. */}
+      {/* UPI deep-link button. On phones it launches the OS UPI intent
+          picker; on desktop it highlights the QR instead of navigating
+          (navigating would hit net::ERR_UNKNOWN_URL_SCHEME). */}
       {upiIntentUrl && (
         <button
           type="button"
@@ -378,8 +443,16 @@ export function StepPayment({
           className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--accent)] px-5 text-[14px] font-semibold text-white transition-colors hover:bg-[var(--accent-press)] disabled:opacity-50"
           aria-busy={submitting || undefined}
         >
-          <Smartphone className="size-4" aria-hidden="true" />
-          {upiLaunched ? 'Reopen UPI app' : `Open UPI app · ${formatRupees(placed.totalPaise)}`}
+          {isMobileDevice === false ? (
+            <ScanLine className="size-4" aria-hidden="true" />
+          ) : (
+            <Smartphone className="size-4" aria-hidden="true" />
+          )}
+          {isMobileDevice === false
+            ? `Scan QR to pay · ${formatRupees(placed.totalPaise)}`
+            : upiLaunched
+              ? 'Reopen UPI app'
+              : `Open UPI app · ${formatRupees(placed.totalPaise)}`}
         </button>
       )}
 

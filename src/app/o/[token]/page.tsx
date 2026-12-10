@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Phone, MapPin, Share2, XCircle, AlertTriangle, Loader2, CheckCircle2,
-  ChevronRight, FileText, QrCode, RotateCcw,
+  ChevronRight, FileText, QrCode, RotateCcw, ScanLine, Smartphone,
 } from 'lucide-react';
 
 import { StatusPill } from '@/components/clear/status-pill';
@@ -14,12 +14,14 @@ import { ErrorState } from '@/components/clear/error-state';
 import { Banner as OfflineBanner } from '@/components/clear/banner';
 import { Toast } from '@/components/clear/toast';
 import { UTRInput } from '@/components/clear/utr-input';
+import { UpiQrCard } from '@/components/clear/upi-qr';
 import { AppScreen } from '@/components/clear/app-screen';
 import { AppCard, IconTile, PickupCodeTiles, TimelineStepIcon } from '@/components/clear/app-ui';
 import { OrderTimeline } from '@/components/portal/order-timeline';
 
 import { useTrackPoll, type FetchResult } from '@/lib/hooks/use-track-poll';
 import { useOnline, useShare } from '@/lib/hooks/use-online';
+import { useMobileDevice } from '@/lib/hooks/use-mobile-device';
 import {
   mapToPill, buildTimeline, formatStepTimestamp, statusLabel,
   isCancelledStatus, canCancel, isTerminalStatus,
@@ -357,6 +359,31 @@ export default function TrackOrderPage() {
   const [utrValue, setUtrValue] = useState('');
   const [utrError, setUtrError] = useState<string | null>(null);
   const [submittingUtr, setSubmittingUtr] = useState(false);
+
+  // ── UPI deep-link capability + QR fallback ──
+  // Phones hand `upi://` URIs to the OS intent picker; desktop browsers
+  // have no handler, so navigating lands on Chrome's
+  // net::ERR_UNKNOWN_URL_SCHEME error page. On desktop we highlight the
+  // scannable UPI QR instead of navigating. `null` until mount keeps SSR
+  // and first client render identical.
+  const isMobileDevice = useMobileDevice();
+  const [upiQrHint, setUpiQrHint] = useState(false);
+  const upiQrRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!upiQrHint) return;
+    const t = window.setTimeout(() => setUpiQrHint(false), 8000);
+    return () => window.clearTimeout(t);
+  }, [upiQrHint]);
+  const openUpiApp = useCallback(() => {
+    const url = data?.upiIntentUrl;
+    if (!url) return;
+    if (isMobileDevice === false) {
+      setUpiQrHint(true);
+      upiQrRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    window.location.href = url;
+  }, [data, isMobileDevice]);
   const onSubmitUtr = useCallback(async () => {
     if (!data) return;
     setUtrError(null);
@@ -921,14 +948,50 @@ export default function TrackOrderPage() {
 
               {needsUtr && (
                 <div className="space-y-3">
+                  {/* Scannable UPI QR — the universal payment path. On
+                      desktop (where `upi://` deep links can't open) this
+                      IS the payment surface; on phones it's the fallback
+                      when the intent handler is missing. */}
                   {track.upiIntentUrl && (
-                    <a
-                      href={track.upiIntentUrl}
+                    <div ref={upiQrRef}>
+                      <UpiQrCard
+                        payload={track.upiIntentUrl}
+                        amountLabel={totalRupees}
+                        payeeName={shopName}
+                        compact
+                        highlighted={upiQrHint}
+                      />
+                      {upiQrHint && (
+                        <p
+                          role="status"
+                          className="mt-2 flex items-start gap-2 rounded-[10px] border border-amber-200 bg-amber-50 px-3 py-2.5 text-[12px] leading-snug text-amber-800"
+                        >
+                          <ScanLine className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                          <span>
+                            <b>UPI apps open on phones.</b> This screen can't
+                            launch a UPI app — scan the QR above with your
+                            phone to pay {totalRupees}, then enter the
+                            12-digit transaction ID below.
+                          </span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {track.upiIntentUrl && (
+                    <button
+                      type="button"
+                      onClick={openUpiApp}
                       className="flex h-[48px] w-full items-center justify-center gap-2 rounded-[14px] bg-[var(--accent)] text-[15px] font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
-                      rel="noopener noreferrer"
                     >
-                      Open UPI app to pay
-                    </a>
+                      {isMobileDevice === false ? (
+                        <ScanLine className="size-4" aria-hidden="true" />
+                      ) : (
+                        <Smartphone className="size-4" aria-hidden="true" />
+                      )}
+                      {isMobileDevice === false
+                        ? `Scan QR to pay · ${totalRupees}`
+                        : 'Open UPI app to pay'}
+                    </button>
                   )}
                   <UTRInput
                     value={utrValue}

@@ -113,6 +113,7 @@ export { PageStrip } from './page-strip';
 export { FileCard, ClearFileCard, type FileCardProps, type FileCardFile, type FileCardStatus } from './file-card';
 export { NumberStepper, ClearNumberStepper } from './number-stepper';
 export { PaymentSheet, ClearPaymentSheet } from './payment-sheet';
+export { UpiQrCard, ClearUpiQrCard, type UpiQrCardProps } from './upi-qr';
 export {
   ColorSuggestionPrompt,
   ClearColorSuggestionPrompt,

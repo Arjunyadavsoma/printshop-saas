@@ -958,7 +958,7 @@ export async function orderTracking(token: string) {
   if (order.status === 'awaiting_payment' && order.expiresAt && order.expiresAt.getTime() < Date.now()) {
     throw new NotFoundError('Order not found');
   }
-  const shop = await db.findOne<{ id: string; name: string; address: string; phone: string; upiPayeeName: string | null; latitude?: number | null; longitude?: number | null }>('shop', { id: order.shopId });
+  const shop = await db.findOne<{ id: string; name: string; address: string; phone: string; upiId: string | null; upiPayeeName: string | null; latitude?: number | null; longitude?: number | null }>('shop', { id: order.shopId });
   const files = await repos.files.findByOrder(order.id);
   const events = await repos.orderEvents.forOrder(order.id);
   const payments = await repos.payments.forOrder(order.id);
@@ -977,6 +977,28 @@ export async function orderTracking(token: string) {
       printerId: t.printerId,
       lastError: t.lastError,
     })));
+  }
+  // UPI intent URL for the tracking page's payment card (QR + "Open UPI
+  // app"). Prefer the payment attempt's recorded URL — it pins the
+  // amount/reference exactly as the customer saw at submit time. When
+  // there is no payment record yet (a first-time awaiting_payment
+  // order — the customer just opened the tracking link instead of
+  // paying in the studio), build a fresh one from the shop's VPA so
+  // the tracking page still shows the scannable QR + app button.
+  // Never throw here: a GET must not 500 because a shop's VPA went
+  // invalid after the order was placed.
+  let upiIntentUrl = payments[0]?.upiIntentUrl ?? null;
+  if (!upiIntentUrl && shop?.upiId) {
+    try {
+      upiIntentUrl = buildUpiIntentUrl({
+        payeeUpi: shop.upiId,
+        payeeName: (shop.upiPayeeName as string) ?? shop.name,
+        amountPaise: order.totalAmountPaise,
+        orderShortId: order.orderNumber ?? order.id.slice(0, 8),
+      });
+    } catch {
+      upiIntentUrl = null;
+    }
   }
   return {
     order: {
@@ -1006,7 +1028,7 @@ export async function orderTracking(token: string) {
       latitude: shop.latitude ?? null,
       longitude: shop.longitude ?? null,
     } : null,
-    upiIntentUrl: payments[0]?.upiIntentUrl ?? null,
+    upiIntentUrl,
     payment: payments[0] ? { method: payments[0].method, status: payments[0].status, utr: payments[0].utr, rejectReason: payments[0].rejectReason } : null,
     // Per-file print config + individual price, so the tracking page can
     // show what each document costs (not just the order total).
