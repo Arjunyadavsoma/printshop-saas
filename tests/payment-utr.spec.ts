@@ -123,6 +123,11 @@ test('customer can enter UTR inline in the print studio payment step', async ({ 
   const proceed = page.getByRole('button', { name: /Proceed to payment/ });
   await expect(proceed).toBeEnabled({ timeout: 30000 });
   await expectNoHorizontalOverflow(page, 'studio review step');
+  // Let the step's DirectionalSlide entrance settle (~220ms): while the
+  // slide transform is live the fixed bar is pinned to the animated
+  // wrapper (its containing block), not the viewport — measuring mid-
+  // entrance reports a below-the-fold bar that a settled user never sees.
+  await page.waitForTimeout(450);
   // The sticky bar (and its Proceed button) must sit inside the viewport —
   // it was previously pushed below the fold by the overflow zoom-out.
   const stickyBox = await stickyProceed.boundingBox();
