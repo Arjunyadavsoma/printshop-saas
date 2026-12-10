@@ -65,11 +65,9 @@ export function ConsumerDesktopHeader() {
         <Link
           href="/"
           className="flex shrink-0 items-center gap-2 rounded-md py-2"
-          aria-label="Printelyx home"
         >
           <span
             className="flex size-8 items-center justify-center rounded-lg bg-[var(--accent)] font-display text-[17px] font-bold text-[var(--on-accent)]"
-            aria-hidden="true"
           >
             P
           </span>
@@ -91,7 +89,7 @@ export function ConsumerDesktopHeader() {
                 className={[
                   'relative inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3.5 text-[14px] font-medium transition-colors',
                   isActive
-                    ? 'bg-[var(--accent-tint)] text-[var(--accent)]'
+                    ? 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'
                     : 'text-[var(--label-2)] hover:bg-[var(--fill)] hover:text-[var(--label)]',
                   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]',
                 ].join(' ')}

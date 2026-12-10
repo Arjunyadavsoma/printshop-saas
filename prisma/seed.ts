@@ -95,6 +95,7 @@ function mixedPageModes(): Array<{ page: number; mode: string }> {
 async function seedShop(opts: {
   slug: string; name: string; address: string; upiId: string; payee: string;
   paymentMode: string; open: boolean; accepting: boolean;
+  latitude?: number; longitude?: number; city?: string; state?: string; pincode?: string;
 }) {
   // The shop's ownerUserId MUST be the owner USER's id (not a placeholder):
   // /api/v1/shops/me resolves the shop by ownerUserId == JWT subject, so a
@@ -125,6 +126,21 @@ async function seedShop(opts: {
       }),
       address: opts.address,
       phone: '900000000' + (opts.slug === 'sai-xerox' ? '1' : '2'),
+      // ── Location (map-discovery E2E contract) ──
+      // tests/map-discovery.spec.ts points Chromium's geolocation at central
+      // Hyderabad (17.4005, 78.49) and asserts real "km" distances from the
+      // nearby API + map markers for the seeded shops. The seed MUST give
+      // both shops coordinates inside that radius — without them the marker
+      // tests skip and the basemap-degradation test's "km" poll never
+      // resolves (the honest empty-state test skips instead, as designed).
+      latitude: opts.latitude,
+      longitude: opts.longitude,
+      locationVerified: opts.latitude != null && opts.longitude != null,
+      fullAddress: opts.address,
+      city: opts.city ?? 'Hyderabad',
+      state: opts.state ?? 'Telangana',
+      pincode: opts.pincode ?? '500001',
+      locationUpdatedAt: opts.latitude != null ? new Date() : undefined,
       isOpen: opts.open,
       acceptingOrders: opts.accepting,
       openingHours: { mon: ['09:00', '21:00'], tue: ['09:00', '21:00'], wed: ['09:00', '21:00'], thu: ['09:00', '21:00'], fri: ['09:00', '21:00'], sat: ['10:00', '18:00'], sun: null },
@@ -332,8 +348,12 @@ async function main() {
     }
   }
 
-  await seedShop({ slug: 'sai-xerox', name: 'Shri Sai Xerox', address: '12-4-5, Court Road, Kothi', upiId: 'saisxerox@ybl', payee: 'Shri Sai Xerox', paymentMode: 'UPI_THEN_PRINT', open: true, accepting: true });
-  await seedShop({ slug: 'ganesh-digital', name: 'Ganesh Digital Studio', address: 'Shop 7, Ring Road market', upiId: 'ganeshdigital@okaxis', payee: 'Ganesh Digital', paymentMode: 'BOTH', open: true, accepting: true });
+  // Real Hyderabad coordinates (map-discovery E2E contract — see the
+  // location block in seedShop): Kothi ~1.7 km and Ring Road ~1.3 km from
+  // the test's central-Hyderabad geolocation fix, both inside the 25 km
+  // nearby radius the suite queries.
+  await seedShop({ slug: 'sai-xerox', name: 'Shri Sai Xerox', address: '12-4-5, Court Road, Kothi', upiId: 'saisxerox@ybl', payee: 'Shri Sai Xerox', paymentMode: 'UPI_THEN_PRINT', open: true, accepting: true, latitude: 17.3850, longitude: 78.4850, pincode: '500195' });
+  await seedShop({ slug: 'ganesh-digital', name: 'Ganesh Digital Studio', address: 'Shop 7, Ring Road market', upiId: 'ganeshdigital@okaxis', payee: 'Ganesh Digital', paymentMode: 'BOTH', open: true, accepting: true, latitude: 17.3960, longitude: 78.4700, pincode: '500064' });
 
   // Phase E.2 — the subscription catalogue (4 plans mirroring the legacy
   // tier map, free@0 monthly, PlanVersion 1 each, SUBSCRIPTIONS_ENABLED=true).

@@ -59,7 +59,7 @@ jobs:
       - run: bunx playwright install chromium --with-deps
       - name: Build production bundle
         env:
-          PAYMENT_ENCRYPTION_KEY: Z0NlRGQwMWQyZjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5
+          PAYMENT_ENCRYPTION_KEY: AChu9WFzaiIYgCBtpTCkTKOmQhTCYIgRKbCZS2IsGes=
           JWT_ACCESS_SECRET: ci-secret-not-for-production
           JWT_REFRESH_SECRET: ci-secret-not-for-production
           DEVICE_TOKEN_PEPPER: ci-secret-not-for-production
@@ -70,7 +70,7 @@ jobs:
           STORAGE_PROVIDER=local STORAGE_LOCAL_DIR=/tmp/pshop-storage \
           REALTIME_EMIT_SECRET=ci-secret-not-for-production \
           JWT_ACCESS_SECRET=ci-secret-not-for-production JWT_REFRESH_SECRET=ci-secret-not-for-production \
-          DEVICE_TOKEN_PEPPER=ci-secret-not-for-production PAYMENT_ENCRYPTION_KEY=Z0NlRGQwMWQyZjM0NTY3ODlhYmNkZWYwMTIzNDU2Nzg5 \
+          DEVICE_TOKEN_PEPPER=ci-secret-not-for-production PAYMENT_ENCRYPTION_KEY=AChu9WFzaiIYgCBtpTCkTKOmQhTCYIgRKbCZS2IsGes= \
           PORT=3000 bun .next/standalone/server.js &
           sleep 8
       - name: Playwright smoke + axe + placeholders + UTR journey + shop map
