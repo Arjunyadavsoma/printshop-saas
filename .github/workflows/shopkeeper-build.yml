@@ -1,4 +1,8 @@
-name: Build Shopkeeper APK (EAS)
+# Build the Printelyx BUSINESS (shopkeeper) Android APK (React Native /
+# Expo) and attach it to the GitHub Release for the pushed shopkeeper-v*
+# tag. Consumer twin: consumer-build.yml — same steps, different workspace.
+
+name: Build & Release Shopkeeper APK
 
 on:
   push:
@@ -8,26 +12,88 @@ on:
 
 jobs:
   build:
-    name: EAS Build — Shopkeeper Android
+    name: Shopkeeper Android APK (Expo + Gradle)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write  # required to create the release + upload the APK
     defaults:
       run:
         working-directory: mobile-apps/apps/shopkeeper
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Setup Expo
-        uses: expo/expo-github-action@v8
+
+      - uses: actions/setup-java@v4
         with:
-          expo-version: latest
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-      - name: Install dependencies
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK (RN 0.76 — compileSdk 35, buildTools 35.0.0)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Install yarn
+        run: npm install -g yarn
+
+      - name: Install dependencies (monorepo workspace root)
         run: yarn install
         working-directory: mobile-apps
-      - name: Build APK (preview profile)
-        run: eas build --platform android --profile preview --non-interactive
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Typecheck
+        run: yarn workspace @printelyx/shopkeeper run typecheck
+        working-directory: mobile-apps
+
+      - name: Expo prebuild (generate the android project)
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        working-directory: mobile-apps/apps/shopkeeper/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Collect APK + build info
+        run: |
+          mv android/app/build/outputs/apk/release/app-release.apk printelyx-business.apk
+          sha256sum printelyx-business.apk > printelyx-business.apk.sha256
+          echo "APK_SIZE=$(du -h printelyx-business.apk | cut -f1)" >> $GITHUB_ENV
+          cat printelyx-business.apk.sha256
+
+      - name: Attach APK to the GitHub Release for this tag
+        if: startsWith(github.ref, 'refs/tags/shopkeeper-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            printelyx-business.apk
+            printelyx-business.apk.sha256
+          body: |
+            ## Printelyx Business — Shopkeeper Android App
+
+            React Native (Expo + TypeScript) app for printing shop owners:
+            live order queue, payment verification, device/print-job monitoring,
+            customer management and shop analytics — against the live backend
+            at https://printelyx.cc.cd.
+
+            **Package:** `cc.printelyx.shopkeeper`
+            **Version:** ${{ github.ref_name }}
+            **Commit:** ${{ github.sha }}
+            **Size:** ${{ env.APK_SIZE }}
+
+            ### Install
+            1. Download `printelyx-business.apk` below
+            2. On your Android phone: enable "Install unknown apps" for your browser
+            3. Tap the downloaded file to install
+            4. Open "Printelyx Business" from your app drawer
+
+            > Sideload build (Expo template signing). For over-the-air updates the
+            > app talks to the Printelyx API directly — no store account needed.
+
+      - name: Upload APK as workflow artifact (manual dispatch fallback)
+        if: startsWith(github.ref, 'refs/tags/shopkeeper-v') == false
+        uses: actions/upload-artifact@v4
+        with:
+          name: printelyx-business-apk
+          path: printelyx-business.apk

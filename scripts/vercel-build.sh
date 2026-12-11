@@ -352,6 +352,32 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
     echo "  ⚠ Could not add PrintAgent.machineId — device registration will fail until it exists."
   fi
 
+  # PrintAgent STORAGE TELEMETRY columns (PC-first delivery, 2026-12-11
+  # production incident). The Dec-9 deploy of commit 9d80b1b shipped a
+  # Prisma client that SELECTs storageUsedMb/storageFileCount/
+  # storageQuotaMb/storageFreeDiskMb/storageReportedAt — but NO ensure
+  # script created them and BOTH schema-sync paths fail on production
+  # (migrate deploy: empty _prisma_migrations chain; db push: refuses on
+  # the Order.customerToken drift). Result: EVERY full-row PrintAgent
+  # select 500-ed (P2022) — the Devices page AND every device-authed
+  # companion call (heartbeat, job poll, sync) were down. This guarantees
+  # the columns exist; the script is a complete idempotent PrintAgent
+  # convergence pass (it re-asserts the other additive columns too).
+  echo "→ Ensuring PrintAgent storage-telemetry columns (idempotent SQL)..."
+  PRINTAGENT_STORAGE_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-printagent-storage.sql 2>&1 | tail -20; then
+      echo "  ✓ PrintAgent storage-telemetry columns present (attempt ${ATTEMPT})"
+      PRINTAGENT_STORAGE_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
+  done
+  if [ "$PRINTAGENT_STORAGE_SQL_OK" -ne 1 ]; then
+    echo "  ⚠ Could not add PrintAgent storage-telemetry columns — the Devices page and companion sync will 500 until they exist."
+  fi
+
   # PHASE B–G SCHEMA ENSURE (2026-12-05 incident): the same silent-failure
   # that broke login also left EVERY post-Dec-2 object missing — Shop.syncRev
   # + SyncEvent outbox, PrintAgent presence/machineId columns, Printer

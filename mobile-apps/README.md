@@ -105,7 +105,7 @@ Both apps poll key endpoints on intervals (dashboard 30s, orders 15s, queue 8s, 
 - Yarn (`npm install -g yarn`)
 - Android Studio (for local emulator) OR Expo Go (for physical device)
 - Expo CLI (`npm install -g expo-cli`)
-- An Expo account (free) for EAS cloud builds
+- An Expo account (free) — only needed for the optional EAS cloud builds; the GitHub Actions release builds need nothing
 
 ### Install & run (shopkeeper)
 
@@ -187,23 +187,47 @@ This produces an `.aab` (Android App Bundle) for Google Play submission.
 eas build --platform android --profile preview
 ```
 
-### GitHub Actions
+### GitHub Actions — CI + GitHub Releases
 
 Three workflows are provided in `.github/workflows/`:
 
 | Workflow | Trigger | Action |
 |----------|---------|--------|
 | `mobile-ci.yml` | push/PR to `main` touching `mobile-apps/**` | Typecheck core + both apps |
-| `shopkeeper-build.yml` | tag `shopkeeper-v*` or manual | EAS build shopkeeper preview APK |
-| `consumer-build.yml` | tag `consumer-v*` or manual | EAS build consumer preview APK |
+| `shopkeeper-build.yml` | tag `shopkeeper-v*` or manual | Build APK on the runner + publish a GitHub Release with the APK |
+| `consumer-build.yml` | tag `consumer-v*` or manual | Build APK on the runner + publish a GitHub Release with the APK |
 
-Set the `EXPO_TOKEN` secret in GitHub repo settings (Expo → Account Settings → Access Tokens).
+The build workflows are fully self-contained (`expo prebuild` + Gradle on the
+Actions runner) — **no `EXPO_TOKEN` secret is needed**. The manual
+`workflow_dispatch` run uploads the APK as a workflow artifact instead of a
+release.
+
+### Releasing on GitHub
+
+```bash
+# from the repo root, after the app changes are on main
+git tag consumer-v1.0.0 && git push origin consumer-v1.0.0    # consumer release
+git tag shopkeeper-v1.0.0 && git push origin shopkeeper-v1.0.0 # shopkeeper release
+```
+
+Each tag triggers its workflow, which builds the release APK and attaches it
+(plus a `.sha256` checksum) to the GitHub Release for that tag — the same
+model as the companion releases (`companion-v*`).
+
+### App icons
+
+`apps/*/assets/{icon,adaptive-icon,adaptive-icon-bg}.png` are generated —
+never edit them by hand. After changing brand colours or the glyph:
+
+```bash
+node scripts/generate-mobile-icons.mjs   # repo root; regenerates all 6 PNGs
+```
 
 ---
 
 ## Installing the APK on a device
 
-1. Download the `.apk` from the EAS build URL (or the GitHub Actions artifact).
+1. Download the `.apk` from the GitHub Release (latest `consumer-v*` / `shopkeeper-v*` tag), the EAS build URL, or the GitHub Actions artifact.
 2. On the Android device: **Settings → Apps → Special access → Install unknown apps** → enable your browser/file manager.
 3. Open the `.apk` file → **Install**.
 4. Open **Printelyx** (consumer) or **Printelyx Business** (shopkeeper).

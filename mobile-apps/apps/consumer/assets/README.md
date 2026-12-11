@@ -1,9 +1,10 @@
 # Consumer app assets
 
-Place here before building:
-- `icon.png` (1024×1024) — app icon (blue #2563EB)
-- `adaptive-icon.png` (1024×1024) — adaptive icon foreground
-- `adaptive-icon-bg.png` (1024×1024) — adaptive icon background (white)
-- `splash.png` (1242×2436) — splash screen
+GENERATED — do not edit by hand. Regenerate from the repo root:
 
-Use `npx @expo/vector-icons` or Figma to generate. Until added, Expo uses a default icon.
+    node scripts/generate-mobile-icons.mjs
+
+Contains:
+- `icon.png` (1024×1024) — app icon (blue #2563EB, white printer glyph)
+- `adaptive-icon.png` (1024×1024) — Android adaptive icon foreground (transparent, safe-zone sized)
+- `adaptive-icon-bg.png` (1024×1024) — Android adaptive icon background (solid #2563EB)

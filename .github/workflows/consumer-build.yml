@@ -1,4 +1,23 @@
-name: Build Consumer APK (EAS)
+# Build the Printelyx CONSUMER Android APK (React Native / Expo) and attach
+# it to the GitHub Release for the pushed consumer-v* tag.
+#
+# Why a runner build (not EAS): the previous version of this workflow ran
+# `eas build` — which needs the EXPO_TOKEN secret, builds on Expo's cloud,
+# and produced NO GitHub release artifact. The shopkeeper asked for the
+# React apps to be "released on GitHub", so this workflow is fully
+# self-contained: expo prebuild generates the android/ project, Gradle
+# assembles a release APK, and softprops/action-gh-release publishes it
+# against the tag — the same pattern as the companion (build-android.yml).
+#
+# Trigger: push a tag `consumer-v*` (e.g. consumer-v1.0.0). The release is
+# created by the workflow; if a draft release for that tag already exists
+# it is updated and the APK is attached.
+#
+# APK signing: Expo's prebuild template signs release builds with the
+# committed debug keystore (android/app/debug.keystore) — an installable
+# sideload build, same posture as the companion's per-build keystores.
+
+name: Build & Release Consumer APK
 
 on:
   push:
@@ -8,26 +27,87 @@ on:
 
 jobs:
   build:
-    name: EAS Build — Consumer Android
+    name: Consumer Android APK (Expo + Gradle)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write  # required to create the release + upload the APK
     defaults:
       run:
         working-directory: mobile-apps/apps/consumer
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Setup Expo
-        uses: expo/expo-github-action@v8
+
+      - uses: actions/setup-java@v4
         with:
-          expo-version: latest
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
-      - name: Install dependencies
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK (RN 0.76 — compileSdk 35, buildTools 35.0.0)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Install yarn
+        run: npm install -g yarn
+
+      - name: Install dependencies (monorepo workspace root)
         run: yarn install
         working-directory: mobile-apps
-      - name: Build APK (preview profile)
-        run: eas build --platform android --profile preview --non-interactive
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Typecheck
+        run: yarn workspace @printelyx/consumer run typecheck
+        working-directory: mobile-apps
+
+      - name: Expo prebuild (generate the android project)
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build release APK
+        working-directory: mobile-apps/apps/consumer/android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Collect APK + build info
+        run: |
+          mv android/app/build/outputs/apk/release/app-release.apk printelyx-consumer.apk
+          sha256sum printelyx-consumer.apk > printelyx-consumer.apk.sha256
+          echo "APK_SIZE=$(du -h printelyx-consumer.apk | cut -f1)" >> $GITHUB_ENV
+          cat printelyx-consumer.apk.sha256
+
+      - name: Attach APK to the GitHub Release for this tag
+        if: startsWith(github.ref, 'refs/tags/consumer-v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            printelyx-consumer.apk
+            printelyx-consumer.apk.sha256
+          body: |
+            ## Printelyx — Consumer Android App
+
+            React Native (Expo + TypeScript) app for customers of Printelyx shops:
+            discover nearby shops, upload documents, configure prints, pay via UPI
+            and track orders — against the live backend at https://printelyx.cc.cd.
+
+            **Package:** `cc.printelyx.consumer`
+            **Version:** ${{ github.ref_name }}
+            **Commit:** ${{ github.sha }}
+            **Size:** ${{ env.APK_SIZE }}
+
+            ### Install
+            1. Download `printelyx-consumer.apk` below
+            2. On your Android phone: enable "Install unknown apps" for your browser
+            3. Tap the downloaded file to install
+            4. Open "Printelyx" from your app drawer
+
+            > Sideload build (Expo template signing). For over-the-air updates the
+            > app talks to the Printelyx API directly — no store account needed.
+
+      - name: Upload APK as workflow artifact (manual dispatch fallback)
+        if: startsWith(github.ref, 'refs/tags/consumer-v') == false
+        uses: actions/upload-artifact@v4
+        with:
+          name: printelyx-consumer-apk
+          path: printelyx-consumer.apk
