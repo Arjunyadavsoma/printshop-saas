@@ -147,6 +147,43 @@ A full worked example (Supabase → self-hosted Postgres) is in
 - **Load test**: `k6 run load-test.js --env BASE_URL=…` (targets 100 orders/min, p95 < 2s).
 - **Sentry**: set `SENTRY_DSN` — the integration point in `toAppError` becomes live (swap the stub for `@sentry/node`).
 
+### Required one-time secrets (background jobs)
+
+The **Scheduled Background Jobs** workflow (`.github/workflows/cleanup-cron.yml`)
+calls the production cron endpoints every 5–10 minutes. Both sides must share
+the SAME `CRON_SECRET` or every run fails with `CRON_SECRET is not set` /
+`401 UNAUTHORIZED`:
+
+```bash
+openssl rand -hex 32   # one value, used in BOTH places below
+```
+
+1. **GitHub** → repo → *Settings → Secrets and variables → Actions* → new
+   repository secret `CRON_SECRET` = the generated value.
+2. **Vercel** → project → *Settings → Environment Variables* → `CRON_SECRET`
+   = the SAME value (Production) — this is what the endpoints authenticate
+   against, and what Vercel's own daily cron sends automatically.
+
+Until both are set, file cleanup, queue/device reconciliation and payment
+reconciliation do not run on the 5–10 minute cadence (Vercel Hobby's daily
+cron is the only safety net — and it 401s too while the Vercel side is
+unset). See `docs/OPERATIONS.md` for the full env reference.
+
+### Mobile app releases
+
+The two React Native apps (`mobile-apps/apps/consumer` and
+`mobile-apps/apps/shopkeeper`) release via git tags — see
+[`mobile-apps/README.md`](./mobile-apps/README.md#releasing-on-github):
+
+```bash
+git tag consumer-v1.0.0   && git push origin consumer-v1.0.0    # Printelyx (customer app)
+git tag shopkeeper-v1.0.0 && git push origin shopkeeper-v1.0.0  # Printelyx Business (shop app)
+```
+
+Each tag builds a signed APK on GitHub Actions and publishes it to the
+release page (`consumer-v*` / `shopkeeper-v*`), exactly like the companion
+releases (`companion-v*`).
+
 See [`CHANGELOG.md`](./CHANGELOG.md) for the per-phase history.
 
 ---
