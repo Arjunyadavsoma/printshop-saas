@@ -66,9 +66,12 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/shopkeeper-v')
         uses: softprops/action-gh-release@v2
         with:
+          # NOTE: `defaults.run.working-directory` does NOT apply to `uses:`
+          # steps — these paths are resolved from the REPO ROOT. The APK was
+          # collected into mobile-apps/apps/shopkeeper/ by the step above.
           files: |
-            printelyx-business.apk
-            printelyx-business.apk.sha256
+            mobile-apps/apps/shopkeeper/printelyx-business.apk
+            mobile-apps/apps/shopkeeper/printelyx-business.apk.sha256
           body: |
             ## Printelyx Business — Shopkeeper Android App
 
@@ -96,4 +99,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: printelyx-business-apk
-          path: printelyx-business.apk
+          path: mobile-apps/apps/shopkeeper/printelyx-business.apk
