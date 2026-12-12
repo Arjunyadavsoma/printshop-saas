@@ -68,6 +68,40 @@ const POPULAR_WINDOW = 200;
  */
 const DEFAULT_TIMEZONE = 'Asia/Kolkata';
 
+/* ── Revenue definition ───────────────────────────────────────────────── */
+
+/**
+ * Statuses that count as COLLECTED revenue — payment was verified AND the
+ * money has not been returned. This is the post-payment lifecycle (everything
+ * from `paid` onwards) minus `refunded`.
+ *
+ * Audit fix 2026-12 (revenue correctness / C1): the old definition was
+ * `status !== 'cancelled' && status !== 'awaiting_payment'`, which counted
+ * `refunded` (money returned to the customer), `failed`, `expired` and
+ * `payment_submitted` (customer-submitted but NOT yet verified) as paid
+ * revenue. That inflated `revenue.totalPaise` and `dailyRevenue` relative to
+ * the dashboard's own `collectedTodayPaise` (`paidAt != null && status !=
+ * 'refunded'`) and the reports page's `PAID_STATUSES` — three divergent
+ * "paid" definitions across the codebase. This single set is now the source
+ * of truth for both `paidCount` and the revenue scan, so the headline number,
+ * the 7-day trend and the paid-order count all agree.
+ *
+ * `draft` is pre-checkout; `awaiting_payment`/`payment_submitted` are
+ * pre-verification; `cancelled`/`failed`/`expired` never reached a verified
+ * payment; `refunded` reached one but the money was returned. None of these
+ * are collected revenue.
+ */
+const COLLECTED_STATUSES: readonly OrderStatus[] = [
+  'paid',
+  'queued',
+  'printing',
+  'partially_printed',
+  'ready',
+  'collected',
+  'paid_on_pickup',
+];
+const COLLECTED_STATUS_SET: ReadonlySet<OrderStatus> = new Set(COLLECTED_STATUSES);
+
 /* ── Timezone helpers ─────────────────────────────────────────────────── */
 
 /**
@@ -176,11 +210,12 @@ export const GET = withAuth(async (_req, _ctx, principal) => {
     },
     {} as Record<OrderStatus, number>,
   );
-  // "Paid" keeps the endpoint's historical definition (the admin analytics
-  // route uses the same one): every status EXCEPT cancelled /
-  // awaiting_payment. Derived arithmetically from the exact counts — the
-  // status enum partitions all rows, so no order fetch is needed for it.
-  const paidCount = totalCount - byStatus.cancelled - byStatus.awaiting_payment;
+  // "Collected" = orders whose payment was verified and not returned.
+  // Derived arithmetically from the exact per-status COUNTs (the status enum
+  // partitions all rows) using COLLECTED_STATUSES — no order fetch needed, so
+  // this stays exact even if the revenue scan below ever hits its defensive
+  // MAX_SCAN_PAGES guard. See COLLECTED_STATUSES for the audit rationale.
+  const paidCount = COLLECTED_STATUSES.reduce((sum, s) => sum + (byStatus[s] ?? 0), 0);
 
   // ── 2. Full-history scan (paginated) — revenue + time buckets ─────────
   // The DatabaseAdapter contract is CRUD + count (no SUM / GROUP BY
@@ -220,7 +255,9 @@ export const GET = withAuth(async (_req, _ctx, principal) => {
       const created = asDate(o.createdAt);
       // Every order (not just paid ones) answers "when is the shop busy".
       hours[hourOf(created)] += 1;
-      const isPaid = o.status !== 'cancelled' && o.status !== 'awaiting_payment';
+      // Collected revenue only (audit fix C1) — same set as `paidCount`
+      // above, so revenue, dailyRevenue and the paid-order count all agree.
+      const isPaid = COLLECTED_STATUS_SET.has(o.status as OrderStatus);
       if (!isPaid) continue;
       revenuePaise += o.totalAmountPaise;
       // Newest-first scan → the first POPULAR_WINDOW paid ids collected are

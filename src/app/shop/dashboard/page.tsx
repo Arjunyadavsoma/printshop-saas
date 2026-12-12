@@ -503,7 +503,7 @@ const todaysOrders = useMemo(
         </Group>
         <Group>
           <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold text-[var(--label-2)]">B&amp;W pages</p>
+            <p className="text-xs font-semibold text-[var(--label-2)]">B&amp;W files</p>
             <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
               <Contrast className="size-4" strokeWidth={1.75} />
             </span>
@@ -514,7 +514,7 @@ const todaysOrders = useMemo(
         </Group>
         <Group>
           <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold text-[var(--label-2)]">Colour pages</p>
+            <p className="text-xs font-semibold text-[var(--label-2)]">Colour files</p>
             <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
               <Palette className="size-4" strokeWidth={1.75} />
             </span>
