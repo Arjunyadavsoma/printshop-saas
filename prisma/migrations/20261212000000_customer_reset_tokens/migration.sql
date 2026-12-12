@@ -34,9 +34,17 @@ CREATE TABLE IF NOT EXISTS "CustomerResetToken" (
 CREATE UNIQUE INDEX IF NOT EXISTS "CustomerResetToken_tokenHash_key"
     ON "CustomerResetToken" ("tokenHash");
 
--- FK to CustomerAccount, ON DELETE CASCADE — a deleted customer's reset
--- tokens disappear with them. Guarded DO block for idempotency (same
--- pattern as PasswordResetToken_userId_fkey).
+-- FK to CustomerAccount, aligned with the datamodel (2026-12-12 fix):
+-- `ON DELETE RESTRICT ON UPDATE CASCADE` — the Prisma default for a required
+-- relation, and the exact action the twin's own chain converged to in
+-- 20251118000003_align_pairing_command_columns_and_fks (which re-issued
+-- PasswordResetToken_userId_fkey as RESTRICT after 20251118000001 had first
+-- created it CASCADE). The first version of THIS migration copied the twin's
+-- PRE-alignment CASCADE — migration-integrity caught the divergence (fresh
+-- chains drifted vs prisma/schema.prisma: DropForeignKey/AddForeignKey on
+-- this constraint). Never applied to production (the table did not exist —
+-- verified live), so editing it is safe under the repo's edited-migration
+-- tolerance contract.
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -45,7 +53,7 @@ BEGIN
         ALTER TABLE "CustomerResetToken"
             ADD CONSTRAINT "CustomerResetToken_customerId_fkey"
             FOREIGN KEY ("customerId") REFERENCES "CustomerAccount" ("id")
-            ON DELETE CASCADE;
+            ON DELETE RESTRICT ON UPDATE CASCADE;
     END IF;
 END$$;
 

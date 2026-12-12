@@ -32,8 +32,14 @@ CREATE TABLE IF NOT EXISTS "CustomerResetToken" (
 CREATE UNIQUE INDEX IF NOT EXISTS "CustomerResetToken_tokenHash_key"
     ON "CustomerResetToken" ("tokenHash");
 
--- FK to CustomerAccount, ON DELETE CASCADE — guarded DO block for idempotency
--- (same guard as the migration file).
+-- FK to CustomerAccount, aligned with the datamodel (2026-12-12 fix):
+-- ON DELETE RESTRICT ON UPDATE CASCADE — the Prisma default for a required
+-- relation, matching the twin's aligned form (20251118000003 re-issued
+-- PasswordResetToken_userId_fkey as RESTRICT after 20251118000001 had first
+-- created it CASCADE). If an earlier deploy somehow created the constraint
+-- with the pre-fix CASCADE action, converge it here (drop + re-add) so the
+-- live schema always matches the datamodel — mirrors what 20251118000003
+-- did for the twin.
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -42,7 +48,17 @@ BEGIN
         ALTER TABLE "CustomerResetToken"
             ADD CONSTRAINT "CustomerResetToken_customerId_fkey"
             FOREIGN KEY ("customerId") REFERENCES "CustomerAccount" ("id")
-            ON DELETE CASCADE;
+            ON DELETE RESTRICT ON UPDATE CASCADE;
+    ELSIF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'CustomerResetToken_customerId_fkey'
+          AND confdeltype = 'r' AND confupdtype = 'c'
+    ) THEN
+        ALTER TABLE "CustomerResetToken" DROP CONSTRAINT "CustomerResetToken_customerId_fkey";
+        ALTER TABLE "CustomerResetToken"
+            ADD CONSTRAINT "CustomerResetToken_customerId_fkey"
+            FOREIGN KEY ("customerId") REFERENCES "CustomerAccount" ("id")
+            ON DELETE RESTRICT ON UPDATE CASCADE;
     END IF;
 END$$;
 
