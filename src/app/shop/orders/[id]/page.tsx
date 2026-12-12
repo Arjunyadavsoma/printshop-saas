@@ -11,6 +11,13 @@
  *     { action: 'confirm', method } / { action: 'reject', reason }.
  *   - After payment: Start printing → POST …/start; Mark ready → POST …/ready;
  *     Mark collected → POST …/complete. (All no-body POSTs.)
+ *   - Activity timeline (C3 fix) → GET …/activity — the audit-log-derived
+ *     chronological feed that existed as an API with no UI consumer.
+ *   - Cancel order (C4 fix) → POST …/cancel { reason? } — the race-safe,
+ *     agent-aware cancel route that existed with no UI consumer.
+ *   - Refund (C4 fix, owner-only) → POST …/refund { amountPaise, reason }
+ *     — the idempotent refund service (un-refunded-balance check) that
+ *     existed with no UI consumer.
  *
  * Honest gaps:
  *   - Screenshot: the order record carries no payment screenshot (no
@@ -42,7 +49,56 @@ import {
   ShopSelect,
   SkeletonSecondary,
 } from '@/components/clear';
-import { FileText, ArrowLeft, Printer } from 'lucide-react';
+import { FileText, ArrowLeft, Printer, History, Undo2, Ban } from 'lucide-react';
+
+/** One row of the merged activity feed (GET …/activity) — audit actions
+ * + order lifecycle events (incl. customer actions and refunds). */
+interface ActivityEntry {
+  id: string;
+  action: string;
+  source?: 'audit' | 'event';
+  actorType?: string | null;
+  detail?: string | null;
+  createdAt: string;
+}
+
+/** Best-effort human labels for the actions/events that touch an order.
+ * `audit:` = shopkeeper/system actions from the audit log; `event:` = the
+ * order lifecycle feed (incl. customer-side actions and refunds).
+ * Unknown actions render their raw string — honest, never fabricated. */
+const ACTIVITY_LABELS: Record<string, string> = {
+  // Audit-log actions (shopkeeper / system)
+  'order.create': 'Order placed',
+  'order.checkout': 'Checkout completed',
+  'order.paid': 'Payment marked paid',
+  'order.payment.verify': 'Payment verified',
+  'order.payment.reject': 'Payment rejected',
+  'order.start_print': 'Printing started',
+  'order.print': 'Printed at counter',
+  'order.ready': 'Marked ready for pickup',
+  'order.complete': 'Marked collected',
+  'order.cancel': 'Order cancelled',
+  'order.update_notes': 'Notes updated',
+  'queue.claim': 'Print job claimed by a device',
+  'queue.release': 'Print job released',
+  'queue.lease_expired': 'Print job lease expired',
+  'device.stale_offline': 'Device went offline',
+  // Order lifecycle events (customer / shop / system)
+  order_placed: 'Order placed',
+  draft_created: 'Order started',
+  reorder_placed: 'Reorder placed',
+  payment_submitted: 'Payment submitted by customer',
+  payment_confirmed: 'Payment confirmed',
+  payment_rejected: 'Payment rejected',
+  queued: 'Queued for printing',
+  ready: 'Marked ready for pickup',
+  cancelled: 'Order cancelled',
+  refund_initiated: 'Refund issued',
+};
+
+function activityLabel(action: string): string {
+  return ACTIVITY_LABELS[action] ?? action;
+}
 
 interface PrintFile {
   id: string;
@@ -79,6 +135,8 @@ interface OrderDetail {
     | 'expired'
     | 'refunded';
   totalAmountPaise: number;
+  /** Sum of SUCCEEDED refunds (attached by the detail route). */
+  refundedPaise?: number;
   paymentProvider?: string | null;
   paymentTxnId?: string | null;
   paymentUtr?: string | null;
@@ -91,7 +149,7 @@ interface OrderDetail {
   files: PrintFile[];
 }
 
-type Busy = 'confirm' | 'reject' | 'start' | 'ready' | 'complete' | null;
+type Busy = 'confirm' | 'reject' | 'start' | 'ready' | 'complete' | 'cancel' | 'refund' | null;
 
 /** Human file size — KB under 1 MB (a 555-byte PDF read "0.0 MB"). */
 function formatSize(bytes: number): string {
@@ -151,6 +209,14 @@ export default function ShopOrderDetailPage() {
   // Rejecting notifies the customer — it must never be a single mis-click.
   const [rejectArmed, setRejectArmed] = useState(false);
   const [method, setMethod] = useState<'upi' | 'counter_cash' | 'counter_upi'>('upi');
+  // C3: activity timeline (audit-log-derived, oldest → newest).
+  const [activity, setActivity] = useState<ActivityEntry[] | null>(null);
+  // C4: refund / cancel — armed destructive, like Reject. Refund is
+  // owner-only (the API route enforces it; the UI hides it for staff).
+  const [refundArmed, setRefundArmed] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+  const [cancelArmed, setCancelArmed] = useState(false);
+  const [cancelReason, setCancelReason] = useState('');
 
   useEffect(() => {
     document.title = `Order ${order?.tokenNumber ?? orderId ?? ''} · Printelyx`;
@@ -161,10 +227,25 @@ export default function ShopOrderDetailPage() {
     setError(null);
     setNotFound(false);
     try {
-      const r = await api.request<{ data?: OrderDetail; error?: { message?: string } }>(
-        'GET',
-        `/api/v1/shops/me/orders/${orderId}`,
-      );
+      const [r, activityR] = await Promise.all([
+        api.request<{ data?: OrderDetail; error?: { message?: string } }>(
+          'GET',
+          `/api/v1/shops/me/orders/${orderId}`,
+        ),
+        // C3: the timeline is best-effort — a failure leaves it null and
+        // the card renders its "unavailable" note, never a fake feed.
+        api
+          .request<{ data?: { entries?: ActivityEntry[] } }>(
+            'GET',
+            `/api/v1/shops/me/orders/${orderId}/activity`,
+          )
+          .catch(() => null),
+      ]);
+      if (activityR && activityR.status === 200 && activityR.data?.data) {
+        setActivity(activityR.data.data.entries ?? []);
+      } else {
+        setActivity(null);
+      }
       if (r.status === 404 || r.status === 403) {
         setNotFound(true);
         setOrder(null);
@@ -216,7 +297,11 @@ export default function ShopOrderDetailPage() {
                 ? 'Printing started.'
                 : kind === 'ready'
                   ? 'Order marked ready for pickup.'
-                  : 'Order marked collected.',
+                  : kind === 'cancel'
+                    ? 'Order cancelled. Any in-flight print jobs were stopped.'
+                    : kind === 'refund'
+                      ? 'Refund recorded. The customer has been notified.'
+                      : 'Order marked collected.',
         );
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'Network error');
@@ -247,6 +332,35 @@ export default function ShopOrderDetailPage() {
       reason,
     });
   }, [order, postAction, rejectReason]);
+
+  // C4: cancel — the race-safe route stops in-flight print jobs and cannot
+  // be reverted by a late agent completion (ARCH-012).
+  const onCancel = useCallback(() => {
+    if (!order) return;
+    void postAction('cancel', `/api/v1/shops/me/orders/${order.id}/cancel`, {
+      reason: cancelReason.trim() || undefined,
+    });
+  }, [order, postAction, cancelReason]);
+
+  // C4: refund the REMAINING un-refunded balance (owner-only). The service
+  // is idempotent — the un-refunded-balance check makes a double-submit a
+  // clean 400, not a double refund.
+  const onRefund = useCallback(() => {
+    if (!order) return;
+    const reason = refundReason.trim();
+    if (!reason) {
+      setActionError('A reason is required for the refund record.');
+      return;
+    }
+    const remaining = Math.max(
+      1,
+      order.totalAmountPaise - (order.refundedPaise ?? 0),
+    );
+    void postAction('refund', `/api/v1/shops/me/orders/${order.id}/refund`, {
+      amountPaise: remaining,
+      reason,
+    });
+  }, [order, postAction, refundReason]);
 
   const files = order?.files ?? [];
   const totalPages = useMemo(
@@ -520,6 +634,171 @@ export default function ShopOrderDetailPage() {
           </Group>
         </div>
       </div>
+
+      {/* Activity timeline (C3) — the audit-log-derived chronological feed.
+          Entries are REAL audit rows; unknown action strings render verbatim
+          (never a fabricated label). Unavailable feed → honest note. */}
+      <Group title="Timeline">
+        {activity === null ? (
+          <p className="text-sm text-[var(--label-2)]">
+            Activity history is unavailable right now.
+          </p>
+        ) : activity.length === 0 ? (
+          <p className="text-sm text-[var(--label-2)]">
+            No recorded activity yet — actions on this order will appear here as they happen.
+          </p>
+        ) : (
+          <ol className="flex flex-col" aria-label="Order activity, oldest first">
+            {activity.map((entry, i) => (
+              <li
+                key={entry.id}
+                className={
+                  i === activity.length - 1
+                    ? 'flex items-start gap-3 py-2'
+                    : 'flex items-start gap-3 border-b border-[var(--hairline)] py-2'
+                }
+              >
+                <span
+                  className="mt-1 grid size-6 shrink-0 place-items-center rounded-full bg-[var(--accent-tint)] text-[var(--accent-tint-text)]"
+                  aria-hidden="true"
+                >
+                  <History className="size-3.5" strokeWidth={1.75} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="text-[15px] text-[var(--label)]">
+                      {activityLabel(entry.action)}
+                    </span>
+                    {entry.source === 'event' && entry.actorType ? (
+                      <span className="rounded-full bg-[var(--accent-tint)] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-[var(--accent-tint-text)]">
+                        {entry.actorType === 'customer'
+                          ? 'Customer'
+                          : entry.actorType === 'agent'
+                            ? 'Printer'
+                            : entry.actorType === 'shop'
+                              ? 'Counter'
+                              : 'System'}
+                      </span>
+                    ) : null}
+                  </span>
+                  {entry.detail ? (
+                    <span className="block text-xs text-[var(--label-2)]">{entry.detail}</span>
+                  ) : null}
+                  <span className="block text-xs text-[var(--label-3)]">
+                    <time dateTime={entry.createdAt}>
+                      {new Date(entry.createdAt).toLocaleString('en-IN', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })}
+                    </time>
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Group>
+
+      {/* Cancel / refund (C4) — both existed as verified APIs with no UI.
+          Cancel: any non-terminal order (the server's canTransitionOrder is
+          authoritative; the UI hides it only for clearly terminal states).
+          Refund: owner-only, verified payment, un-refunded. Both are armed
+          destructive — two clicks, explicit consequences, never a mis-tap. */}
+      {order &&
+      !['collected', 'cancelled', 'failed', 'expired', 'refunded', 'paid_on_pickup'].includes(
+        order.status,
+      ) ? (
+        <Group title="Cancel or refund">
+          <div className="flex flex-col gap-3">
+            {order.paidAt !== null &&
+            order.status !== 'refunded' &&
+            ['paid', 'queued', 'printing', 'partially_printed', 'ready'].includes(order.status) &&
+            api.role === 'owner' ? (
+              (order.refundedPaise ?? 0) >= order.totalAmountPaise ? (
+                /* Fully refunded — the action is gone, the state is shown.
+                   (The refund service deliberately never sets
+                   Order.status='refunded'; refundedPaise is the truth.) */
+                <div className="flex flex-col gap-1 rounded-[10px] border border-[var(--hairline)] p-3">
+                  <p className="text-sm font-medium text-[var(--label)]">
+                    Fully refunded — {formatINRFromPaise(order.refundedPaise ?? 0)} returned
+                  </p>
+                  <p className="text-xs text-[var(--label-2)]">
+                    This order&apos;s full amount has been refunded to the customer. Further refunds are
+                    blocked by the un-refunded-balance check.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2 rounded-[10px] border border-[var(--hairline)] p-3">
+                  <p className="text-sm font-medium text-[var(--label)]">
+                    Refund {formatINRFromPaise(order.totalAmountPaise - (order.refundedPaise ?? 0))} to the customer
+                    {(order.refundedPaise ?? 0) > 0 ? (
+                      <span className="font-normal text-[var(--label-2)]">
+                        {' '}(partially refunded already — {formatINRFromPaise(order.refundedPaise ?? 0)} returned)
+                      </span>
+                    ) : null}
+                  </p>
+                  <Input
+                    label="Refund reason (required)"
+                    value={refundReason}
+                    onChange={setRefundReason}
+                    hint="Recorded on the refund and shown to the customer."
+                  />
+                  <DestructiveButton
+                    disabled={busy !== null}
+                    onClick={() => {
+                      if (!refundArmed) {
+                        setRefundArmed(true);
+                        return;
+                      }
+                      setRefundArmed(false);
+                      onRefund();
+                    }}
+                  >
+                    <Undo2 className="size-4" aria-hidden="true" />
+                    {busy === 'refund'
+                      ? 'Refunding…'
+                      : refundArmed
+                        ? 'Really refund? This cannot be undone here'
+                        : 'Refund remaining amount'}
+                  </DestructiveButton>
+                </div>
+              )
+            ) : null}
+            <div className="flex flex-col gap-2 rounded-[10px] border border-[var(--hairline)] p-3">
+              <p className="text-sm font-medium text-[var(--label)]">Cancel this order</p>
+              <Input
+                label="Reason (optional)"
+                value={cancelReason}
+                onChange={setCancelReason}
+                hint="In-flight print jobs are stopped; the customer is notified."
+              />
+              <DestructiveButton
+                disabled={busy !== null}
+                onClick={() => {
+                  if (!cancelArmed) {
+                    setCancelArmed(true);
+                    return;
+                  }
+                  setCancelArmed(false);
+                  onCancel();
+                }}
+              >
+                <Ban className="size-4" aria-hidden="true" />
+                {busy === 'cancel'
+                  ? 'Cancelling…'
+                  : cancelArmed
+                    ? 'Really cancel? Print jobs stop and the customer is notified'
+                    : 'Cancel order'}
+              </DestructiveButton>
+            </div>
+            {api.role !== 'owner' ? (
+              <p className="text-xs text-[var(--label-3)]">
+                Refunds are owner-only — ask the shop owner to issue them.
+              </p>
+            ) : null}
+          </div>
+        </Group>
+      ) : null}
 
       {/* Actions */}
       {isAwaitingCustomerPayment ? (

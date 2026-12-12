@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { withAuth } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
+import { getContainer } from '@/lib/container';
 import { ok } from '@/lib/api/envelope';
 import { NotFoundError, ValidationError } from '@platform/core/errors';
 
@@ -13,14 +14,40 @@ import { NotFoundError, ValidationError } from '@platform/core/errors';
  *           customer, special handling, etc.) — never shown to the customer.
  */
 
-/** GET /api/v1/shops/me/orders/:id — detail with files. */
+/** GET /api/v1/shops/me/orders/:id — detail with files + refund records.
+ *
+ * `refundedPaise` = the sum of SUCCEEDED refunds (the refund service never
+ * sets Order.status='refunded' — refunds live on the Refund model), and
+ * `refunds` = the refund rows themselves (provider reference is safe to
+ * share: it is the customer-facing refund reference; secrets never leave
+ * the service).
+ */
 export const GET = withAuth<{ id: string }>(async (_req, ctx, principal) => {
   const { id } = await ctx.params;
   const shop = await repos.shops.getByOwner(principal.userId);
   const order = await repos.orders.findByIdAndShop(id, shop.id); // tenant-scoped
   if (!order) throw new NotFoundError('Order not found');
   const files = await repos.files.findByOrder(order.id);
-  return ok({ ...order, files });
+
+  let refunds: Array<{
+    id: string;
+    amountPaise: number;
+    status: string;
+    reason: string;
+    provider: string;
+    initiatedAt: Date | string;
+  }> = [];
+  try {
+    refunds = await getContainer().db.findMany('refund', { orderId: order.id });
+  } catch {
+    // Refund table unavailable (pre-migration) — detail ships without
+    // refund records rather than 500-ing.
+  }
+  const refundedPaise = refunds
+    .filter((r) => r.status === 'succeeded')
+    .reduce((sum, r) => sum + r.amountPaise, 0);
+
+  return ok({ ...order, files, refundedPaise, refunds });
 }, ['owner', 'staff']);
 
 const PatchOrderSchema = z.object({

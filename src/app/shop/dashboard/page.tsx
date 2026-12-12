@@ -56,10 +56,13 @@ import {
   Inbox,
   Wifi,
   WifiOff,
-  IndianRupee,
   Contrast,
   Palette,
   Lock,
+  Clock,
+  AlertTriangle,
+  CheckCircle2,
+  Hourglass,
 } from 'lucide-react';
 // Audit fix (2026-12): 7-day revenue trend card — recharts is already a
 // dependency (the /shop/reports page charts with it); the compact area
@@ -97,6 +100,9 @@ interface OrderRow {
     | 'expired'
     | 'refunded';
   totalAmountPaise: number;
+  /** Sum of SUCCEEDED refunds on this order (attached by the orders list
+   * route — the refund service never sets status='refunded'). */
+  refundedPaise?: number;
   createdAt: string;
   paidAt: string | null;
   customerPhone?: string | null;
@@ -109,6 +115,22 @@ interface AgentRow {
   isEnabled: boolean;
   printerName?: string | null;
 }
+
+/** Print-job rows for the operations KPIs (GET /shops/me/jobs — 100 most
+ * recent; same tolerant shape the print-jobs page parses). Only `status`
+ * is needed here. */
+interface JobRow {
+  id: string;
+  status: string;
+}
+
+/** Job statuses that mean a device is actively working the job right now
+ * (claimed → executing → spooled). Mirrors the queue's state machine. */
+const ACTIVE_JOB_STATUSES = new Set(['printing', 'spooled', 'dispatched', 'received', 'assigned']);
+/** Job statuses that need a human: definite failures, uncertain physical
+ * outcomes, and the operator-review state. The print-jobs page owns the
+ * resolution workflow — these KPIs link there. */
+const REVIEW_JOB_STATUSES = new Set(['failed', 'uncertain', 'needs_review']);
 
 interface Analytics {
   popular?: { color?: number; bw?: number };
@@ -173,6 +195,7 @@ export default function ShopDashboardPage() {
   const [shop, setShop] = useState<ShopInfo | null>(null);
   const [orders, setOrders] = useState<OrderRow[]>([]);
   const [agents, setAgents] = useState<AgentRow[]>([]);
+  const [jobs, setJobs] = useState<JobRow[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [analyticsBlocked, setAnalyticsBlocked] = useState(false);
   // Phase H: the entitlement denial's upsell payload (from the 403's
@@ -269,7 +292,7 @@ export default function ShopDashboardPage() {
       if (!silent) setLoading(true);
       setError(null);
       try {
-        const [shopR, ordersR, agentsR, analyticsR] = await Promise.all([
+        const [shopR, ordersR, agentsR, analyticsR, jobsR] = await Promise.all([
           api.request<{ data?: ShopInfo }>('GET', '/api/v1/shops/me'),
           api.request<{ data?: OrderRow[] }>('GET', '/api/v1/shops/me/orders?limit=200'),
           api.request<{ data?: AgentRow[] }>('GET', '/api/v1/shops/me/agents'),
@@ -281,6 +304,10 @@ export default function ShopDashboardPage() {
               details?: { upgradeHint?: string; renewalRoute?: string };
             };
           }>('GET', '/api/v1/shops/me/analytics'),
+          // Operations KPIs (printing now / needs review). Best-effort: a
+          // failure degrades those two cards to "—" — the dashboard's
+          // other numbers never depended on it.
+          api.request<{ data?: { jobs?: JobRow[] } | JobRow[] }>('GET', '/api/v1/shops/me/jobs').catch(() => null),
         ]);
         if (shopR.status === 200 && shopR.data?.data) {
           setShop(shopR.data.data);
@@ -304,6 +331,12 @@ export default function ShopDashboardPage() {
           setError(`Could not load orders (server returned ${ordersR.status}).`);
         }
         if (agentsR.status === 200 && agentsR.data?.data) setAgents(agentsR.data.data);
+        if (jobsR && jobsR.status === 200 && jobsR.data?.data) {
+          const d = jobsR.data.data;
+          setJobs(Array.isArray(d) ? d : d.jobs ?? []);
+        } else {
+          setJobs([]);
+        }
         if (analyticsR.status === 200 && analyticsR.data?.data) { setAnalytics(analyticsR.data.data); setAnalyticsBlocked(false); setAnalyticsUpsell(null); }
         else if (analyticsR.status === 403) {
           // Phase H: distinguish an ENTITLEMENT denial (plan does not
@@ -376,15 +409,8 @@ const todaysOrders = useMemo(
     // recomputes against the default zone until the next orders change.
     [orders, shop?.timezone],
   );
-  const collectedTodayPaise = useMemo(
-    () =>
-      todaysOrders
-        // Phase 10: refunded money was returned — counting it inflates
-        // "Collected so far". Paid-and-refunded orders leave the takings.
-        .filter((o) => o.paidAt !== null && o.status !== 'refunded')
-        .reduce((acc, o) => acc + (o.totalAmountPaise ?? 0), 0),
-    [todaysOrders],
-  );
+  // ("Collected so far" moved into the "Today's money" strip below —
+  // moneyToday.collected uses the same verified-not-refunded definition.)
   // ── 7-day revenue trend (audit fix 2026-12) ──
   // The analytics endpoint now returns `dailyRevenue`: the last 7
   // SHOP-TIMEZONE days of PAID revenue + order counts, zero-filled,
@@ -419,6 +445,62 @@ const todaysOrders = useMemo(
       (o) => o.status === 'printing' && new Date(o.createdAt).getTime() < tenMinAgo,
     );
   }, [orders]);
+  // ── Operations KPIs (spec §5) ──
+  // In-progress ORDERS: the paid→printing lifecycle that still needs work
+  // before pickup. Open across ALL days (yesterday's stuck order matters
+  // as much as today's) — the orders list's 200-row window is the bound.
+  const inProgressOrders = useMemo(
+    () =>
+      orders.filter((o) =>
+        o.status === 'paid' ||
+        o.status === 'queued' ||
+        o.status === 'printing' ||
+        o.status === 'partially_printed',
+      ),
+    [orders],
+  );
+  // Completed TODAY (shop timezone): handed to the customer.
+  const completedToday = useMemo(
+    () =>
+      todaysOrders.filter(
+        (o) => o.status === 'ready' || o.status === 'collected' || o.status === 'paid_on_pickup',
+      ),
+    [todaysOrders],
+  );
+  // Jobs actively printing + jobs needing a human (from the jobs API).
+  const activeJobs = useMemo(() => jobs.filter((j) => ACTIVE_JOB_STATUSES.has(j.status)), [jobs]);
+  const needsReviewJobs = useMemo(() => jobs.filter((j) => REVIEW_JOB_STATUSES.has(j.status)), [jobs]);
+  // ── Today's money (C5: keep gross ≠ collected ≠ outstanding ≠ refunded) ──
+  // The daily-report route's definitions, computed client-side from the
+  // already-fetched orders list so the dashboard works on every plan:
+  //   gross       = every order placed today (all statuses — the day's
+  //                 total order value, exactly like reports/daily)
+  //   collected   = verified payments MINUS succeeded refunds (net money
+  //                 kept; the refund service never sets status='refunded',
+  //                 so refundedPaise — attached by the orders route — is
+  //                 the honest source)
+  //   outstanding = awaiting payment + payment-submitted
+  //   refunded    = succeeded refunds on today's orders (whenever the
+  //                 refund happened — the strip is scoped to today's
+  //                 orders and labeled as such)
+  const moneyToday = useMemo(() => {
+    let gross = 0;
+    let collected = 0;
+    let outstanding = 0;
+    let refunded = 0;
+    for (const o of todaysOrders) {
+      gross += o.totalAmountPaise ?? 0;
+      const refundedOnOrder = o.refundedPaise ?? 0;
+      refunded += refundedOnOrder;
+      if (o.paidAt !== null) {
+        // Net of refunds — refunded money left the till.
+        collected += Math.max(0, (o.totalAmountPaise ?? 0) - refundedOnOrder);
+      } else if (o.status === 'awaiting_payment' || o.status === 'payment_submitted') {
+        outstanding += o.totalAmountPaise ?? 0;
+      }
+    }
+    return { gross, collected, outstanding, refunded };
+  }, [todaysOrders]);
   const offlineAgents = useMemo(
     () => agents.filter((a) => a.isEnabled && !a.isOnline),
     [agents],
@@ -476,31 +558,100 @@ const todaysOrders = useMemo(
           right rail below so marketing never interrupts the data flow.) */}
       <SubscriptionStrip />
 
-      {/* KPI row — four real metrics. Values stay as "—" (never a guess)
-          while loading or when analytics is not in the plan. */}
+      {/* KPI grid — eight real operational metrics (spec §5), every card a
+          click-through to the page where the work happens. Values stay as
+          "—" (never a guess) while loading or when a source is unavailable
+          (jobs cards degrade gracefully if the jobs fetch failed; the file
+          counts ride the plan's analytics entitlement). */}
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4" role="status" aria-live="polite">
-        <Group>
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold text-[var(--label-2)]">Orders today</p>
-            <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
-              <ClipboardList className="size-4" strokeWidth={1.75} />
-            </span>
-          </div>
-          <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
-            {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={todaysOrders.length} />}
-          </div>
-        </Group>
-        <Group>
-          <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold text-[var(--label-2)]">Collected so far</p>
-            <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
-              <IndianRupee className="size-4" strokeWidth={1.75} />
-            </span>
-          </div>
-          <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
-            {loading ? <SkeletonBox width={88} height={28} /> : formatINRFromPaise(collectedTodayPaise)}
-          </div>
-        </Group>
+        <Link href="/shop/orders" className="rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`${todaysOrders.length} orders today — open orders`}>
+          <Group>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--label-2)]">Orders today</p>
+              <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
+                <ClipboardList className="size-4" strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+              {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={todaysOrders.length} />}
+            </div>
+          </Group>
+        </Link>
+        <Link href="/shop/payments" className="rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`${paymentQueue.length} payments awaiting you — open payments`}>
+          <Group>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--label-2)]">Awaiting you</p>
+              <span
+                className={`grid size-7 place-items-center rounded-[8px] ${paymentQueue.length > 0 ? 'bg-[var(--warning-tint)] text-[var(--warning-text)]' : 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'}`}
+                aria-hidden="true"
+              >
+                <Clock className="size-4" strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className={`mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums ${paymentQueue.length > 0 ? 'text-[var(--warning-text)]' : 'text-[var(--label)]'}`}>
+              {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={paymentQueue.length} />}
+            </div>
+            <p className="text-[11px] text-[var(--label-3)]">payments to confirm</p>
+          </Group>
+        </Link>
+        <Link href="/shop/orders" className="rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`${inProgressOrders.length} orders in progress`}>
+          <Group>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--label-2)]">In progress</p>
+              <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
+                <Hourglass className="size-4" strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+              {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={inProgressOrders.length} />}
+            </div>
+            <p className="text-[11px] text-[var(--label-3)]">paid → printing</p>
+          </Group>
+        </Link>
+        <Link href="/shop/orders" className="rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`${completedToday.length} orders completed today`}>
+          <Group>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--label-2)]">Done today</p>
+              <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--success-tint)] text-[var(--success)]" aria-hidden="true">
+                <CheckCircle2 className="size-4" strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+              {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={completedToday.length} />}
+            </div>
+          </Group>
+        </Link>
+        <Link href="/shop/print-jobs" className="rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`${activeJobs.length} jobs printing now`}>
+          <Group>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--label-2)]">Printing now</p>
+              <span className="grid size-7 place-items-center rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-tint-text)]" aria-hidden="true">
+                <Printer className="size-4" strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className="mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums text-[var(--label)]">
+              {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={activeJobs.length} />}
+            </div>
+            <p className="text-[11px] text-[var(--label-3)]">on your printers</p>
+          </Group>
+        </Link>
+        <Link href="/shop/print-jobs" className="rounded-[14px] focus-visible:outline-2 focus-visible:outline-offset-2" aria-label={`${needsReviewJobs.length} jobs need review`}>
+          <Group>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-semibold text-[var(--label-2)]">Needs review</p>
+              <span
+                className={`grid size-7 place-items-center rounded-[8px] ${needsReviewJobs.length > 0 ? 'bg-[var(--danger-tint)] text-[var(--danger-text)]' : 'bg-[var(--accent-tint)] text-[var(--accent-tint-text)]'}`}
+                aria-hidden="true"
+              >
+                <AlertTriangle className="size-4" strokeWidth={1.75} />
+              </span>
+            </div>
+            <div className={`mt-1 min-h-[32px] text-[24px] font-semibold leading-tight tabular-nums ${needsReviewJobs.length > 0 ? 'text-[var(--danger-text)]' : 'text-[var(--label)]'}`}>
+              {loading ? <SkeletonBox width={64} height={28} /> : <CountUp value={needsReviewJobs.length} />}
+            </div>
+            <p className="text-[11px] text-[var(--label-3)]">failed or uncertain</p>
+          </Group>
+        </Link>
         <Group>
           <div className="flex items-start justify-between gap-2">
             <p className="text-xs font-semibold text-[var(--label-2)]">B&amp;W files</p>
@@ -525,6 +676,50 @@ const todaysOrders = useMemo(
         </Group>
       </div>
 
+      {/* Today's money — the C5 separation: gross ≠ collected ≠ outstanding
+          ≠ refunded, never one number pretending to be another. Computed
+          from the same orders fetch as the KPI cards, in the shop's
+          timezone (isToday), with the daily-report route's definitions. */}
+      <Group title="Today's money">
+        {loading ? (
+          <div className="flex flex-col gap-2 py-2" role="status">
+            <SkeletonSecondary />
+            <SkeletonSecondary />
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <p className="text-[28px] font-semibold leading-none tabular-nums text-[var(--label)]">
+                {formatINRFromPaise(moneyToday.collected)}
+              </p>
+              <p className="text-sm text-[var(--label-2)]">collected so far today</p>
+            </div>
+            <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <Link href="/shop/reports" className="rounded-[10px] border border-[var(--hairline)] px-3 py-2 transition-colors hover:border-[var(--accent)]" aria-label={`Gross order value today ${formatINRFromPaise(moneyToday.gross)} — open reports`}>
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-[var(--label-3)]">Gross</dt>
+                <dd className="text-[15px] font-semibold tabular-nums text-[var(--label)]">{formatINRFromPaise(moneyToday.gross)}</dd>
+                <dd className="text-[11px] text-[var(--label-3)]">every order placed today</dd>
+              </Link>
+              <Link href="/shop/payments" className="rounded-[10px] border border-[var(--hairline)] px-3 py-2 transition-colors hover:border-[var(--accent)]" aria-label={`Outstanding today ${formatINRFromPaise(moneyToday.outstanding)} — open payments`}>
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-[var(--label-3)]">Outstanding</dt>
+                <dd className="text-[15px] font-semibold tabular-nums text-[var(--label)]">{formatINRFromPaise(moneyToday.outstanding)}</dd>
+                <dd className="text-[11px] text-[var(--label-3)]">awaiting payment</dd>
+              </Link>
+              <Link href="/shop/orders" className="rounded-[10px] border border-[var(--hairline)] px-3 py-2 transition-colors hover:border-[var(--accent)]" aria-label={`Refunded on today's orders ${formatINRFromPaise(moneyToday.refunded)} — open orders`}>
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-[var(--label-3)]">Refunded</dt>
+                <dd className="text-[15px] font-semibold tabular-nums text-[var(--label)]">{formatINRFromPaise(moneyToday.refunded)}</dd>
+                <dd className="text-[11px] text-[var(--label-3)]">returned on today&apos;s orders</dd>
+              </Link>
+            </dl>
+            <p className="text-[11px] leading-relaxed text-[var(--label-3)]">
+              Gross counts every order placed today; collected counts verified payments
+              minus refunds; outstanding is still awaiting payment. All figures cover
+              today&apos;s orders in your shop&apos;s timezone.
+            </p>
+          </div>
+        )}
+      </Group>
+
       {/* PC-first delivery status — live agent presence decides where new
           uploads land (exactly what the dispatcher gate enforces server-side).
           Hidden while loading and when no device is paired (the "Needs you"
@@ -537,9 +732,15 @@ const todaysOrders = useMemo(
           >
             <Wifi className="mt-0.5 size-5 shrink-0 text-[var(--success)]" strokeWidth={1.75} aria-hidden="true" />
             <p className="min-w-0 text-sm text-[var(--label)]">
-              <span className="font-semibold">Shop PC online — uploads go straight to the PC.</span>{' '}
+              <span className="font-semibold">
+                Shop PC online — uploads go straight to the PC
+                {' '}
+                ({onlineAgents.length} online
+                {offlineAgents.length > 0 ? ` · ${offlineAgents.length} offline` : ''}).
+              </span>{' '}
               <span className="text-[var(--label-2)]">
-                Every new document is pulled onto the PC's own storage within seconds and printed from the local copy — the cloud keeps the backup. Open the companion's Statistics page for storage and job numbers.
+                Every new document is pulled onto the PC&apos;s own storage within seconds and printed from the local copy — the cloud keeps the backup.{' '}
+                <Link href="/shop/devices" className="underline underline-offset-2">Devices</Link>
               </span>
             </p>
           </div>
@@ -550,9 +751,12 @@ const todaysOrders = useMemo(
           >
             <WifiOff className="mt-0.5 size-5 shrink-0 text-[var(--warning-text)]" strokeWidth={1.75} aria-hidden="true" />
             <p className="min-w-0 text-sm text-[var(--label)]">
-              <span className="font-semibold">Shop PC offline — the cloud is holding uploads.</span>{' '}
+              <span className="font-semibold">
+                Shop PC offline — the cloud is holding uploads ({offlineAgents.length} offline).
+              </span>{' '}
               <span className="text-[var(--label-2)]">
-                Nothing is lost: new uploads wait in the cloud and sync to the PC the moment it reconnects.
+                Nothing is lost: new uploads wait in the cloud and sync to the PC the moment it reconnects.{' '}
+                <Link href="/shop/devices" className="underline underline-offset-2">Check devices</Link>
               </span>
             </p>
           </div>
