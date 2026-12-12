@@ -25,6 +25,7 @@ import { formatINRFromPaise } from '@platform/utils';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { orderPillStatus, orderStatusLabel, timeAgoShort } from '@/components/portal/order-format';
 import { useShopRealtime } from '@/lib/hooks/use-shop-realtime';
+import { zonedWindowStart } from '@/lib/utils/timezone';
 import {
   Group,
   SegmentedControl,
@@ -61,6 +62,8 @@ interface OrderRow {
     | 'expired'
     | 'refunded';
   totalAmountPaise: number;
+  /** Sum of SUCCEEDED refunds (attached by the list route). */
+  refundedPaise?: number;
   createdAt: string;
   paidAt: string | null;
   customerPhone?: string | null;
@@ -116,6 +119,10 @@ export default function ShopOrdersPage() {
   const [tableFilter, setTableFilter] = useState<'all' | 'unpaid'>('all');
   // Feature 6.7: date + payment + sort filters
   const [dateFilter, setDateFilter] = useState<'all' | 'today' | '7d' | '30d'>('all');
+  // C8: the shop's timezone — "today" must mean the SHOP's calendar day
+  // (the dashboard + analytics + daily-report definition), not the
+  // browser's rolling 24h window.
+  const [shopTz, setShopTz] = useState<string | null>(null);
   const [paymentFilter, setPaymentFilter] = useState<'all' | 'paid' | 'unpaid' | 'refunded'>('all');
   const [sortBy, setSortBy] = useState<'newest' | 'oldest' | 'amount_desc' | 'amount_asc'>('newest');
 
@@ -136,10 +143,20 @@ export default function ShopOrdersPage() {
     if (!opts?.silent) setLoading(true);
     if (!opts?.silent) setError(null);
     try {
-      const r = await api.request<{ data?: OrderRow[] }>(
-        'GET',
-        '/api/v1/shops/me/orders?limit=200',
-      );
+      const [r, shopR] = await Promise.all([
+        api.request<{ data?: OrderRow[] }>(
+          'GET',
+          '/api/v1/shops/me/orders?limit=200',
+        ),
+        // Best-effort timezone fetch (C8) — a failure falls back to the
+        // product default zone, never blocks the orders list.
+        api
+          .request<{ data?: { timezone?: string | null } }>('GET', '/api/v1/shops/me')
+          .catch(() => null),
+      ]);
+      if (shopR && shopR.status === 200 && shopR.data?.data?.timezone) {
+        setShopTz(shopR.data.data.timezone);
+      }
       if (r.status === 200 && r.data?.data) setOrders(r.data.data);
       else if (r.status === 401) {
         router.replace('/shop/login');
@@ -199,15 +216,22 @@ export default function ShopOrdersPage() {
     }
     // Date filter (Feature 6.7)
     if (dateFilter !== 'all') {
-      const now = Date.now();
-      const cutoff = dateFilter === 'today' ? now - 86400000 : dateFilter === '7d' ? now - 7 * 86400000 : now - 30 * 86400000;
+      // C8: CALENDAR-day windows in the SHOP's timezone (the dashboard /
+      // analytics / daily-report definition) — not rolling 24h multiples
+      // in the browser's zone. "Today" = the shop's today; "7d" = the 7
+      // tz-local calendar days ending today.
+      const tz = shopTz ?? 'Asia/Kolkata';
+      const days = dateFilter === 'today' ? 1 : dateFilter === '7d' ? 7 : 30;
+      const cutoff = zonedWindowStart(tz, days).getTime();
       result = result.filter((o) => new Date(o.createdAt).getTime() >= cutoff);
     }
-    // Payment filter (Feature 6.7)
+    // Payment filter (Feature 6.7). "Refunded" = real refund records —
+    // the refund service never sets Order.status='refunded' (refunds live
+    // on the Refund model), so refundedPaise is the honest signal.
     if (paymentFilter !== 'all') {
       if (paymentFilter === 'paid') result = result.filter((o) => o.paidAt !== null);
-      else if (paymentFilter === 'unpaid') result = result.filter((o) => o.paidAt === null && o.status !== 'refunded');
-      else if (paymentFilter === 'refunded') result = result.filter((o) => o.status === 'refunded');
+      else if (paymentFilter === 'unpaid') result = result.filter((o) => o.paidAt === null && (o.refundedPaise ?? 0) === 0);
+      else if (paymentFilter === 'refunded') result = result.filter((o) => (o.refundedPaise ?? 0) > 0);
     }
     // Sort (Feature 6.7) — applied ONCE here; every view below inherits it.
     result = [...result].sort((a, b) => {
@@ -217,7 +241,7 @@ export default function ShopOrdersPage() {
       return a.totalAmountPaise - b.totalAmountPaise;
     });
     return result;
-  }, [orders, search, dateFilter, paymentFilter, sortBy]);
+  }, [orders, search, dateFilter, paymentFilter, sortBy, shopTz]);
 
   const mobileRows = useMemo(() => {
     switch (tab) {

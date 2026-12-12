@@ -85,3 +85,41 @@ function todayInTz(tz: string): string {
   // en-CA gives YYYY-MM-DD format.
   return new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date());
 }
+
+/**
+ * The UTC instant of the tz-local midnight that starts the calendar window
+ * covering the last `days` tz-local days (today inclusive).
+ *
+ * "Last 7 days" = the 7 CALENDAR days ending today — NOT "now minus 168h"
+ * (audit C8: the orders/reports pages used rolling 24h multiples, so a
+ * 3pm "today" filter included yesterday 3pm–midnight while the dashboard
+ * — calendar-day based — disagreed).
+ *
+ * DST-safe: walks back HOURLY collecting distinct tz-local day keys (a
+ * fixed 24h step can land on the same calendar day or skip one in
+ * DST-observing zones). Bounded by days × 48h of walking.
+ */
+export function zonedWindowStart(tz: string, days: number): Date {
+  const dayKeyOf = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const seen = new Set<string>();
+  let oldestKey = dayKeyOf.format(new Date());
+  const newest = Date.now();
+  const maxWalkMs = days * 48 * 60 * 60 * 1000;
+  for (
+    let cursor = newest;
+    seen.size < days && newest - cursor <= maxWalkMs;
+    cursor -= 60 * 60 * 1000
+  ) {
+    const key = dayKeyOf.format(new Date(cursor));
+    if (!seen.has(key)) {
+      seen.add(key);
+      oldestKey = key;
+    }
+  }
+  return getZonedDayBounds(oldestKey, tz).start;
+}

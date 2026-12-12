@@ -31,6 +31,7 @@ import { CardSkeleton, TableSkeleton } from '@/components/shared/loading-skeleto
 import { OrderStatusBadge, ORDER_STATUS_CONFIG } from '@/components/shared/status-indicator';
 import { formatINRFromPaise } from '@platform/utils';
 import { formatDate } from '@/lib/utils';
+import { zonedWindowStart, getZonedDayBounds } from '@/lib/utils/timezone';
 import {
   Loader2,
   RefreshCw,
@@ -90,15 +91,28 @@ interface OrderRow {
   id: string;
   customerToken: string;
   tokenNumber?: string | null;
+  /** The FULL order status machine (aligned with ORDER_STATUSES — the old
+   * narrow union hid payment_submitted/queued/partially_printed/… from
+   * the type checker, which is exactly how the divergent paid-definitions
+   * went unnoticed). */
   status:
+    | 'draft'
     | 'awaiting_payment'
+    | 'payment_submitted'
     | 'paid'
+    | 'queued'
     | 'printing'
+    | 'partially_printed'
     | 'ready'
     | 'collected'
+    | 'paid_on_pickup'
     | 'cancelled'
+    | 'failed'
+    | 'expired'
     | 'refunded';
   totalAmountPaise: number;
+  /** Sum of SUCCEEDED refunds (attached by the list route). */
+  refundedPaise?: number;
   createdAt: string;
   paidAt: string | null;
   customerPhone?: string | null;
@@ -133,27 +147,31 @@ const BRAND_GREEN = '#15803D';
 const GREEN_SOFT = '#6EE7A8';
 const STEEL = '#334E68';
 
-/** True if the ISO timestamp falls inside the selected range. */
-function withinRange(iso: string, range: DateRange): boolean {
+/** True if the ISO timestamp falls inside the selected range — CALENDAR
+ * days in the SHOP's timezone (audit C8: was browser-local / rolling
+ * 24h multiples, disagreeing with the dashboard's calendar-day "today"). */
+function withinRange(iso: string, range: DateRange, tz: string): boolean {
   if (range === 'all') return true;
   const t = new Date(iso).getTime();
   if (Number.isNaN(t)) return false;
-  const now = Date.now();
-  if (range === 'today') {
-    const d = new Date(iso);
-    const today = new Date();
-    return (
-      d.getFullYear() === today.getFullYear() &&
-      d.getMonth() === today.getMonth() &&
-      d.getDate() === today.getDate()
-    );
-  }
-  const days = range === '7d' ? 7 : 30;
-  return t >= now - days * 24 * 60 * 60 * 1000;
+  const days = range === 'today' ? 1 : range === '7d' ? 7 : 30;
+  return t >= zonedWindowStart(tz, days).getTime();
 }
 
-/** Statuses that represent successfully collected revenue. */
-const PAID_STATUSES = new Set(['paid', 'printing', 'ready', 'collected']);
+/** Statuses that represent successfully collected revenue — ALIGNED with
+ * the analytics route's COLLECTED_STATUSES (audit C1 unification: the old
+ * set {paid, printing, ready, collected} excluded queued /
+ * partially_printed / paid_on_pickup, so the reports page understated
+ * collected revenue relative to the dashboard and the analytics API). */
+const COLLECTED_STATUSES = new Set([
+  'paid',
+  'queued',
+  'printing',
+  'partially_printed',
+  'ready',
+  'collected',
+  'paid_on_pickup',
+]);
 
 /** Custom tooltip for recharts — shopkeeper styled. */
 function ChartTooltip({ active, payload, label, formatter }: {
@@ -196,6 +214,8 @@ export default function ReportsPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<DateRange>('30d');
+  // C8: the shop's timezone — every calendar bucket below uses it.
+  const [shopTz, setShopTz] = useState<string>('Asia/Kolkata');
 
   useEffect(() => {
     document.title = 'Reports · Printelyx';
@@ -207,10 +227,20 @@ export default function ReportsPage() {
       else setLoading(true);
       setError(null);
       try {
-        const r = await api.request<{
-          data?: OrderRow[];
-          error?: { message?: string };
-        }>('GET', '/api/v1/shops/me/orders?limit=200');
+        const [r, shopR] = await Promise.all([
+          api.request<{
+            data?: OrderRow[];
+            error?: { message?: string };
+          }>('GET', '/api/v1/shops/me/orders?limit=200'),
+          // Best-effort timezone fetch (C8) — falls back to the product
+          // default zone, never blocks the report.
+          api
+            .request<{ data?: { timezone?: string | null } }>('GET', '/api/v1/shops/me')
+            .catch(() => null),
+        ]);
+        if (shopR && shopR.status === 200 && shopR.data?.data?.timezone) {
+          setShopTz(shopR.data.data.timezone);
+        }
         if (r.status === 200 && r.data?.data) {
           setOrders(r.data.data);
         } else if (r.status === 401) {
@@ -234,91 +264,113 @@ export default function ReportsPage() {
 
   // ── Filter orders by the selected date range ──
   const rangedOrders = useMemo(
-    () => orders.filter((o) => withinRange(o.createdAt, range)),
-    [orders, range],
+    () => orders.filter((o) => withinRange(o.createdAt, range, shopTz)),
+    [orders, range, shopTz],
   );
 
-  // Per-day aggregation of the ranged orders (orders + collected).
+  // Per-day aggregation of the ranged orders (orders + collected) —
+  // tz-LOCAL day keys (was toISOString().slice(0,10) = UTC days, which
+  // put every pre-5:30am IST order on the previous day).
   const daily = useMemo(() => {
+    const dayKeyOf = new Intl.DateTimeFormat('en-CA', {
+      timeZone: shopTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
     const map = new Map<string, { date: string; orders: number; collectedPaise: number; revenuePaise: number }>();
     for (const o of rangedOrders) {
-      const key = new Date(o.createdAt).toISOString().slice(0, 10);
+      const key = dayKeyOf.format(new Date(o.createdAt));
       const row = map.get(key) ?? { date: key, orders: 0, collectedPaise: 0, revenuePaise: 0 };
       row.orders += 1;
-      if (PAID_STATUSES.has(o.status)) {
-        row.collectedPaise += o.totalAmountPaise;
+      if (COLLECTED_STATUSES.has(o.status)) {
+        row.collectedPaise += Math.max(0, o.totalAmountPaise - (o.refundedPaise ?? 0));
         row.revenuePaise += o.totalAmountPaise;
       }
       map.set(key, row);
     }
     return Array.from(map.values()).sort((a, b) => (a.date < b.date ? -1 : 1));
-  }, [rangedOrders]);
+  }, [rangedOrders, shopTz]);
 
-  // ── Hourly distribution (peak-hour heatmap) ──
+  // ── Hourly distribution (peak-hour heatmap) — tz-LOCAL hours (was
+  // browser-local getHours, the C8 twin of the analytics route's old
+  // getUTCHours bug that shifted Kolkata orders 5h30m). ──
   const hourly = useMemo(() => {
+    const hourOf = new Intl.DateTimeFormat('en-GB', {
+      timeZone: shopTz,
+      hour: '2-digit',
+      hour12: false,
+    });
     const buckets = new Array(24).fill(0) as number[];
     for (const o of rangedOrders) {
-      const h = new Date(o.createdAt).getHours();
-      buckets[h] = (buckets[h] ?? 0) + 1;
+      const h = parseInt(hourOf.format(new Date(o.createdAt)), 10);
+      buckets[Number.isNaN(h) ? 0 : h % 24] = (buckets[Number.isNaN(h) ? 0 : h % 24] ?? 0) + 1;
     }
     return buckets.map((count, hour) => ({ hour: `${hour}:00`, hourShort: `${hour}h`, count }));
-  }, [rangedOrders]);
+  }, [rangedOrders, shopTz]);
   const maxHourly = useMemo(() => Math.max(...hourly.map((h) => h.count), 1), [hourly]);
   const peakHour = useMemo(() => {
     const idx = hourly.findIndex((h) => h.count === maxHourly);
     return idx >= 0 ? idx : null;
   }, [hourly, maxHourly]);
 
-  // ── Revenue summary ──
+  // ── Revenue summary — collected is NET of refunds (the refund service
+  // never sets Order.status='refunded'; refundedPaise is the truth) ──
   const summary = useMemo(() => {
-    let paidPaise = 0;
+    let collectedPaise = 0;
     let pendingPaise = 0;
     let refundedPaise = 0;
     let paidCount = 0;
     let pendingCount = 0;
     let refundedCount = 0;
     for (const o of rangedOrders) {
-      if (o.status === 'awaiting_payment') {
+      const refundedOnOrder = o.refundedPaise ?? 0;
+      if (refundedOnOrder > 0) {
+        refundedPaise += refundedOnOrder;
+        refundedCount += 1;
+      }
+      if (o.status === 'awaiting_payment' || o.status === 'payment_submitted') {
         pendingPaise += o.totalAmountPaise;
         pendingCount += 1;
-      } else if (o.status === 'refunded') {
-        refundedPaise += o.totalAmountPaise;
-        refundedCount += 1;
-      } else if (PAID_STATUSES.has(o.status)) {
-        paidPaise += o.totalAmountPaise;
+      } else if (COLLECTED_STATUSES.has(o.status)) {
+        collectedPaise += Math.max(0, o.totalAmountPaise - refundedOnOrder);
         paidCount += 1;
       }
     }
-    return { paidPaise, pendingPaise, refundedPaise, paidCount, pendingCount, refundedCount };
+    return { paidPaise: collectedPaise, pendingPaise, refundedPaise, paidCount, pendingCount, refundedCount };
   }, [rangedOrders]);
 
-  // ── Previous-period comparison (for trend arrows) ──
+  // ── Previous-period comparison (for trend arrows) — the SAME tz-local
+  // calendar windows, shifted one period back (C8). ──
   const prevSummary = useMemo(() => {
-    const now = Date.now();
-    let prevStart: number;
-    if (range === 'today') {
-      const d = new Date();
-      prevStart = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime();
-    } else if (range === '7d') {
-      prevStart = now - 14 * 24 * 60 * 60 * 1000;
-    } else if (range === '30d') {
-      prevStart = now - 60 * 24 * 60 * 60 * 1000;
-    } else {
-      return null; // no comparison for all-time
-    }
-    const prevEnd = range === 'today'
-      ? new Date().setHours(0, 0, 0, 0) - 1
-      : now - (range === '7d' ? 7 : 30) * 24 * 60 * 60 * 1000;
+    const days = range === 'today' ? 1 : range === '7d' ? 7 : range === '30d' ? 30 : null;
+    if (days === null) return null; // no comparison for all-time
+    // Current window start in tz; the previous window is the `days` days
+    // before that. zonedWindowStart walks day keys, so subtracting
+    // days*24h from the current start and re-deriving the day start keeps
+    // DST-observing zones correct.
+    const curStart = zonedWindowStart(shopTz, days);
+    const prevStartDate = new Date(curStart.getTime() - days * 24 * 60 * 60 * 1000);
+    const prevDayKey = new Intl.DateTimeFormat('en-CA', {
+      timeZone: shopTz,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(prevStartDate);
+    const prevStart = getZonedDayBounds(prevDayKey, shopTz).start.getTime();
+    const prevEnd = curStart.getTime() - 1;
     const prevOrders = orders.filter((o) => {
       const t = new Date(o.createdAt).getTime();
       return t >= prevStart && t <= prevEnd;
     });
     let paidPaise = 0;
     for (const o of prevOrders) {
-      if (PAID_STATUSES.has(o.status)) paidPaise += o.totalAmountPaise;
+      if (COLLECTED_STATUSES.has(o.status)) {
+        paidPaise += Math.max(0, o.totalAmountPaise - (o.refundedPaise ?? 0));
+      }
     }
-    return { paidPaise, paidCount: prevOrders.filter((o) => PAID_STATUSES.has(o.status)).length };
-  }, [orders, range]);
+    return { paidPaise, paidCount: prevOrders.filter((o) => COLLECTED_STATUSES.has(o.status)).length };
+  }, [orders, range, shopTz]);
 
   const revenueTrendPct = useMemo(() => {
     if (!prevSummary || prevSummary.paidPaise === 0) return null;
