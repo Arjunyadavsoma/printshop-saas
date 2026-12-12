@@ -35,3 +35,12 @@ CREATE UNIQUE INDEX IF NOT EXISTS "CustomerAccount_clerkId_key" ON "CustomerAcco
 -- for guest orders (the default) — guest ordering is untouched.
 ALTER TABLE "Order" ADD COLUMN IF NOT EXISTS "customerId" TEXT;
 CREATE INDEX IF NOT EXISTS "Order_customerId_idx" ON "Order"("customerId");
+
+-- CustomerAccount.passwordHash (2026-12-12 recovery): migration
+-- 20261207180000_customer_password_auth shipped this column with NO ensure
+-- coverage — it only reached production because an earlier db push happened
+-- to succeed; every later build's schema-sync path failed (migrate deploy
+-- P1001 on the IPv6-only direct host, db push refusing on the Order drift).
+-- This closes the gap idempotently; the verify-auth-schema gate now also
+-- hard-fails when the column is absent.
+ALTER TABLE "CustomerAccount" ADD COLUMN IF NOT EXISTS "passwordHash" TEXT;

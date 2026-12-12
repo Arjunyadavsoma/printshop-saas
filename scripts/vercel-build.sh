@@ -11,15 +11,22 @@
 # and the DATABASE_URL protocol disagree, or when required database
 # configuration is missing in production.
 #
-# Migration failures are CLASSIFIED, not blanket-swallowed:
-#   - schema/datasource validation errors (P1012, provider/URL mismatch,
-#     missing env) → HARD FAIL — the deployment is broken by construction.
-#   - connection timeouts on Supabase's pooled (PgBouncer) connection →
-#     logged loudly, build continues — the migration SQL is idempotent
-#     (IF NOT EXISTS) and the columns were applied to production; run
-#     migrate deploy separately with a DIRECT (non-pooled) DATABASE_URL:
-#       DATABASE_URL='postgresql://postgres:PASS@db.PROJECT.supabase.co:5432/postgres' \
-#       bunx prisma migrate deploy
+# Migration failures are NEVER swallowed (2026-12-12 production-recovery
+# policy — supersedes the pre-2026-12-12 "classified, not blanket-swallowed"
+# behaviour that shipped READY deployments whose schema was not current):
+#   - `prisma migrate deploy` is MANDATORY and runs under an advisory lock
+#     (scripts/migrate-guard.mjs) after a reachability precheck
+#     (scripts/db-ready.mjs) that falls back from the IPv6-only direct host
+#     to the pooled URL. ANY failure — validation (P1012), connectivity
+#     (P1001/2/3), un-baselined history (P3005), apply failure (P3006) —
+#     fails the build.
+#   - The idempotent ensure-*.sql scripts remain as a HARDENING tier: their
+#     failures are loud warnings, and the verify-auth-schema hard gate
+#     re-checks the auth-critical objects regardless of the warnings.
+#   - `prisma db push` is REMOVED from production builds — migrations are
+#     the contract; db push on production is a shortcut that applies changes
+#     outside migration history (and it refused on the Order.customerToken
+#     drift anyway). Local/CI dev keeps db push via package.json (db:push).
 #
 # CONNECTION HARDENING (2026-12-06, deploy dpl_8ASD): the auth-critical
 # ensure step failed with EMAXCONNSESSION — the session-mode pooler has
@@ -204,32 +211,83 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
   fi
 fi
 
-# ── 2. Apply pending database migrations ──
-# Uses timeout to prevent indefinite hangs on Supabase pooled connections.
-# Validation errors hard-fail; connection/timeout failures are logged and
-# the build continues (idempotent migration SQL — see header).
-echo "→ Applying pending database migrations (30s timeout)..."
-# Either URL suffices: the tools resolve DIRECT_DATABASE_URL first.
+# ── 2. Database readiness + pending migrations ──
+# Tiering (spec: separate optional schema checks from mandatory steps):
+#   MANDATORY — the db-ready precheck (2a), the guarded migrate deploy (2b),
+#               and the verify-auth-schema gate at the end. Any failure
+#               exits 1. A READY deployment must mean the schema is current.
+#   HARDENING — the idempotent ensure-*.sql convergence scripts below (2c).
+
+# ── 2a. Readiness precheck (MANDATORY) ──
+# Probes DIRECT_DATABASE_URL then the pooled DATABASE_URL and picks the
+# first REACHABLE candidate for all build-time DB work (superseding the
+# static selection above).
+#
+# ROOT CAUSE this fixes (2026-12-12 recovery): Supabase's DIRECT host
+# (db.<ref>.supabase.co) is IPv6-ONLY (AAAA, no A record); the Vercel
+# builder has IPv4-only egress, so a DIRECT_DATABASE_URL at the direct
+# host is unreachable from builds (P1001) while the same database serves
+# runtime traffic fine. The old migrate step used that one URL with no
+# fallback; the ensure tools (connectBuildClient) already fell back to the
+# pooled URL — which is why ensured objects existed while _prisma_migrations
+# lagged behind the schema.
 if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
+  echo "→ Checking database readiness (DIRECT then pooled — first reachable wins)..."
+  DB_READY_LOG=$(mktemp)
+  if DB_READY_SUMMARY="$(bun scripts/db-ready.mjs 2>"${DB_READY_LOG}")"; then
+    echo "  ✓ db-ready: ${DB_READY_SUMMARY}"
+    case "${DB_READY_SUMMARY}" in
+      "ok DIRECT_DATABASE_URL") BUILD_DB_URL="${DIRECT_DATABASE_URL}" ;;
+      "ok DATABASE_URL")        BUILD_DB_URL="${DATABASE_URL}" ;;
+      *)
+        echo "  ✗ FATAL: db-ready produced an unknown summary — refusing to continue."
+        cat "${DB_READY_LOG}"
+        rm -f "${DB_READY_LOG}"
+        exit 1
+        ;;
+    esac
+  else
+    echo "  ✗ FATAL: database unreachable from the build machine — refusing to deploy."
+    echo "  ✗ Neither DIRECT_DATABASE_URL nor DATABASE_URL could connect (details below)."
+    cat "${DB_READY_LOG}"
+    echo "  ✗ Owner actions:"
+    echo "  ✗  1. Confirm the Supabase project is ACTIVE (paused projects refuse all connections)."
+    echo "  ✗  2. A DIRECT_DATABASE_URL at db.<ref>.supabase.co is IPv6-only and CANNOT be reached"
+    echo "  ✗     from this builder — point it at the IPv4-capable session pooler"
+    echo "  ✗     (aws-0-<region>.pooler.supabase.com:5432) or unset it to use pooled DATABASE_URL."
+    echo "  ✗  3. Verify DATABASE_URL credentials; check the pooler accepts new sessions."
+    rm -f "${DB_READY_LOG}"
+    exit 1
+  fi
+  rm -f "${DB_READY_LOG}"
+
+  # ── 2b. Apply pending migrations (MANDATORY — advisory-lock guarded) ──
+  # Serialized across concurrent deployments by scripts/migrate-guard.mjs
+  # (pg_advisory_lock). connection_limit=2 on the chosen URL: migrate deploy
+  # runs strictly serially, so 2 is plenty and leaves pooler slots to traffic.
+  echo "→ Applying pending migrations (prisma migrate deploy, guarded)..."
   MIGRATE_LOG=$(mktemp)
-  # Bounded to connection_limit=2 on BUILD_DB_URL (direct when set, else
-  # pooled): Prisma's default pool is 2*CPUs+1 connections per command,
-  # which on a Vercel builder competes with live traffic for the 15
-  # pooler slots. Migrate deploy runs strictly serially, so 2 is plenty.
-  if timeout 30 env DATABASE_URL="$(with_connection_limit "$BUILD_DB_URL" 2)" bunx prisma migrate deploy >"${MIGRATE_LOG}" 2>&1; then
+  if timeout 240 env DATABASE_URL="$(with_connection_limit "$BUILD_DB_URL" 2)" bun scripts/migrate-guard.mjs >"${MIGRATE_LOG}" 2>&1; then
+    tail -n 4 "${MIGRATE_LOG}"
     echo "  ✓ Migrations applied successfully"
   else
-    EXIT_CODE=$?
-    cat "${MIGRATE_LOG}" | tail -10
-    if grep -qiE 'P1012|the URL must start with the protocol|provider .* does not match|Error validating datasource' "${MIGRATE_LOG}"; then
-      echo "  ✗ FATAL: datasource/schema VALIDATION error during migrate deploy — the deployment is broken by construction."
-      rm -f "${MIGRATE_LOG}"
-      exit 1
+    MIGRATE_EXIT=$?
+    tail -n 25 "${MIGRATE_LOG}"
+    if grep -qiE 'P1012|P1013|P1014|the URL must start with the protocol|provider .* does not match|Error validating' "${MIGRATE_LOG}"; then
+      echo "  ✗ FATAL: datasource/schema VALIDATION error — the deployment is broken by construction."
+    elif grep -qiE 'holds the migration lock' "${MIGRATE_LOG}"; then
+      echo "  ✗ FATAL: another deployment holds the migration lock — retry this build when it finishes."
+    elif grep -qiE 'P1001|P1002|P1003|timed out|ECONN' "${MIGRATE_LOG}"; then
+      echo "  ✗ FATAL: database connectivity failed during migrate deploy (the precheck passed; transient?)."
+    elif grep -qiE 'P3005|P3006|already exists' "${MIGRATE_LOG}"; then
+      echo "  ✗ FATAL: migration history does not match this database — migrate deploy cannot apply."
+      echo "  ✗ Follow the recovery runbook in docs/testing/PRODUCTION-DEPLOYMENT-RECOVERY.md:"
+      echo "  ✗ verify objects read-only, then baseline with 'prisma migrate resolve --applied'"
+      echo "  ✗ per VERIFIED migration — never blind-resolve, never db push, never drop."
     fi
-    echo "  ⚠ Migration step exited with code ${EXIT_CODE} (no validation error — likely the Supabase pooled-connection timeout)."
-    echo "  ⚠ Run manually with a direct DATABASE_URL:"
-    echo "  ⚠   DATABASE_URL='postgresql://...@db.PROJECT.supabase.co:5432/...' bunx prisma migrate deploy"
-    echo "  ⚠ Continuing build — migration SQL is idempotent and the columns were applied to production."
+    echo "  ✗ Migration failure (exit ${MIGRATE_EXIT}) — the build is NOT continuing (2026-12-12 policy)."
+    rm -f "${MIGRATE_LOG}"
+    exit 1
   fi
   rm -f "${MIGRATE_LOG}"
 
@@ -277,6 +335,27 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
   done
   if [ "$CUSTOMER_SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not create customer-account tables — customer Google sign-in will fail until they exist."
+  fi
+
+  # CustomerResetToken (AUTH-1, 2026-12-12 recovery): migration
+  # 20261212000000 shipped with NO ensure script and NO working apply path
+  # (migrate deploy P1001 on the IPv6-only direct host; db push refusing on
+  # the Order drift) — the table was silently missing in production and the
+  # customer forgot-password INSERT failed into a swallowed catch. This
+  # closes that hole; verify-auth-schema.mjs now also hard-fails without it.
+  echo "→ Ensuring CustomerResetToken table (idempotent SQL)..."
+  CRT_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-customer-reset-token.sql 2>&1 | tail -20; then
+      echo "  ✓ CustomerResetToken table present (attempt ${ATTEMPT})"
+      CRT_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ CustomerResetToken ensure attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
+  done
+  if [ "$CRT_SQL_OK" -ne 1 ]; then
+    echo "  ⚠ Could not create CustomerResetToken — the customer password-reset flow will fail until it exists."
   fi
 
   # Surgical refund + payment-idempotency table/index creation (Feature 4 —
@@ -417,37 +496,18 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
     backoff_sleep "${ATTEMPT}"
   done
   if [ "$ORDER_SQL_OK" -ne 1 ]; then
-    echo "  ⚠ Could not ensure the Order unique index — db push will keep reporting drift."
+    echo "  ⚠ Could not ensure the Order unique index — schema convergence may be incomplete (migrate deploy + ensure scripts carry it)."
   fi
 
-  # Schema sync (db push) — this project manages its schema via
-  # prisma/schema.prisma + db push (CI + local do the same). Without this,
-  # NEW tables (e.g. the DB-backed UploadSession/UploadChunk registry that
-  # fixed production uploads) would never reach the production database,
-  # because there is no migrations/ directory for migrate deploy to apply.
-  # No --accept-data-loss: if drift ever requires destructive changes the
-  # build logs it loudly instead of silently destroying data. NOTE: a
-  # refusal due to data-loss warnings (e.g. the Order.customerToken unique
-  # constraint drift) does NOT affect the upload tables — they were created
-  # by the surgical SQL above.
-  echo "→ Syncing Prisma schema (db push, additive, up to 3 attempts)..."
-  PUSH_OK=0
-  for ATTEMPT in 1 2 3; do
-    # Same bounded connection as migrate deploy above (see comment there).
-    if timeout 60 env DATABASE_URL="$(with_connection_limit "$BUILD_DB_URL" 2)" bunx prisma db push --skip-generate 2>&1 | tail -6; then
-      echo "  ✓ Schema in sync (attempt ${ATTEMPT})"
-      PUSH_OK=1
-      break
-    fi
-    echo "  ⚠ db push attempt ${ATTEMPT} failed (data-loss refusal or connection issue) — retrying with backoff..."
-    backoff_sleep "${ATTEMPT}"
-  done
-  if [ "$PUSH_OK" -ne 1 ]; then
-    echo "  ⚠ db push skipped — residual drift (see the warnings above; the ensure"
-    echo "  ⚠ scripts already applied the runtime schema, so this is non-fatal)."
-    echo "  ⚠ Fix separately with a DIRECT (non-pooled) DATABASE_URL if it persists:"
-    echo "  ⚠   DATABASE_URL='postgresql://...@db.PROJECT.supabase.co:5432/postgres' bunx prisma db push"
-  fi
+  # Schema sync (2026-12-12 policy): `prisma db push` is REMOVED from
+  # production builds. Migrations are the contract (the guarded mandatory
+  # migrate deploy in step 2b above); db push on production is a shortcut
+  # that applies changes OUTSIDE migration history — exactly how the
+  # Dec-4→12 drift accumulated (db push refused on the Order.customerToken
+  # unique-index drift, so it applied nothing, while the ensure scripts
+  # applied everything without recording it in _prisma_migrations).
+  # Local/CI dev keeps db push via package.json (db:push) against
+  # disposable databases only.
 
   # ── AUTH-SCHEMA VERIFICATION GATE (2026-12-05 incident) ──
   # HARD FAIL: re-check the auth-path schema INDEPENDENTLY of the steps
@@ -457,20 +517,20 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
   # last line of defence — it exits 1 (fails the build) on any missing
   # object, even if an ensure step above wrongly reported success.
   echo "→ Verifying auth-path schema (HARD GATE)..."
-  # verify-auth-schema.mjs exits 75 when the database is unreachable
-  # (both DIRECT and pooled URLs failed). That is a connectivity failure,
-  # not a missing-schema verdict — the schema was applied by previous
-  # deploys and the gate simply cannot re-verify it. Treat as non-fatal.
+  # verify-auth-schema.mjs exits 75 when the database is unreachable.
+  # 2026-12-12 policy: that is FATAL too — the db-ready precheck already
+  # proved reachability minutes earlier, so a 75 here is a transient blip,
+  # and a build that cannot VERIFY the auth schema must never succeed.
   # Exit 1 = schema genuinely missing = HARD FAIL.
   VERIFY_EXIT=0
   timeout 90 bun scripts/verify-auth-schema.mjs 2>&1 | tail -20 || VERIFY_EXIT=$?
   if [ "$VERIFY_EXIT" -eq 0 ]; then
     echo "  ✓ auth-path schema verified"
   elif [ "$VERIFY_EXIT" -eq 75 ]; then
-    echo "  ⚠ auth-path schema verification SKIPPED — database unreachable from the build machine."
-    echo "  ⚠ Cannot verify the schema, but it was applied by previous deploys (idempotent SQL)."
-    echo "  ⚠ Continuing the build — if this is a new/empty database, login will 500 and you must"
-    echo "  ⚠ run the ensure SQL manually with a reachable DATABASE_URL before redeploying."
+    echo "  ✗ FATAL: auth-path schema verification could not run — database unreachable."
+    echo "  ✗ The db-ready precheck passed minutes earlier, so this is a transient blip; a build"
+    echo "  ✗ that cannot VERIFY the auth schema must never report success. Retry the deployment."
+    exit 1
   else
     echo "  ✗ FATAL: auth-path schema verification FAILED (exit ${VERIFY_EXIT}) — refusing to deploy broken auth."
     exit 1

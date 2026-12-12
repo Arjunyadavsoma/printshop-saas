@@ -14,7 +14,7 @@
  * "Build succeeded" must never again mean "auth is broken in production".
  *
  * What is checked (the minimum for login + session refresh + logout +
- * admin MFA + support ticketing):
+ * admin MFA + support ticketing + the consumer identity space):
  *   1. User."isAdmin", User."adminPermissions", User."isSuperAdmin" columns
  *      — queried by EVERY login (SELECT of all model columns) and by
  *        withAuth on every authenticated request.
@@ -27,6 +27,13 @@
  *      every admin login 500s (Prisma P2021).
  *   4. The "SupportTicket" table — written by every /contact submission
  *      and read by the status-check endpoint.
+ *   5. (2026-12-12 recovery) CustomerAccount."passwordHash" + the
+ *      "CustomerAccount" and "CustomerResetToken" tables — the consumer
+ *      email+password and forgot/reset paths. The 3b0537f deployment
+ *      shipped AUTH-1 with CustomerResetToken silently missing: the
+ *      forgot-password INSERT failed into a swallowed catch and the UI
+ *      claimed "sent" while no email could ever go out. A build that
+ *      cannot prove these objects exist must never look green.
  *
  * Usage: bun scripts/verify-auth-schema.mjs
  *   exits 0  = schema present.
@@ -58,10 +65,11 @@ if (!hasDbUrl) {
 // tries DIRECT_DATABASE_URL first and falls back to the pooled
 // DATABASE_URL when the direct endpoint is unreachable (Supabase's
 // direct host is IPv6-only and refuses connections from the Vercel
-// builder). If BOTH are unreachable, exit 75 so the shell script treats
-// it as a connectivity failure (non-fatal — the schema was applied by
-// previous deploys) rather than a schema failure (exit 1 — fatal). A
-// successful connection that finds missing schema still exits 1.
+// builder). Exit 75 = "cannot verify". 2026-12-12 policy: vercel-build.sh
+// now treats 75 as FATAL too — the db-ready precheck proved reachability
+// minutes earlier, so a build that cannot VERIFY the auth schema must
+// never report success. A successful connection that finds missing
+// schema still exits 1.
 
 const missing = [];
 
@@ -73,9 +81,9 @@ try {
     `  ⚠ verify-auth-schema: database unreachable: ${err instanceof Error ? err.message : String(err)}`,
   );
   console.error('  ⚠ Cannot verify the auth schema — the build machine cannot connect to the database.');
-  console.error('  ⚠ The schema was applied by previous successful deploys (idempotent SQL).');
-  console.error('  ⚠ Continuing the build — if this is a new/empty database, login will 500 and you must');
-  console.error('  ⚠ run the ensure SQL manually with a reachable DATABASE_URL before redeploying.');
+  console.error('  ⚠ 2026-12-12 policy: vercel-build.sh now treats this (exit 75) as FATAL —');
+  console.error('  ⚠ the db-ready precheck proved reachability minutes earlier, so a build that cannot');
+  console.error('  ⚠ VERIFY the auth schema must never report success. Retry the deployment.');
   process.exit(75);
 }
 
@@ -92,16 +100,35 @@ try {
     if (!present.has(col)) missing.push(`User."${col}"`);
   }
 
+  // 1b. CustomerAccount.passwordHash (2026-12-12 recovery): the customer
+  //     email+password sign-in path SELECTs/UPDATEs this column on every
+  //     login and password reset — migration 20261207180000 had no ensure
+  //     coverage; this gate now proves the column exists.
+  const custColumns = await client.query(`
+    SELECT column_name
+    FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'CustomerAccount'
+      AND column_name IN ('passwordHash')
+  `);
+  const custPresent = new Set(custColumns.rows.map((r) => r.column_name));
+  if (!custPresent.has('passwordHash')) missing.push('CustomerAccount."passwordHash"');
+
   // 2. The RefreshToken rotation table + the four admin-auth tables +
   //    SupportTicket — all required by the login + admin MFA + support
   //    submission paths. A missing table means Prisma P2021 at runtime.
+  //    CustomerAccount backs the consumer identity space (email+password and
+  //    Google/Clerk sign-in); CustomerResetToken backs the customer
+  //    forgot/reset flow (AUTH-1) — its absence made the production
+  //    forgot-password silently swallow the INSERT failure ("sent":true
+  //    with no email), which is exactly what this gate exists to prevent.
   const tables = await client.query(`
     SELECT table_name
     FROM information_schema.tables
     WHERE table_schema = 'public' AND table_name IN (
       'RefreshToken',
       'AdminMfa', 'AdminBackupCode', 'AdminAuthChallenge', 'AdminSession',
-      'SupportTicket'
+      'SupportTicket',
+      'CustomerAccount', 'CustomerResetToken'
     )
   `);
   const presentTables = new Set(tables.rows.map((r) => r.table_name));
@@ -109,6 +136,7 @@ try {
     'RefreshToken',
     'AdminMfa', 'AdminBackupCode', 'AdminAuthChallenge', 'AdminSession',
     'SupportTicket',
+    'CustomerAccount', 'CustomerResetToken',
   ]) {
     if (!presentTables.has(t)) missing.push(`table "${t}"`);
   }
@@ -134,5 +162,5 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-console.log('  ✓ verify-auth-schema: auth-path schema verified (User admin columns + RefreshToken + AdminMfa/BackupCode/AuthChallenge/Session + SupportTicket)');
+console.log('  ✓ verify-auth-schema: auth-path schema verified (User admin columns + CustomerAccount.passwordHash + RefreshToken + AdminMfa/BackupCode/AuthChallenge/Session + SupportTicket + CustomerAccount + CustomerResetToken)');
 process.exit(0);
