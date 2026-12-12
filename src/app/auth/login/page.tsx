@@ -44,7 +44,6 @@ export default function AuthLoginPage() {
   const api = useApiClient();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [remember, setRemember] = useState(true);
   const [showError, setShowError] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -148,16 +147,17 @@ export default function AuthLoginPage() {
           error={fieldErrors.password ?? null}
         />
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '2px 0' }}>
-          <label className="au-check" style={{ padding: 0 }}>
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(e) => setRemember(e.target.checked)}
-            />
-            <span>Remember me</span>
-          </label>
-          <Link href="/shop/forgot-password" className="au-link">Forgot password?</Link>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 12, padding: '2px 0' }}>
+          {/* The "Remember me" checkbox was removed: its state was never
+              read by submit() — a non-functional control is a UI lie.
+              Sessions persist via the stored refresh token either way. */}
+          {/* AUTH-1 fix: consumers reset via the CUSTOMER flow
+              (/auth/forgot-password → CustomerAccount + CustomerResetToken).
+              The old link pointed at /shop/forgot-password, which only
+              resets shopkeeper (User-table) passwords — a customer's email
+              never matched there, and the anti-enumeration response meant
+              the UI claimed a link was sent while nothing ever arrived. */}
+          <Link href="/auth/forgot-password" className="au-link">Forgot password?</Link>
         </div>
 
         <PrimaryAuthButton loading={submitting}>

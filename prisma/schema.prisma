@@ -286,8 +286,34 @@ model CustomerAccount {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
   orders        Order[]
+  resetTokens   CustomerResetToken[]
 
   @@index([clerkId])
+}
+
+// ─── Customer password reset tokens ────────────────────────────────────
+// The CustomerAccount twin of PasswordResetToken (below). A separate table
+// — NOT a discriminator column on PasswordResetToken — because that table's
+// userId is an FK to User (shopkeepers); storing a CustomerAccount id there
+// would violate the FK, and weakening the FK to accommodate both tables
+// would trade a hard integrity guarantee for a soft one.
+//
+// Same contract as PasswordResetToken: single-use, 15-minute TTL, SHA-256
+// hash only (plaintext never persisted), token-stockpiling prevention,
+// anti-enumeration on the request route. A reset here updates
+// CustomerAccount.passwordHash ONLY and revokes the customer's refresh
+// tokens — it can never touch a shopkeeper User row.
+model CustomerResetToken {
+  id         String          @id @default(uuid())
+  customerId String
+  tokenHash  String          @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime        @default(now())
+  customer   CustomerAccount @relation(fields: [customerId], references: [id])
+
+  @@index([customerId])
+  @@index([expiresAt])
 }
 
 // ─── Password reset tokens (H16) ───────────────────────────────────────
