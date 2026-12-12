@@ -358,6 +358,26 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
     echo "  ⚠ Could not create CustomerResetToken — the customer password-reset flow will fail until it exists."
   fi
 
+  # PriceRule slabs repair (2026-12-12 recovery): the register API seeded
+  # slabs as JSON.stringify strings into the jsonb column — double-encoded,
+  # so the public shop page rendered "from ₹NaN/page" and the quote engine
+  # fell back to ruleMissing for every API-registered shop. The register
+  # route now writes object arrays; this repairs the rows already written.
+  echo "→ Repairing double-encoded PriceRule slabs (idempotent SQL)..."
+  SLABS_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-price-rule-slabs.sql 2>&1 | tail -20; then
+      echo "  ✓ PriceRule slabs repaired/verified (attempt ${ATTEMPT})"
+      SLABS_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ PriceRule slabs repair attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
+  done
+  if [ "$SLABS_SQL_OK" -ne 1 ]; then
+    echo "  ⚠ Could not repair PriceRule slabs — API-registered shops keep showing ₹NaN until it runs."
+  fi
+
   # Surgical refund + payment-idempotency table/index creation (Feature 4 —
   # Checkout & Payments): the Refund model, partial unique on Payment.utr,
   # partial unique on Payment(orderId,method) for active statuses, and

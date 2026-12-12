@@ -329,7 +329,7 @@ async function createShopForOwner(
         paperType: 'PLAIN',
         colorMode: r.colorMode,
         sides: r.sides,
-        slabs: JSON.stringify([{ minPages: 1, perPagePaise: r.perPagePaise }]),
+        slabs: [{ minPages: 1, perPagePaise: r.perPagePaise }], // object array — NOT JSON.stringify: the column is Prisma Json (jsonb); a pre-stringified string is stored as a JSON *string* (double-encoded) and every reader (pricing board, quote engine's rule.slabs[0]) then sees a string — the 2026-12-12 production NaN/"ruleMissing" defect. Matches the seed's object-array form exactly.
         active: true,
         effectiveFrom: now,
         createdAt: now,
@@ -638,7 +638,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           paperType: 'PLAIN',
           colorMode: r.colorMode,
           sides: r.sides,
-          slabs: JSON.stringify([{ minPages: 1, perPagePaise: r.perPagePaise }]),
+          slabs: [{ minPages: 1, perPagePaise: r.perPagePaise }], // object array — NOT JSON.stringify: the column is Prisma Json (jsonb); a pre-stringified string is stored as a JSON *string* (double-encoded) and every reader (pricing board, quote engine's rule.slabs[0]) then sees a string — the 2026-12-12 production NaN/"ruleMissing" defect. Matches the seed's object-array form exactly.
           active: true,
           effectiveFrom: now,
           createdAt: now,
