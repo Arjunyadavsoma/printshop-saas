@@ -40,6 +40,9 @@ export type ShopRow = {
   timezone: string | null; logoUrl: string | null; servicesJson: string | null;
   fullAddress: string | null; city: string | null; state: string | null;
   pincode: string | null; description: string | null;
+  // Sprint 6: geo for LocalBusiness JSON-LD — optional (pre-location rows).
+  latitude?: number | null;
+  longitude?: number | null;
   // P0-1: present after the test-flag column lands; older rows lack it.
   isTest?: boolean | null;
 };
