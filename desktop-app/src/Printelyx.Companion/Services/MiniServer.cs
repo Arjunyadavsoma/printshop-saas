@@ -17,23 +17,27 @@ public sealed record JobStats(
     int TodayFailed,
     int TotalPrinted,
     int TotalFailed,
+    int TotalUncertain,
     double SuccessRate,
     DateTime? LastFinishedUtc)
 {
     public static JobStats Compute(IReadOnlyList<JobHistoryEntry> entries)
     {
         var today = DateTime.UtcNow.Date;
-        int todayPrinted = 0, todayFailed = 0, totalPrinted = 0, totalFailed = 0;
+        int todayPrinted = 0, todayFailed = 0, totalPrinted = 0, totalFailed = 0, totalUncertain = 0;
         DateTime? last = null;
         foreach (var e in entries)
         {
             if (e.Outcome == "succeeded") { totalPrinted++; if (e.FinishedAtUtc.Date == today) todayPrinted++; }
-            else { totalFailed++; if (e.FinishedAtUtc.Date == today) todayFailed++; }
+            else if (e.Outcome == "failed") { totalFailed++; if (e.FinishedAtUtc.Date == today) todayFailed++; }
+            else { totalUncertain++; }
             if (last is null || e.FinishedAtUtc > last) last = e.FinishedAtUtc;
         }
-        var total = totalPrinted + totalFailed;
-        var rate = total == 0 ? 100.0 : Math.Round(totalPrinted * 100.0 / total, 1);
-        return new JobStats(todayPrinted, todayFailed, totalPrinted, totalFailed, rate, last);
+        // Uncertain jobs are undecided: they count in neither bucket (nor in
+        // the success-rate denominator) until the operator resolves them.
+        var decided = totalPrinted + totalFailed;
+        var rate = decided == 0 ? 100.0 : Math.Round(totalPrinted * 100.0 / decided, 1);
+        return new JobStats(todayPrinted, todayFailed, totalPrinted, totalFailed, totalUncertain, rate, last);
     }
 }
 
@@ -292,6 +296,7 @@ public sealed class MiniServer : IDisposable
                 todayFailed = stats.TodayFailed,
                 totalPrinted = stats.TotalPrinted,
                 totalFailed = stats.TotalFailed,
+                uncertain = stats.TotalUncertain,
                 successRate = stats.SuccessRate,
                 lastFinishedAt = stats.LastFinishedUtc,
             },

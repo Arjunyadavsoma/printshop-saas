@@ -4,8 +4,8 @@ Two production-ready React Native (Expo + TypeScript) Android applications that 
 
 | App | Package | Bundle ID | Identity | Audience |
 |-----|---------|-----------|----------|----------|
-| **Printelyx** (Consumer) | `@printelyx/consumer` | `cc.printelyx.consumer` | Blue + white | Customers who need printing |
-| **Printelyx Business** (Shopkeeper) | `@printelyx/shopkeeper` | `cc.printelyx.shopkeeper` | Steel-blue (#334E68) + violet (#5B4BC4) | Printing shop owners |
+| **Printelyx** (Consumer) | `@printelyx/consumer` | `in.printelyx.app` | Blue + white | Customers who need printing |
+| **Printelyx Business** (Shopkeeper) | `@printelyx/shopkeeper` | `in.printelyx.shop` | Steel-blue (#334E68) + violet (#5B4BC4) | Printing shop owners |
 
 Both apps share one backend, one database schema, and one set of API contracts — they differ only in which routes they call and which identity table they authenticate against.
 

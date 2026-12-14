@@ -1684,3 +1684,47 @@ model SupportTicket {
   @@index([status, createdAt])
   @@index([email, createdAt])
 }
+
+/// FCM push tokens from the mobile apps (app-release program, Task 2-b).
+/// Registered via POST /api/v1/devices/push-token by the Android consumer
+/// app and the Android shopkeeper app whenever the FCM SDK mints or rotates
+/// a registration token, so the backend can fan out push notifications to
+/// the right installs later.
+///
+/// Deliberately loose — NO foreign keys — because the same table serves BOTH
+/// identity systems: a customer JWT records userId=CustomerAccount.id,
+/// shopId=null, role='customer', while a shop-side JWT records
+/// userId=User.id, shopId=Shop.id, role='owner'|'staff'|'admin'. An FK to
+/// either table would make the other identity impossible to record.
+///
+/// The token is the upsert key (UNIQUE): re-registration of the same token
+/// (app update, re-login, role switch on the same install) updates
+/// appVersion/userId/shopId/role/lastSeenAt in place. lastSeenAt doubles as
+/// the registration heartbeat for a future stale-token sweep — FCM rotates
+/// tokens, and an install that has not re-registered is gone.
+model PushToken {
+  id          String   @id @default(uuid())
+  /// FCM registration token (the credential FCM fan-out needs, ~152-176 chars).
+  token       String   @unique
+  /// android | ios | web — the push platform of the install.
+  platform    String
+  /// consumer | shopkeeper — which of the two Android apps registered.
+  app         String
+  /// App-reported version, e.g. "1.2.0" (null when the old client omits it).
+  appVersion  String?
+  /// Client-reported device label (max 120), e.g. "Redmi Note 12".
+  deviceName  String?
+  /// CustomerAccount.id for consumer registrations, User.id for shopkeeper ones.
+  userId      String?
+  /// The shop when a shopkeeper app registers; null for the consumer app.
+  shopId      String?
+  /// 'customer' for the consumer app; the UserRole for shop-side JWTs.
+  role        String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  /// Bumped on every registration (heartbeat for stale-token sweeps).
+  lastSeenAt  DateTime @default(now())
+
+  @@index([shopId])
+  @@index([userId])
+}

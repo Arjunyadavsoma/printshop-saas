@@ -46,6 +46,13 @@ public sealed class AppConfig
     /// <summary>When true the agent does not dispatch new jobs (remote pause or local pause).</summary>
     public bool Paused { get; set; }
 
+    /// <summary>
+    /// UTC timestamp of the last SUCCESSFUL heartbeat, persisted so the
+    /// offline banner can honestly say "Last connected HH:MM" even across a
+    /// crash or a long outage. Written by MainViewModel on heartbeat results.
+    /// </summary>
+    public DateTime? LastOnlineUtc { get; set; }
+
     // ── Local storage / mini server (PC-first delivery) ──
 
     /// <summary>Size cap for %APPDATA%\Printelyx\storage (oldest printed files evicted first).</summary>
@@ -61,7 +68,7 @@ public sealed class AppConfig
     /// Needs a URLACL (netsh) or an elevated run; degrades to localhost when denied.</summary>
     public bool EnableLanAccess { get; set; }
 
-    public string Version { get; set; } = "1.0.0";
+    public string Version { get; set; } = "1.1.0";
 }
 
 /// <summary>One entry of the persisted job history (history.json).</summary>
@@ -73,7 +80,7 @@ public sealed class JobHistoryEntry
 
     public string Status { get; set; } = "completed";
 
-    /// <summary>succeeded | failed</summary>
+    /// <summary>succeeded | failed | uncertain</summary>
     public string Outcome { get; set; } = "succeeded";
 
     public int Copies { get; set; } = 1;
@@ -81,6 +88,17 @@ public sealed class JobHistoryEntry
     public string ColorMode { get; set; } = "bw";
 
     public bool Duplex { get; set; }
+
+    /// <summary>"Long" | "Short" — the duplex flip direction actually printed (null on legacy entries).</summary>
+    public string? DuplexEdge { get; set; }
+
+    /// <summary>
+    /// Operator resolution of an "uncertain" outcome: null = unresolved,
+    /// "yes" = printed fully, "no" = did not print, "partial" = partially
+    /// printed (customer may need a reprint). Set from the History page; the
+    /// resolution buttons disappear once this is non-null.
+    /// </summary>
+    public string? Resolution { get; set; }
 
     public string? TaskKind { get; set; }
 
@@ -103,4 +121,20 @@ public sealed class JobHistoryEntry
 
     /// <summary>Local storage copy kept on this PC (null when the write failed and a temp file was used).</summary>
     public string? StoragePath { get; set; }
+
+    /// <summary>Pill text for the History row ("Duplex" / "Duplex · short edge"); empty when single-sided.</summary>
+    [JsonIgnore]
+    public string DuplexLabel => Duplex
+        ? (string.Equals(DuplexEdge, "Short", StringComparison.OrdinalIgnoreCase) ? "Duplex · short edge" : "Duplex")
+        : string.Empty;
+
+    /// <summary>Human text of the operator's resolution of an uncertain outcome; empty while unresolved.</summary>
+    [JsonIgnore]
+    public string ResolutionLabel => Resolution switch
+    {
+        "yes" => "Resolved — printed fully",
+        "no" => "Resolved — did not print",
+        "partial" => "Resolved — partially printed",
+        _ => string.Empty,
+    };
 }

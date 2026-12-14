@@ -22,6 +22,9 @@ public sealed class PendingJob
 
     [JsonPropertyName("duplex")] public bool Duplex { get; set; }
 
+    /// <summary>Planner duplex-edge hint ("long" | "short"); null on legacy jobs — the companion then defaults to long-edge when duplex is on.</summary>
+    [JsonPropertyName("duplexEdge")] public string? DuplexEdge { get; set; }
+
     [JsonPropertyName("paperSize")] public string PaperSize { get; set; } = "a4";
 
     [JsonPropertyName("pageRange")] public string? PageRange { get; set; }
@@ -51,6 +54,9 @@ public sealed class TaskInfo
     [JsonPropertyName("colorMode")] public string? ColorMode { get; set; }
 
     [JsonPropertyName("duplex")] public bool? Duplex { get; set; }
+
+    /// <summary>Planner duplex-edge hint ("long" | "short"); null on legacy tasks — long-edge is the default when duplex is on.</summary>
+    [JsonPropertyName("duplexEdge")] public string? DuplexEdge { get; set; }
 
     [JsonPropertyName("paperSize")] public string? PaperSize { get; set; }
 

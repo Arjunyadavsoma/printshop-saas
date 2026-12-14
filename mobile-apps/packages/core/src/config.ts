@@ -34,13 +34,18 @@ export const JWT_AUDIENCE = 'printshop-saas';
 export const APP_META = {
   consumer: {
     name: 'Printelyx',
-    bundleId: 'cc.printelyx.consumer',
+    // Android package (in.printelyx.app) — must stay in lockstep with
+    // apps/consumer/app.config.ts android.package; the QR deep links and
+    // intent filters registered there route to THIS app.
+    bundleId: 'in.printelyx.app',
     scheme: 'printelyx',
     role: 'customer' as const,
   },
   shopkeeper: {
     name: 'Printelyx Business',
-    bundleId: 'cc.printelyx.shopkeeper',
+    // Android package (in.printelyx.shop) — lockstep with
+    // apps/shopkeeper/app.config.ts android.package.
+    bundleId: 'in.printelyx.shop',
     scheme: 'printelyxbiz',
     role: 'owner' as const,
   },

@@ -164,11 +164,12 @@ public sealed class JobOrchestrator : IDisposable
                 job.Task?.Copies ?? job.Copies,
                 job.Task?.ColorMode ?? job.ColorMode,
                 job.Task?.Duplex ?? job.Duplex,
-                job.Task?.PaperSize ?? job.PaperSize);
+                job.Task?.PaperSize ?? job.PaperSize,
+                ResolveDuplexEdge(job));
 
             Log.Info($"job {Short(job.JobId)} claimed: {job.Filename}" +
                      (useTask ? $" [task {job.Task?.Kind ?? ""}{(!string.IsNullOrEmpty(job.Task?.SetLabel) ? $"/{job.Task.SetLabel}" : "")}]" : "") +
-                     $" ({settings.Copies}x {settings.ColorMode}{(settings.Duplex ? "/duplex" : "")})");
+                     $" ({settings.Copies}x {settings.ColorMode}{(settings.Duplex ? $"/duplex-{settings.DuplexEdge.ToString().ToLowerInvariant()}" : "")})");
             Raise(new OrchestratorEvent(OrchestratorEventKind.JobStarted, job.JobId, job.Filename));
 
             if (_config.Paused)
@@ -185,7 +186,7 @@ public sealed class JobOrchestrator : IDisposable
                 var (bytes, downloadError) = await DownloadAsync(downloadUrl, ct);
                 if (downloadError is not null)
                 {
-                    await FailAsync(job, downloadError, ct);
+                    await FailAsync(job, settings, downloadError, ct);
                     return;
                 }
 
@@ -196,7 +197,7 @@ public sealed class JobOrchestrator : IDisposable
                     var actual = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
                     if (!string.Equals(actual, expectedSha, StringComparison.OrdinalIgnoreCase))
                     {
-                        await FailAsync(job, $"checksum mismatch (expected {expectedSha[..Math.Min(12, expectedSha.Length)]}…)", ct);
+                        await FailAsync(job, settings, $"checksum mismatch (expected {expectedSha[..Math.Min(12, expectedSha.Length)]}…)", ct);
                         return;
                     }
                     Log.Info($"job {Short(job.JobId)} checksum verified ({actual[..12]}…)");
@@ -219,7 +220,16 @@ public sealed class JobOrchestrator : IDisposable
                 var result = await _printer.PrintPdfAsync(printPath, settings, _config.PrinterName, ct);
                 if (!result.Ok)
                 {
-                    await FailAsync(job, result.Error ?? "print failed", ct);
+                    if (PrintFailureIsAmbiguous(result))
+                    {
+                        // The physical outcome is UNKNOWN (spooler may still
+                        // drain, engine exit was soft): reporting "failed"
+                        // would be a lie the queue cannot undo — "uncertain"
+                        // defers the answer to the operator.
+                        await UncertainAsync(job, settings, result.Error ?? "print outcome could not be confirmed", ct);
+                        return;
+                    }
+                    await FailAsync(job, settings, result.Error ?? "print failed", ct);
                     return;
                 }
 
@@ -240,6 +250,7 @@ public sealed class JobOrchestrator : IDisposable
                     Copies = settings.Copies,
                     ColorMode = settings.ColorMode,
                     Duplex = settings.Duplex,
+                    DuplexEdge = settings.Duplex ? settings.DuplexEdge.ToString() : null,
                     TaskKind = job.Task?.Kind,
                     SetLabel = job.Task?.SetLabel,
                     PrinterName = result.PrinterName,
@@ -257,7 +268,7 @@ public sealed class JobOrchestrator : IDisposable
             catch (Exception ex)
             {
                 Log.Error($"job {Short(job.JobId)} failed", ex);
-                await FailAsync(job, ex.Message, ct);
+                await FailAsync(job, settings, ex.Message, ct);
             }
         }
         finally
@@ -266,7 +277,7 @@ public sealed class JobOrchestrator : IDisposable
         }
     }
 
-    private async Task FailAsync(PendingJob job, string error, CancellationToken ct)
+    private async Task FailAsync(PendingJob job, PrintSettings settings, string error, CancellationToken ct)
     {
         Log.Error($"job {Short(job.JobId)} failed: {error}");
         await TryReportFailed(job.JobId, error, ct);
@@ -276,9 +287,10 @@ public sealed class JobOrchestrator : IDisposable
             Filename = job.Filename,
             Outcome = "failed",
             Status = "failed",
-            Copies = job.Task?.Copies ?? job.Copies,
-            ColorMode = job.Task?.ColorMode ?? job.ColorMode,
-            Duplex = job.Task?.Duplex ?? job.Duplex,
+            Copies = settings.Copies,
+            ColorMode = settings.ColorMode,
+            Duplex = settings.Duplex,
+            DuplexEdge = settings.Duplex ? settings.DuplexEdge.ToString() : null,
             TaskKind = job.Task?.Kind,
             SetLabel = job.Task?.SetLabel,
             Error = error,
@@ -294,10 +306,82 @@ public sealed class JobOrchestrator : IDisposable
         Raise(new OrchestratorEvent(OrchestratorEventKind.JobFailed, job.JobId, job.Filename, error));
     }
 
+    // ── Uncertain outcomes (print not confirmed) ─────────────────────────
+
+    /// <summary>
+    /// Honest ambiguity triggers: the spooler watchdog timed out (the job
+    /// may still drain and print after we stopped watching), SumatraPDF
+    /// exited with a code that does not definitively say "nothing printed",
+    /// or the error text itself names the spooler/timeout. In those states
+    /// "failed" would be a guess — "uncertain" asks the operator instead.
+    /// </summary>
+    private static bool PrintFailureIsAmbiguous(PrintResult result)
+    {
+        if (result.Uncertain) return true;
+        var text = result.Error ?? string.Empty;
+        return text.Contains("spooler", StringComparison.OrdinalIgnoreCase) ||
+               text.Contains("timeout", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task UncertainAsync(PendingJob job, PrintSettings settings, string error, CancellationToken ct)
+    {
+        Log.Warn($"job {Short(job.JobId)} uncertain: {error}");
+        var reported = await _api.ReportUncertainAsync(job.JobId, error, ct);
+        if (!reported) await PersistPendingReportAsync(job.JobId, "uncertain", _config.PrinterName, error);
+        _history.Add(new JobHistoryEntry
+        {
+            JobId = job.JobId,
+            Filename = job.Filename,
+            Outcome = "uncertain",
+            Status = "uncertain",
+            Copies = settings.Copies,
+            ColorMode = settings.ColorMode,
+            Duplex = settings.Duplex,
+            DuplexEdge = settings.Duplex ? settings.DuplexEdge.ToString() : null,
+            TaskKind = job.Task?.Kind,
+            SetLabel = job.Task?.SetLabel,
+            Error = error,
+            FinishedAtUtc = DateTime.UtcNow,
+            DownloadUrl = job.DownloadUrl,
+            TaskDownloadUrl = job.TaskDownloadUrl,
+            TaskPdfSha256 = job.TaskPdfSha256,
+            PdfSha256 = job.PdfSha256,
+            // The file may have printed: it stays in local storage, never
+            // evicted, until the operator resolves the outcome.
+            StoragePath = _storage.GetFilePath(job.JobId),
+        });
+        Raise(new OrchestratorEvent(OrchestratorEventKind.JobUncertain, job.JobId, job.Filename, error));
+    }
+
     private async Task TryReportFailed(string jobId, string error, CancellationToken ct)
     {
         var reported = await _api.ReportFailedAsync(jobId, error, ct);
         if (!reported) await PersistPendingReportAsync(jobId, "failed", null, error);
+    }
+
+    // ── Duplex edge resolution ────────────────────────────────────────────
+
+    /// <summary>
+    /// Effective duplex edge for a job: the planner's task hint wins, then
+    /// the job-level hint, else Long when duplex is on (the Windows/spooler
+    /// historical default) and None when it is off.
+    /// </summary>
+    private static DuplexEdge ResolveDuplexEdge(PendingJob job)
+    {
+        var duplex = job.Task?.Duplex ?? job.Duplex;
+        if (!duplex) return DuplexEdge.None;
+        var hint = job.Task?.DuplexEdge ?? job.DuplexEdge;
+        return ParseDuplexEdge(hint);
+    }
+
+    private static DuplexEdge ParseDuplexEdge(string? hint)
+    {
+        if (string.IsNullOrWhiteSpace(hint)) return DuplexEdge.Long;
+        return hint.Trim().ToLowerInvariant() switch
+        {
+            "short" or "shortedge" or "duplexshort" or "flipshort" => DuplexEdge.Short,
+            _ => DuplexEdge.Long,
+        };
     }
 
     // ── Device commands ─────────────────────────────────────────────────
@@ -384,6 +468,53 @@ public sealed class JobOrchestrator : IDisposable
             var list = ReadPendingReports();
             list.RemoveAll(r => r.JobId == jobId);
             list.Add(new PendingReport { JobId = jobId, Status = status, PrinterName = printerName, Error = error });
+            await WritePendingReportsAsync(list);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("could not persist pending report", ex);
+        }
+    }
+
+    /// <summary>
+    /// Best-effort one-shot replay of reports lost to a crash or offline
+    /// window. Runs at startup (MainViewModel.Start). An entry that fails to
+    /// deliver again stays in the file for the next start — only entries the
+    /// server actually accepted are dropped. "uncertain" replays as
+    /// uncertain: the operator resolves it from History exactly like a live
+    /// uncertain outcome.
+    /// </summary>
+    public async Task ReplayPendingReportsAsync(CancellationToken ct)
+    {
+        try
+        {
+            var list = ReadPendingReports();
+            if (list.Count == 0) return;
+            Log.Info($"replaying {list.Count} pending status report(s)");
+            var remaining = new List<PendingReport>();
+            foreach (var r in list)
+            {
+                var ok = r.Status switch
+                {
+                    "completed" => await _api.ReportCompletedAsync(r.JobId, r.PrinterName, ct),
+                    "uncertain" => await _api.ReportUncertainAsync(r.JobId, r.Error ?? "print outcome was ambiguous", ct),
+                    _ => await _api.ReportFailedAsync(r.JobId, r.Error ?? "unknown error", ct),
+                };
+                if (!ok) remaining.Add(r);
+            }
+            if (remaining.Count == 0) File.Delete(PendingReportPath);
+            else await WritePendingReportsAsync(remaining);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("pending report replay failed (will retry next start)", ex);
+        }
+    }
+
+    private async Task WritePendingReportsAsync(List<PendingReport> list)
+    {
+        try
+        {
             var dir = Path.GetDirectoryName(PendingReportPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             await File.WriteAllTextAsync(PendingReportPath,
@@ -392,29 +523,6 @@ public sealed class JobOrchestrator : IDisposable
         catch (Exception ex)
         {
             Log.Error("could not persist pending report", ex);
-        }
-    }
-
-    /// <summary>Best-effort one-shot replay of reports lost to a crash or offline window.</summary>
-    public async Task ReplayPendingReportsAsync(CancellationToken ct)
-    {
-        try
-        {
-            var list = ReadPendingReports();
-            if (list.Count == 0) return;
-            Log.Info($"replaying {list.Count} pending status report(s)");
-            foreach (var r in list)
-            {
-                if (r.Status == "completed")
-                    await _api.ReportCompletedAsync(r.JobId, r.PrinterName, ct);
-                else
-                    await _api.ReportFailedAsync(r.JobId, r.Error ?? "unknown error", ct);
-            }
-            File.Delete(PendingReportPath);
-        }
-        catch (Exception ex)
-        {
-            Log.Error("pending report replay failed (will retry next start)", ex);
         }
     }
 
@@ -489,6 +597,8 @@ public enum OrchestratorEventKind
     JobStarted,
     JobCompleted,
     JobFailed,
+    /// <summary>Print outcome could not be confirmed — History shows a resolution row.</summary>
+    JobUncertain,
     PausedChanged,
     RefreshRequested,
 }

@@ -8,7 +8,11 @@ import { NotFoundError } from '@platform/core/errors';
 import { shopChannel } from '@platform/core/interfaces';
 
 const StatusSchema = z.object({
-  status: z.enum(['printing', 'completed', 'failed', 'needs_review']),
+  // 'uncertain' is the queue-v2 spelling of an unknown physical outcome
+  // (the lease-expiry sweep and the task state machine already use it);
+  // 'needs_review' is the PrintEXE PC-agent spelling. Both park the job for
+  // operator resolution — see the branch below.
+  status: z.enum(['printing', 'completed', 'failed', 'needs_review', 'uncertain']),
   lastError: z.string().max(500).optional(),
   printerName: z.string().max(200).optional(),
   // ── Mobile executor / queue v2 (additive; old clients keep working) ──
@@ -28,14 +32,22 @@ const StatusSchema = z.object({
 
 /**
  * POST /api/v1/agents/jobs/:id/status — device-token-authed. The agent reports
- * a status transition (queued→printing→completed|failed|needs_review). Enforces
- * the state machine; updates the PrintJob + File; publishes realtime events so
- * the dashboard updates live. First-claim-wins: a transition that isn't allowed
- * (e.g. an agent claiming a job another agent already claimed) returns 409.
+ * a status transition (queued→printing→completed|failed|needs_review|
+ * uncertain). Enforces the state machine; updates the PrintJob + File;
+ * publishes realtime events so the dashboard updates live. First-claim-wins:
+ * a transition that isn't allowed (e.g. an agent claiming a job another
+ * agent already claimed) returns 409.
  *
  * `needs_review` is reported by PrintEXE when a job was submitted to the
  * Windows spooler but its physical outcome could not be established (spooler
- * timeout, crash mid-print, ambiguous recovery). The job leaves the printable
+ * timeout, crash mid-print, ambiguous recovery). `uncertain` is the same
+ * semantic in the queue-v2 vocabulary (mobile executor, lease-expiry sweep,
+ * task state machine) — agents that report it are accepted and parked the
+ * same way; the status value is stored verbatim so the shop console's
+ * existing 'uncertain' surfaces (REVIEW_JOB_STATUSES on the dashboard, the
+ * queue's 'Needs you' label, POST /shops/me/jobs/:jobId/resolve which
+ * accepts both) render 'needs review' for it.
+ * The job leaves the printable
  * queue and waits for operator resolution on the website; the operator's
  * decision is reported back as `completed` or `failed`. This keeps the
  * dashboard honest: paper may or may not have come out — the backend never
@@ -104,7 +116,9 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
       if (updated.length === 0) {
         // Operator resolution path: a job parked in needs_review (uncertain
         // physical outcome) can be confirmed completed by the device after
-        // the operator marks it resolved locally.
+        // the operator marks it resolved locally. The same path applies to a
+        // job parked as 'uncertain' — the queue-v2 spelling of the same state
+        // (the website-side resolve endpoint accepts both spellings too).
         updated = await container.db.update(
           'printJob',
           { id, shopId, status: 'needs_review' },
@@ -112,31 +126,43 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
         );
       }
       if (updated.length === 0) {
-        return ok({ jobId: id, skipped: true, reason: `job is '${job.status}' — not in 'printing' or 'needs_review' state (duplicate ack or already completed)` });
+        updated = await container.db.update(
+          'printJob',
+          { id, shopId, status: 'uncertain' },
+          { status: 'completed', completedAt: now },
+        );
+      }
+      if (updated.length === 0) {
+        return ok({ jobId: id, skipped: true, reason: `job is '${job.status}' — not in 'printing', 'needs_review' or 'uncertain' state (duplicate ack or already completed)` });
       }
       await repos.files.update(job.fileId, { status: 'completed', printedAt: now });
       await publish(channel, 'job.completed', { jobId: id, fileId: job.fileId });
       await maybeMarkOrderReady(job.fileId, shopId, channel);
-    } else if (body.status === 'needs_review') {
-      // Uncertain physical outcome. Allowed from 'printing' (claimed but the
-      // spooler result could not be established) or from 'queued' (the device
-      // knows the paper state is unknown before a claim completes — e.g.
-      // crash recovery). Both transitions are conditional so a concurrent
-      // state change wins and we return skipped honestly.
+    } else if (body.status === 'needs_review' || body.status === 'uncertain') {
+      // Uncertain physical outcome (either spelling). Allowed from 'printing'
+      // (claimed but the spooler result could not be established) or from
+      // 'queued' (the device knows the paper state is unknown before a claim
+      // completes — e.g. crash recovery). Both transitions are conditional so
+      // a concurrent state change wins and we return skipped honestly.
+      // The stored status value is the reported one: 'needs_review' (PrintEXE
+      // vocabulary) and 'uncertain' (queue-v2 vocabulary — the lease-expiry
+      // sweep, the task state machine and the resolve endpoint already use
+      // it) are both terminal for the queue, never auto-retried, and both
+      // render through the shop console's 'needs review' surfaces.
       let updated = await container.db.update(
         'printJob',
         { id, shopId, status: 'printing' },
-        { status: 'needs_review', lastError: body.lastError ?? null },
+        { status: body.status, lastError: body.lastError ?? null },
       );
       if (updated.length === 0) {
         updated = await container.db.update(
           'printJob',
           { id, shopId, status: 'queued' },
-          { status: 'needs_review', lastError: body.lastError ?? null },
+          { status: body.status, lastError: body.lastError ?? null },
         );
       }
       if (updated.length === 0) {
-        return ok({ jobId: id, skipped: true, reason: `job is '${job.status}' — needs_review only applies to 'printing' or 'queued' jobs` });
+        return ok({ jobId: id, skipped: true, reason: `job is '${job.status}' — ${body.status} only applies to 'printing' or 'queued' jobs` });
       }
       // NOTE: the FILE's status is deliberately NOT changed here. The device
       // path previously wrote file.status='needs_review', which collides with
@@ -152,6 +178,17 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
         fileId: job.fileId,
         error: body.lastError,
       });
+      if (body.status === 'uncertain') {
+        // Also emit the queue-v2 spelling so consumers that distinguish the
+        // vocabularies observe it; existing dashboards listen to
+        // job.needs_review above and refresh identically (both states mean
+        // "outcome unknown — operator review").
+        await publish(channel, 'job.uncertain', {
+          jobId: id,
+          fileId: job.fileId,
+          error: body.lastError,
+        });
+      }
     } else if (body.status === 'failed') {
       // Increment the attempts counter on failure so retry logic can
       // track how many times a job has been attempted.

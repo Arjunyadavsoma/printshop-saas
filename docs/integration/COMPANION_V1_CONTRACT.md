@@ -1,6 +1,6 @@
 # PrintShop Companion API Contract v1
 
-**Version:** 1.3
+**Version:** 1.4
 **Status:** ACTIVE — single source of truth (SSOT)
 **Machine-readable artifact:** [`companion-v1.schema.json`](./companion-v1.schema.json) (generated from `src/lib/contracts/companion.ts` Zod schemas — do not edit by hand)
 **Last verified against code:** 2026-11-20 (commit `74188c4` + Phase 1) — every claim below was checked against the route handlers; drift found in v1.0 is fixed and marked in the changelog (§17).
@@ -439,7 +439,7 @@ Optional request fields (all additive — old clients keep working):
 - `ippJobId` (string ≤120) — IPP job id for cross-reference (stored on the audit log only)
 - `detail` (string ≤2000) — free-form diagnostics (audit log only)
 
-**Status values:** `printing`, `completed`, `failed`, `needs_review`
+**Status values:** `printing`, `completed`, `failed`, `needs_review`, `uncertain` (v1.4 — `uncertain` is the queue-v2 spelling of `needs_review`: same semantics, stored verbatim, so the shop console's existing `uncertain` surfaces render "needs review" for it)
 
 **Atomic claiming:** When `status = "printing"`, the server atomically updates `PrintJob WHERE id=? AND status='queued'`. If another device already claimed it, the response is:
 ```json
@@ -471,6 +471,8 @@ Duplicate `(taskId, attempt, status)` reports (when `attempt` is sent) are absor
 3. Publishes `job.failed` realtime event
 
 **Needs review:** When `status = "needs_review"` (the companion saw ambiguous evidence — e.g. crash mid-print, spooler result unverifiable), the server moves the job to `needs_review` and publishes `job.needs_review`; the shopkeeper resolves it manually from the dashboard.
+
+**Uncertain (v1.4):** When `status = "uncertain"` (queue-v2 agents reporting the same unknown-outcome condition), the server parks the job identically — conditional transition from `printing` or `queued` to the verbatim `uncertain` status, file status untouched, never auto-retried — and publishes `job.needs_review` plus the distinct `job.uncertain` event. The shop console's existing uncertain surfaces (the dashboard review panel, the queue's "Needs you" label, `POST /shops/me/jobs/:jobId/resolve`, which accepts both spellings) render it as needing review.
 
 ---
 
@@ -516,6 +518,7 @@ socket.on('auth-error', (data) => { /* data: { message: "invalid or expired toke
 | `job.completed` | `{ jobId, fileId }` | Agent status update |
 | `job.failed` | `{ jobId, fileId, error? }` | Agent status update |
 | `job.needs_review` | `{ jobId, fileId, ... }` | Agent reports ambiguous print evidence |
+| `job.uncertain` | `{ jobId, fileId, error? }` | Agent reports uncertain outcome (queue-v2 spelling; emitted alongside `job.needs_review`, v1.4) |
 | `order.paid` | `{ orderId, amountPaise }` | Payment webhook |
 | `order.ready` | `{ orderId }` | Auto-triggered when all files complete |
 | `agent.heartbeat` | `{ agentId }` | Heartbeat ping (also emitted on each `/agents/jobs/pending` poll) |
@@ -782,3 +785,8 @@ PrintEXE reads its backend settings from `appsettings.json`:
 - §8b NEW: `POST /api/v1/agents/config/ack` — the desired/reported printer-config acknowledgement loop (idempotent per (printerId, ackRev); `applied:false` retains the error, never clears the desired config)
 - §15b: the full shop-snapshot response additionally carries a `printers` array (desired-config reconciliation surface)
 - Registry: `configAckRequest`/`configAckResponse` schemas + the config/ack route added to `companion-v1.schema.json`
+
+**1.3 → 1.4 (app-release program):**
+- §10: `status = "uncertain"` accepted by `POST /api/v1/agents/jobs/:jobId/status` — the queue-v2 spelling of `needs_review` (same semantics: unknown physical outcome, parked for operator resolution from `printing` or `queued`, never auto-retried; a job parked as either spelling can also be confirmed `completed` by the device after local operator resolution). Stored verbatim so the shop console's existing `uncertain` surfaces (dashboard review panel, queue "Needs you" label, the resolve endpoint) render it
+- §12: `job.uncertain` event added (emitted alongside `job.needs_review` so existing dashboards keep refreshing; payload `{ jobId, fileId, error? }`)
+- Registry: `jobStatusRequest` enum extended; `job.uncertain` added to `socketEvents.server` in `companion-v1.schema.json`

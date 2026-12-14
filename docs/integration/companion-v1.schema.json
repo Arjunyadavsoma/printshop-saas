@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "contractVersion": "1.3",
+  "contractVersion": "1.4",
   "title": "PrintShop Companion API Contract v1",
   "$comment": "GENERATED FILE — do not edit by hand. Source: src/lib/contracts/companion.ts (saas repo). Regenerate with `bun scripts/contracts/gen-schema.ts`, then copy byte-identical into the PrintEXE repo at docs/contracts/companion-v1.schema.json. Human contract: docs/integration/COMPANION_V1_CONTRACT.md.",
   "definitions": {
@@ -1247,7 +1247,8 @@
             "printing",
             "completed",
             "failed",
-            "needs_review"
+            "needs_review",
+            "uncertain"
           ]
         },
         "lastError": {
@@ -2086,6 +2087,7 @@
       "job.completed",
       "job.failed",
       "job.needs_review",
+      "job.uncertain",
       "order:new",
       "order.paid",
       "order.ready",

@@ -80,10 +80,21 @@ jobs:
             customer management and shop analytics — against the live backend
             at https://printelyx.cc.cd.
 
-            **Package:** `cc.printelyx.shopkeeper`
+            **Package:** `in.printelyx.shop`
             **Version:** ${{ github.ref_name }}
             **Commit:** ${{ github.sha }}
             **Size:** ${{ env.APK_SIZE }}
+
+            ### New in v1.1.0
+            - **Pair a computer** — Devices tab mints a pairing ticket + QR that
+              the Windows PrintEXE app scans/enters to link the shop PC
+            - **Push notification wiring** — new-orders / payments / device-alert
+              channels (real Firebase config drops in later; local handling live)
+            - **Live dashboard sync** — snapshot cursor polling refreshes Today
+            - **Offline banner** — "You're offline — showing saved data"
+            - **Deep links** — printelyxbiz://order/<id> opens the order directly
+            - New package id `in.printelyx.shop` (fresh install; uninstall the old
+              cc.printelyx.shopkeeper build first)
 
             ### Install
             1. Download `printelyx-business.apk` below

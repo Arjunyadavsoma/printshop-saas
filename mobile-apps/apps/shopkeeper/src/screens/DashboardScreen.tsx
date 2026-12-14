@@ -2,7 +2,7 @@ import React from 'react';
 import { View, ScrollView, StyleSheet, RefreshControl, Text } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useApi, formatINR, formatINRCompact, relativeTime, type AnalyticsResponse, type ShopProfile, ORDER_STATUSES } from '@printelyx/core';
+import { useApi, useShopSync, formatINR, formatINRCompact, relativeTime, type AnalyticsResponse, type ShopProfile, ORDER_STATUSES } from '@printelyx/core';
 import { useTheme } from '../theme';
 import { Card, StatCard, SectionHeader, Loading, ErrorView, StatusBadge } from '../components';
 import type { RootStackParamList } from '../navigation/RootNavigator';
@@ -16,6 +16,16 @@ export function DashboardScreen() {
   const nav = useNavigation<Nav>();
   const analytics = useApi<AnalyticsResponse>('/shops/me/analytics', { intervalMs: 30000 });
   const shop = useApi<ShopProfile>('/shops/me');
+
+  // Snapshot sync (Phase 5): core's useShopSync polls the shop's change feed
+  // every 15s (cursor outbox → counts-probe fallback — see
+  // packages/core/src/sync.ts) and fires when something moved, so the
+  // dashboard refetches immediately instead of waiting out its own 30s
+  // poll. The refresh callback is stable (useApi's useCallback), so the
+  // sync loop mounts once.
+  useShopSync(() => {
+    void analytics.refresh();
+  });
 
   if (analytics.loading && !analytics.data) return <Loading label="Loading dashboard…" />;
   if (analytics.error && !analytics.data) return <ErrorView message={analytics.error} onRetry={analytics.refresh} />;

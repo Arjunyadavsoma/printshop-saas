@@ -19,6 +19,7 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     [ObservableProperty] private bool _isOnline;
     [ObservableProperty] private string _connectionText = "Connecting…";
+    [ObservableProperty] private string _offlineText = string.Empty;
     [ObservableProperty] private string _shopName = "Linked shop";
     [ObservableProperty] private string _agentName = "";
     [ObservableProperty] private string? _selectedPrinter;
@@ -63,10 +64,15 @@ public sealed partial class DashboardViewModel : ObservableObject
         new ConfigStore().Save(_config);
     }
 
-    public void SetConnection(bool online)
+    public void SetConnection(bool online, string? lastOnlineText = null)
     {
         IsOnline = online;
         ConnectionText = online ? "Connected to Printelyx" : "Reconnecting…";
+        // The banner text (not the card) carries the persisted last-online
+        // stamp so the shop can tell "down for 2 min" from "down since morning".
+        OfflineText = online
+            ? string.Empty
+            : $"Offline — can't reach Printelyx. Last connected {lastOnlineText ?? "unknown"}. Jobs stay queued in the cloud and print when the connection returns.";
     }
 
     public void SetPaused(bool paused) => IsPaused = paused;
@@ -89,8 +95,10 @@ public sealed partial class DashboardViewModel : ObservableObject
         foreach (var e in _history.Load())
         {
             if (e.FinishedAtUtc.Date != today) continue;
+            // "uncertain" is undecided — it counts in neither live bucket
+            // until the operator resolves it in History.
             if (e.Outcome == "succeeded") printed++;
-            else failed++;
+            else if (e.Outcome == "failed") failed++;
         }
         TodayPrinted = printed;
         TodayFailed = failed;

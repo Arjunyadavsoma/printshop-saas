@@ -8,13 +8,14 @@ using Printelyx.Companion.Services;
 
 namespace Printelyx.Companion.ViewModels;
 
-/// <summary>Settings page: API endpoint, printer, startup, notifications, unlink.</summary>
+/// <summary>Settings page: API endpoint, printer, startup, notifications, updates, unlink.</summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly AppConfig _config;
     private readonly ConfigStore _configStore;
     private readonly TokenStore _tokens;
     private readonly ApiClient _api;
+    private readonly UpdateChecker _updates;
 
     [ObservableProperty] private string _apiBaseUrl;
     [ObservableProperty] private bool _startWithWindows;
@@ -28,14 +29,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _lanPort;
     [ObservableProperty] private bool _enableLanAccess;
 
+    // ── Updates (fleet rollout state from UpdateChecker) ──
+    [ObservableProperty] private string _updateCurrentVersion = "—";
+    [ObservableProperty] private string _updateLatestVersion = "—";
+    [ObservableProperty] private string _updateMinimumVersion = "—";
+    [ObservableProperty] private string _updateStatusText = "Not checked yet.";
+    [ObservableProperty] private string _updateFeedback = string.Empty;
+    [ObservableProperty] private bool _updateIsOutdated;
+    [ObservableProperty] private bool _updateIsBelowMinimum;
+
     public string Version => _config.Version;
 
-    public SettingsViewModel(AppConfig config, ConfigStore configStore, TokenStore tokens, ApiClient api)
+    public SettingsViewModel(AppConfig config, ConfigStore configStore, TokenStore tokens, ApiClient api, UpdateChecker updates)
     {
         _config = config;
         _configStore = configStore;
         _tokens = tokens;
         _api = api;
+        _updates = updates;
         _apiBaseUrl = config.ApiBaseUrl;
         _startWithWindows = AutoStart.IsEnabled();
         _notificationsEnabled = config.NotificationsEnabled;
@@ -44,6 +55,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _storageRetentionDays = config.StorageRetentionDays;
         _lanPort = config.LanPort;
         _enableLanAccess = config.EnableLanAccess;
+        SyncUpdateState();
     }
 
     [RelayCommand]
@@ -78,6 +90,56 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         // Keep the registry honest even if the user never presses Save.
         AutoStart.SetEnabled(value);
+    }
+
+    // ── Updates ───────────────────────────────────────────────────────────
+
+    /// <summary>Mirror the checker's state into bindable properties.</summary>
+    private void SyncUpdateState()
+    {
+        UpdateCurrentVersion = _updates.CurrentVersion;
+        UpdateLatestVersion = _updates.LatestVersion ?? "—";
+        UpdateMinimumVersion = _updates.MinVersion ?? "—";
+        UpdateIsOutdated = _updates.Outdated;
+        UpdateIsBelowMinimum = _updates.IsBelowMinimum;
+        UpdateStatusText = _updates.LastCheckedUtc is null
+            ? "Not checked yet — the app checks automatically at startup and every 6 hours."
+            : _updates.IsBelowMinimum
+                ? $"This version is below the required minimum (v{_updates.MinVersion ?? "?"}) — update to keep receiving jobs."
+                : _updates.Outdated
+                    ? $"An update is available (v{_updates.LatestVersion ?? "?"})."
+                    : "This PC is up to date.";
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        UpdateFeedback = "Checking…";
+        await _updates.CheckNowAsync(CancellationToken.None);
+        SyncUpdateState();
+        UpdateFeedback = _updates.LastError is null
+            ? "Checked just now."
+            : $"Check failed: {_updates.LastError}";
+    }
+
+    [RelayCommand]
+    private void OpenUpdateDownload()
+    {
+        var url = _updates.DownloadUrl;
+        if (string.IsNullOrEmpty(url)) return;
+        try
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            {
+                Log.Warn("refusing to open non-https update download URL");
+                return;
+            }
+            Process.Start(new ProcessStartInfo(uri.ToString()) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Log.Error("could not open the update download URL", ex);
+        }
     }
 
     [RelayCommand]

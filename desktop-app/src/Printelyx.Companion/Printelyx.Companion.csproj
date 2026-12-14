@@ -14,8 +14,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>PrintelyxCompanion</AssemblyName>
     <RootNamespace>Printelyx.Companion</RootNamespace>
-    <Version>1.0.0</Version>
-    <Product>Printelyx Print Companion</Product>
+    <Version>1.1.0</Version>
+    <Product>Printelyx PrintEXE</Product>
     <Company>Printelyx</Company>
     <Description>Windows print companion for Printelyx print shops — links a shop PC to the cloud queue and prints jobs automatically.</Description>
     <Copyright>© Printelyx</Copyright>

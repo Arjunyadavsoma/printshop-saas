@@ -6,7 +6,7 @@ import {
   StyleSheet,
   RefreshControl,
 } from 'react-native';
-import { useApi, relativeTime, type QueueTask } from '@printelyx/core';
+import { useApi, relativeTime, type QueueTask, type Device } from '@printelyx/core';
 import { useTheme } from '../theme';
 import { Card, StatusBadge, Loading, ErrorView, EmptyState } from '../components';
 
@@ -16,11 +16,29 @@ export function QueueScreen() {
     '/shop/queue',
     { intervalMs: 8000 },
   );
+  // Computer/printer state — best-effort side-poll of the SAME devices feed
+  // the Devices tab uses (no new backend surface): the queue only advances
+  // when a paired PC is printing, so the operator needs the linkage visible.
+  const devices = useApi<{ devices: Device[] }>('/shops/me/devices', {
+    intervalMs: 30000,
+  });
 
   if (loading && !data) return <Loading label="Loading queue…" />;
   if (error && !data) return <ErrorView message={error} onRetry={refresh} />;
 
   const tasks = data?.tasks ?? [];
+  const computers = devices.data?.devices ?? [];
+  const online = computers.filter((d) => d.isEnabled !== false && d.isOnline);
+  // Tri-state: null while the first devices fetch is in flight OR failed
+  // (offline) — the strip stays hidden rather than claiming "no computer".
+  const computerState: 'none' | 'online' | 'offline' | null =
+    (devices.loading || devices.error !== null) && !devices.data
+      ? null
+      : computers.length === 0
+        ? 'none'
+        : online.length > 0
+          ? 'online'
+          : 'offline';
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.bg }}>
@@ -28,6 +46,24 @@ export function QueueScreen() {
         <Text style={[styles.title, { color: theme.text }]}>Print Queue</Text>
         <Text style={[styles.count, { color: theme.textMuted }]}>{data?.count ?? 0} tasks</Text>
       </View>
+
+      {computerState !== null ? (
+        <View style={[styles.computerStrip, { backgroundColor: theme.surfaceAlt }]}>
+          <View
+            style={[
+              styles.computerDot,
+              { backgroundColor: computerState === 'online' ? theme.success : computerState === 'none' ? theme.textMuted : theme.warning },
+            ]}
+          />
+          <Text style={[styles.computerText, { color: theme.text }]} numberOfLines={1}>
+            {computerState === 'online'
+              ? `Computer online · ${online[0].name}${online.length > 1 ? ` +${online.length - 1}` : ''} · ${online[0].printerName ?? 'printer set on PC'}`
+              : computerState === 'offline'
+                ? 'Computer offline — paused tasks will not print'
+                : 'No computer paired — pair one from Devices'}
+          </Text>
+        </View>
+      ) : null}
 
       <FlatList
         data={tasks}
@@ -68,6 +104,9 @@ export function QueueScreen() {
 
 const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 8 },
+  computerStrip: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 10, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  computerDot: { width: 8, height: 8, borderRadius: 4 },
+  computerText: { fontSize: 12, fontWeight: '600' },
   title: { fontSize: 24, fontWeight: '700' },
   count: { fontSize: 14 },
   row: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },

@@ -94,10 +94,21 @@ jobs:
             discover nearby shops, upload documents, configure prints, pay via UPI
             and track orders — against the live backend at https://printelyx.cc.cd.
 
-            **Package:** `cc.printelyx.consumer`
+            **Package:** `in.printelyx.app`
             **Version:** ${{ github.ref_name }}
             **Commit:** ${{ github.sha }}
             **Size:** ${{ env.APK_SIZE }}
+
+            ### New in v1.1.0
+            - **Scan QR centre tab** — camera QR scanning for shop posters, order
+              tokens and printelyx:// deep links (manual code entry fallback)
+            - **Push notification wiring** — FCM token registration + order-update
+              channels (real Firebase config drops in later; local handling live)
+            - **Offline banner** — "You're offline — showing saved data" with
+              last-updated time
+            - **Deep links** — printelyx://shop/<slug> and printelyx://order/<token>
+            - New package id `in.printelyx.app` (fresh install; uninstall the old
+              cc.printelyx.consumer build first)
 
             ### Install
             1. Download `printelyx-consumer.apk` below

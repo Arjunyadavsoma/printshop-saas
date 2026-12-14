@@ -4,26 +4,26 @@ import type { ExpoConfig, ConfigContext } from 'expo/config';
  * Printelyx Business (Shopkeeper) — Expo app config.
  *
  * Production backend: https://printelyx.cc.cd
- * Bundle ID: cc.printelyx.shopkeeper
+ * Bundle ID: in.printelyx.shop (was cc.printelyx.shopkeeper pre-v1.1.0)
  * Android scheme: printelyxbiz (deep links)
  */
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: 'Printelyx Business',
   slug: 'printelyx-shopkeeper',
-  version: '1.0.0',
+  version: '1.1.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
   scheme: 'printelyxbiz',
   userInterfaceStyle: 'automatic',
   newArchEnabled: true,
   android: {
-    package: 'cc.printelyx.shopkeeper',
+    package: 'in.printelyx.shop',
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundImage: './assets/adaptive-icon-bg.png',
     },
-    versionCode: 1,
+    versionCode: 2,
     permissions: [
       'INTERNET',
       'ACCESS_NETWORK_STATE',
@@ -48,7 +48,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     },
     apiBaseUrl: 'https://printelyx.cc.cd',
   },
-  plugins: ['expo-secure-store'],
+  plugins: ['expo-secure-store', 'expo-notifications'],
   updates: {
     url: 'https://u.expo.dev/printelyx-shopkeeper',
   },

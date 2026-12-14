@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -81,7 +82,7 @@ public sealed class ApiClient
         // captive portals that black-hole requests).
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd(
-            "PrintelyxCompanion/1.0.0 (+https://printelyx.cc.cd)");
+            "PrintelyxCompanion/1.1.0 (+https://printelyx.cc.cd)");
     }
 
     private HttpRequestMessage Request(HttpMethod method, string path, object? body = null, bool withAuth = true)
@@ -240,6 +241,19 @@ public sealed class ApiClient
             ["lastError"] = lastError,
         }, ct);
 
+    /// <summary>
+    /// POST /api/v1/agents/jobs/{id}/status with status=uncertain — the print
+    /// outcome could not be confirmed (spooler watchdog timeout, ambiguous
+    /// engine exit code). The operator later resolves it from the History
+    /// page (Yes → completed, No/Partially → failed).
+    /// </summary>
+    public Task<bool> ReportUncertainAsync(string jobId, string lastError, CancellationToken ct) =>
+        PostStatusOkAsync(jobId, new Dictionary<string, object?>
+        {
+            ["status"] = "uncertain",
+            ["lastError"] = lastError,
+        }, ct);
+
     private async Task<bool> PostStatusOkAsync(string jobId, Dictionary<string, object?> body, CancellationToken ct)
     {
         var (ok, _) = await PostStatusAsync(jobId, body, ct);
@@ -345,6 +359,61 @@ public sealed class ApiClient
         }
     }
 
+    // ── Fleet app config (public) ─────────────────────────────────────────
+
+    /// <summary>
+    /// GET /api/v1/app/config — UNAUTHENTICATED fleet rollout info
+    /// (latest / minimum agent version + download URL). Null when the
+    /// endpoint is unreachable or does not answer a usable envelope.
+    /// </summary>
+    public async Task<AppUpdateInfo?> GetAppConfigAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var req = Request(HttpMethod.Get, "/api/v1/app/config", withAuth: false);
+            using var res = await _http.SendAsync(req, ct);
+            if (!res.IsSuccessStatusCode) return null;
+            var body = await res.Content.ReadAsStringAsync(ct);
+            var envelope = JsonSerializer.Deserialize<AppConfigEnvelope>(body, JsonOpts);
+            return envelope?.Data;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("app/config failed", ex);
+            return null;
+        }
+    }
+
+    // ── Server probe (Diagnostics) ─────────────────────────────────────────
+
+    /// <summary>
+    /// Result of a HEAD probe against the API host: any HTTP answer at all
+    /// proves reachability; the latency and the server's Date header feed the
+    /// Diagnostics page (server reachable + clock skew).
+    /// </summary>
+    public sealed record ServerProbe(bool Reachable, int LatencyMs, DateTime? ServerTimeUtc, string? Error);
+
+    /// <summary>
+    /// HEAD {ApiBaseUrl}/ — liveness, round-trip latency and the server clock.
+    /// A 404/401 answer still counts as "reachable": the host responded.
+    /// </summary>
+    public async Task<ServerProbe> ProbeServerAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Head, ApiBaseUrl.TrimEnd('/') + "/");
+            var sw = Stopwatch.StartNew();
+            using var res = await _http.SendAsync(req, ct);
+            sw.Stop();
+            return new ServerProbe(true, (int)sw.ElapsedMilliseconds, res.Headers.Date?.UtcDateTime, null);
+        }
+        catch (Exception ex)
+        {
+            Log.Error("server probe failed", ex);
+            return new ServerProbe(false, 0, null, ex.Message);
+        }
+    }
+
     // ── Envelopes (API responses are wrapped in { data: ... }) ───────────
 
     private sealed class JobsEnvelope
@@ -380,6 +449,11 @@ public sealed class ApiClient
     private sealed class MeEnvelope
     {
         public AgentInfo? Data { get; set; }
+    }
+
+    private sealed class AppConfigEnvelope
+    {
+        public AppUpdateInfo? Data { get; set; }
     }
 
     // ── Pairing response envelopes ───────────────────────────────────────

@@ -13,6 +13,7 @@
         <ctl:BusyToButtonTextConverter x:Key="BusyToLinkText"/>
         <ctl:ColorModeTextConverter x:Key="ColorModeText"/>
         <ctl:DuplexTextConverter x:Key="DuplexText"/>
+        <ctl:DiagStatusToBrushConverter x:Key="DiagStatusToBrush"/>
         <ctl:NavActiveConverter x:Key="NavActiveConverter"/>
         <ctl:PausedToButtonTextConverter x:Key="PausedToButtonText"/>
         <ctl:OutcomeToBrushConverter x:Key="OutcomeToBrush"/>

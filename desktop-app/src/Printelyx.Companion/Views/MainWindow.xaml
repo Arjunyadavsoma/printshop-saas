@@ -4,7 +4,7 @@
         xmlns:vm="clr-namespace:Printelyx.Companion.ViewModels"
         xmlns:views="clr-namespace:Printelyx.Companion.Views"
         xmlns:ctl="clr-namespace:Printelyx.Companion.Controls"
-        Title="Printelyx Print Companion"
+        Title="Printelyx PrintEXE"
         Width="1080" Height="700" MinWidth="920" MinHeight="620"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BrushCanvas}"
@@ -23,6 +23,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:StatsViewModel}">
             <views:StatsView/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}">
+            <views:DiagnosticsView/>
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
             <views:SettingsView/>
@@ -48,7 +51,7 @@
                                    FontWeight="SemiBold" Foreground="{StaticResource BrushText}"
                                    Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
-                    <TextBlock Text="Print Companion" Style="{StaticResource TextCaption}" Margin="20,4,0,0"/>
+                    <TextBlock Text="PrintEXE" Style="{StaticResource TextCaption}" Margin="20,4,0,0"/>
                 </StackPanel>
 
                 <!-- Shop card -->
@@ -108,6 +111,12 @@
                             <Binding Path="CurrentPageTitle" Converter="{StaticResource NavActiveConverter}" ConverterParameter="Statistics"/>
                         </Button.Tag>
                     </Button>
+                    <Button Content="  Diagnostics" Style="{StaticResource BtnNav}" Margin="0,4,0,0"
+                            Command="{Binding NavigateCommand}" CommandParameter="diagnostics">
+                        <Button.Tag>
+                            <Binding Path="CurrentPageTitle" Converter="{StaticResource NavActiveConverter}" ConverterParameter="Diagnostics"/>
+                        </Button.Tag>
+                    </Button>
                     <Button Content="  Settings" Style="{StaticResource BtnNav}" Margin="0,4,0,0"
                             Command="{Binding NavigateCommand}" CommandParameter="settings">
                         <Button.Tag>
@@ -119,11 +128,43 @@
         </Border>
 
         <!-- ── Page content ──────────────────────────────────────────── -->
-        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="28,26,28,28" MaxWidth="860" HorizontalAlignment="Left">
-                <TextBlock Text="{Binding CurrentPageTitle}" Style="{StaticResource TextTitle}" Margin="0,0,0,18"/>
-                <ContentControl Content="{Binding CurrentPage}"/>
-            </StackPanel>
-        </ScrollViewer>
+        <DockPanel Grid.Column="1">
+            <!-- Update banner: slim + dismissable; red when below the required minimum -->
+            <Border DockPanel.Dock="Top" Margin="28,26,28,0" Padding="14,10" CornerRadius="10"
+                    Visibility="{Binding UpdateBannerVisible, Converter={StaticResource BoolToVisibility}}">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{StaticResource BrushAmberFaint}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding UpdateCritical}" Value="True">
+                                <Setter Property="Background" Value="{StaticResource BrushRedFaint}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding UpdateBannerText}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               FontFamily="{StaticResource FontText}" FontSize="12.5" FontWeight="SemiBold"
+                               Foreground="{StaticResource BrushText}"/>
+                    <Button Grid.Column="1" Content="Download update" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding OpenUpdateDownloadCommand}" Margin="10,0,0,0" Padding="14,7"
+                            VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Content="Dismiss" Style="{StaticResource BtnSecondary}"
+                            Command="{Binding DismissUpdateBannerCommand}" Margin="8,0,0,0" Padding="14,7"
+                            VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="28,26,28,28" MaxWidth="860" HorizontalAlignment="Left">
+                    <TextBlock Text="{Binding CurrentPageTitle}" Style="{StaticResource TextTitle}" Margin="0,0,0,18"/>
+                    <ContentControl Content="{Binding CurrentPage}"/>
+                </StackPanel>
+            </ScrollViewer>
+        </DockPanel>
     </Grid>
 </Window>

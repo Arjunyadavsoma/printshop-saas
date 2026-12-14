@@ -1,7 +1,7 @@
 <Window x:Class="Printelyx.Companion.Views.PairingWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Link this PC — Printelyx Companion"
+        Title="Link this PC — Printelyx PrintEXE"
         Width="460" Height="620"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize"

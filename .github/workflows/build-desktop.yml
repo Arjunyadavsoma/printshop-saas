@@ -86,13 +86,18 @@ jobs:
         shell: pwsh
         run: |
           @'
-          Printelyx Print Companion
-          =========================
+          Printelyx PrintEXE — the shop PC print companion
+          =================================================
 
           1. Keep SumatraPDF.exe inside the "sumatra" folder (it prints the PDFs).
           2. Run PrintelyxCompanion.exe.
-          3. On the web dashboard open Printer Setup, add a printer, copy the
-             device token and paste it into the app.
+          3. Pair this PC with your shop: enter the pairing ticket from your
+             Shopkeeper app (More -> Devices & printers -> Pair a computer) or
+             the web shop portal (Devices page), or use the printelyx:// link.
+
+          First run asks for the pairing ticket; after that it stays linked.
+          Prints paid jobs automatically, reports status back, works offline
+          for downloaded jobs.
 
           Windows SmartScreen may warn on first run (unsigned exe):
           click "More info" then "Run anyway".
@@ -100,13 +105,31 @@ jobs:
 
       - name: Zip the package
         shell: pwsh
-        run: Compress-Archive -Path publish/* -DestinationPath Printelyx-Companion-Windows.zip
+        run: Compress-Archive -Path publish/* -DestinationPath Printelyx-PrintEXE-Windows.zip
+
+      - name: Write checksums + build info
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash Printelyx-PrintEXE-Windows.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  Printelyx-PrintEXE-Windows.zip" | Out-File -FilePath SHA256SUMS -Encoding ascii -NoNewline
+          @"
+          product: Printelyx PrintEXE (Windows shop PC companion)
+          version: ${{ github.ref_name }}
+          commit: ${{ github.sha }}
+          built: $(Get-Date -AsUTC -Format 'yyyy-MM-ddTHH:mm:ssZ')
+          target: win-x64 self-contained single-file (net10.0-windows)
+          print-engine: SumatraPDF 3.5.2 portable
+          api: https://printelyx.cc.cd
+          pairing: shopkeeper app Devices -> Pair a computer, or web Devices page
+          "@ | Out-File -FilePath BUILD-INFO.txt -Encoding utf8
+          Get-Content SHA256SUMS, BUILD-INFO.txt
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Printelyx-Companion-Windows
-          path: Printelyx-Companion-Windows.zip
+          name: Printelyx-PrintEXE-Windows
+          path: Printelyx-PrintEXE-Windows.zip
           retention-days: 30
 
       - name: Create GitHub Release (on version tags)
@@ -116,7 +139,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = "${{ github.ref_name }}"
-          gh release create $tag Printelyx-Companion-Windows.zip `
-            --title "Printelyx Companion $tag" `
-            --notes "Windows desktop companion. Self-contained exe - no .NET install needed. Unzip anywhere and run PrintelyxCompanion.exe. SmartScreen: More info - Run anyway." `
+          gh release create $tag Printelyx-PrintEXE-Windows.zip SHA256SUMS BUILD-INFO.txt `
+            --title "Printelyx PrintEXE $tag" `
+            --notes "Windows shop PC companion (PrintEXE). Self-contained exe - no .NET install needed. Unzip anywhere and run PrintelyxCompanion.exe, then pair it with your shop with a pairing ticket. New in this build: Diagnostics page, uncertain-print resolution (Did it print fully?), short-edge duplex, update check banner, offline banners. SmartScreen: More info - Run anyway." `
             --latest

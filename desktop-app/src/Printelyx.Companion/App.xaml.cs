@@ -24,7 +24,7 @@ public partial class App : Application
             MessageBox.Show(
                 "Something went wrong, but the app kept running. Details were written to the log.\n" +
                 $"({args.Exception.Message})",
-                "Printelyx Companion", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Printelyx PrintEXE", MessageBoxButton.OK, MessageBoxImage.Warning);
             args.Handled = true;
         };
         AppDomain.CurrentDomain.UnhandledException += (s, args) =>
@@ -59,6 +59,11 @@ public partial class App : Application
         DeepLink.RegisterScheme();
 
         var config = new ConfigStore().Load();
+        // The assembly version (csproj <Version>) is the single source of truth
+        // for the running version — config.json may carry a stale value written
+        // by an older exe. Heartbeat, Settings and the update banner all read
+        // AppConfig.Version, so it is set here, once, before any window opens.
+        config.Version = UpdateChecker.RunningVersionText();
         var token = new TokenStore().Load();
 
         if (string.IsNullOrEmpty(token))
@@ -123,7 +128,7 @@ public partial class App : Application
                 {
                     MessageBox.Show(
                         "This PC is already linked to a shop. Unlink it in Settings first if you want to pair a different shop.",
-                        "Printelyx Companion", MessageBoxButton.OK, MessageBoxImage.Information);
+                        "Printelyx PrintEXE", MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 win.Show();
                 win.WindowState = WindowState.Normal;

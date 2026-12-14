@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * COMPANION API CONTRACT — machine-readable single source of truth (v1.3).
+ * COMPANION API CONTRACT — machine-readable single source of truth (v1.4).
  *
  * The human contract lives in `docs/integration/COMPANION_V1_CONTRACT.md`;
  * THIS file is the authoritative shape registry. `scripts/contracts/gen-schema.ts`
@@ -17,9 +17,14 @@ import { z } from 'zod';
  * v1.3 (Phase C — remote management): commandIssueRequest's allowlist gains
  * the 9 remote-management types; new configAckRequest/Response describe
  * POST /api/v1/agents/config/ack (desired/reported printer config).
+ *
+ * v1.4 (app-release program): jobStatusRequest.status accepts 'uncertain' —
+ * the queue-v2 spelling of needs_review (same semantics: unknown physical
+ * outcome, parked for operator resolution, never auto-retried); the
+ * job.uncertain socket event joins job.needs_review.
  */
 
-export const CONTRACT_VERSION = '1.3';
+export const CONTRACT_VERSION = '1.4';
 
 // ─── Shared primitives ───────────────────────────────────────────────────────
 
@@ -242,7 +247,10 @@ export const pendingJobsResponse = envelope(
 );
 
 export const jobStatusRequest = z.object({
-  status: z.enum(['printing', 'completed', 'failed', 'needs_review']),
+  // 'uncertain' (v1.4) is the queue-v2 spelling of needs_review — accepted
+  // and parked identically; the value is stored verbatim so the console's
+  // existing uncertain surfaces render it.
+  status: z.enum(['printing', 'completed', 'failed', 'needs_review', 'uncertain']),
   /** Optional — omit when null (a literal JSON null is rejected by the route). */
   lastError: z.string().max(500).optional(),
   printerName: z.string().max(200).optional(),
@@ -420,6 +428,7 @@ export const SOCKET_SERVER_EVENTS = [
   'job.completed',
   'job.failed',
   'job.needs_review',
+  'job.uncertain',
   'order:new',
   'order.paid',
   'order.ready',

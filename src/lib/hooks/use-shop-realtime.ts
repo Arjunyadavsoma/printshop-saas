@@ -77,6 +77,9 @@ const QUEUE_AND_DEVICE_EVENTS = [
   'job.completed',
   'job.failed',
   'job.needs_review',
+  // v1.4 — the queue-v2 spelling of needs_review; emitted alongside it by
+  // the agent status endpoint so consumers can distinguish the vocabularies.
+  'job.uncertain',
   'delivery.received',
 ] as const;
 

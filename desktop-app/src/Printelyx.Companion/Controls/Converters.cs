@@ -125,11 +125,35 @@ public sealed class DuplexTextConverter : IValueConverter
         throw new NotSupportedException();
 }
 
-/// <summary>History outcome ("succeeded"/"failed") → pill brush.</summary>
+/// <summary>Diagnostics check status ("pass" | "warn" | "fail" | "running" | "pending") → pill brush.</summary>
+public sealed class DiagStatusToBrushConverter : IValueConverter
+{
+    private static readonly SolidColorBrush Green = new(Color.FromRgb(0x16, 0xA3, 0x4A));
+    private static readonly SolidColorBrush Amber = new(Color.FromRgb(0xF5, 0x9E, 0x0B));
+    private static readonly SolidColorBrush Red = new(Color.FromRgb(0xEF, 0x44, 0x44));
+    private static readonly SolidColorBrush Gray = new(Color.FromRgb(0xA1, 0xA1, 0xA6));
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        return value as string switch
+        {
+            "pass" => Green,
+            "warn" => Amber,
+            "fail" => Red,
+            _ => Gray,
+        };
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>History outcome ("succeeded" / "failed" / "uncertain") → pill brush.</summary>
 public sealed class OutcomeToBrushConverter : IValueConverter
 {
     private static readonly SolidColorBrush Green = new(Color.FromRgb(0x16, 0xA3, 0x4A));
     private static readonly SolidColorBrush Red = new(Color.FromRgb(0xEF, 0x44, 0x44));
+    private static readonly SolidColorBrush Amber = new(Color.FromRgb(0xF5, 0x9E, 0x0B));
     private static readonly SolidColorBrush Gray = new(Color.FromRgb(0xA1, 0xA1, 0xA6));
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
@@ -138,6 +162,7 @@ public sealed class OutcomeToBrushConverter : IValueConverter
         {
             "succeeded" => Green,
             "failed" => Red,
+            "uncertain" => Amber,
             _ => Gray,
         };
     }

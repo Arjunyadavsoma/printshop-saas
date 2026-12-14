@@ -13,6 +13,7 @@ public sealed partial class JobRow : ObservableObject
     [ObservableProperty] private string? _detail;
     [ObservableProperty] private bool _succeeded;
     [ObservableProperty] private bool _failed;
+    [ObservableProperty] private bool _uncertain;
     [ObservableProperty] private bool _inProgress = true;
     [ObservableProperty] private string _time = DateTime.Now.ToString("HH:mm:ss");
 }
@@ -24,6 +25,20 @@ public sealed partial class JobsViewModel : ObservableObject
 
     private const int MaxRows = 200;
 
+    // ── Connection banner state (driven by the orchestrator heartbeat) ──
+
+    [ObservableProperty] private bool _isOnline = true;
+    [ObservableProperty] private string _offlineText = string.Empty;
+
+    /// <summary>Heartbeat-driven banner: "Offline … Last connected HH:MM".</summary>
+    public void SetConnection(bool online, string? lastOnlineText)
+    {
+        IsOnline = online;
+        OfflineText = online
+            ? string.Empty
+            : $"Offline — can't reach Printelyx. Last connected {lastOnlineText ?? "unknown"}. New jobs stay queued in the cloud and sync when the connection returns.";
+    }
+
     public void StartRow(string jobId, string filename)
     {
         var existing = Rows.FirstOrDefault(r => r.JobId == jobId);
@@ -32,6 +47,7 @@ public sealed partial class JobsViewModel : ObservableObject
             existing.InProgress = true;
             existing.Succeeded = false;
             existing.Failed = false;
+            existing.Uncertain = false;
             existing.Status = "Printing…";
             existing.Detail = null;
             existing.Time = DateTime.Now.ToString("HH:mm:ss");
@@ -60,7 +76,36 @@ public sealed partial class JobsViewModel : ObservableObject
         row.InProgress = false;
         row.Succeeded = succeeded;
         row.Failed = !succeeded;
+        row.Uncertain = false;
         row.Status = succeeded ? "Completed" : "Failed";
+        row.Detail = detail;
+        row.Time = DateTime.Now.ToString("HH:mm:ss");
+    }
+
+    /// <summary>Mark a row as uncertain — the outcome could not be confirmed.</summary>
+    public void FinishUncertain(string jobId, string? detail)
+    {
+        var row = Rows.FirstOrDefault(r => r.JobId == jobId);
+        if (row is null)
+        {
+            Insert(new JobRow
+            {
+                JobId = jobId,
+                Filename = "document.pdf",
+                InProgress = false,
+                Succeeded = false,
+                Failed = false,
+                Uncertain = true,
+                Status = "Uncertain",
+                Detail = detail,
+            });
+            return;
+        }
+        row.InProgress = false;
+        row.Succeeded = false;
+        row.Failed = false;
+        row.Uncertain = true;
+        row.Status = "Uncertain";
         row.Detail = detail;
         row.Time = DateTime.Now.ToString("HH:mm:ss");
     }

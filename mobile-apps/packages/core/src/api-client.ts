@@ -32,6 +32,33 @@ export class ApiError extends Error {
 export const OFFLINE_ERROR = 'OFFLINE';
 export const TIMEOUT_ERROR = 'TIMEOUT';
 
+// ── Reachability telemetry (Phase 5 offline detection) ──────────────────
+//
+// The client is the ONE place in both apps that talks to the network, so it
+// is the natural reachability sensor: no new native dependency is needed.
+// net.ts subscribes here and keeps a rolling failure counter:
+//   - fetch throws / aborts (no HTTP response at all) → offline tick
+//   - ANY HTTP response arrives (2xx, 4xx, 5xx — the server was reached)
+//     → online tick
+// Listeners are module-global because the counter must be shared by every
+// useOffline() subscriber in both apps.
+
+export type ReachabilityListener = (fail: boolean) => void;
+
+const reachabilityListeners = new Set<ReachabilityListener>();
+
+/** Subscribe to reachability ticks. Returns an unsubscribe function. */
+export function onApiReachability(listener: ReachabilityListener): () => void {
+  reachabilityListeners.add(listener);
+  return () => {
+    reachabilityListeners.delete(listener);
+  };
+}
+
+function emitReachability(fail: boolean): void {
+  for (const listener of reachabilityListeners) listener(fail);
+}
+
 /** The auth accessor — set once at boot by AuthProvider. */
 interface AuthAccessor {
   getSession(): AuthSession | null;
@@ -105,6 +132,9 @@ async function doFetch<T>(path: string, opts: FetchOpts): Promise<T> {
   } catch (err) {
     clearTimeout(timer);
     const aborted = err instanceof DOMException && err.name === 'AbortError';
+    // No HTTP response at all — the one signal that genuinely means "the
+    // server is unreachable from here". net.ts counts these.
+    emitReachability(true);
     throw new ApiError(
       aborted ? TIMEOUT_ERROR : OFFLINE_ERROR,
       aborted ? 'Request timed out. Check your connection and retry.' : 'No network connection. Please retry.',
@@ -112,6 +142,9 @@ async function doFetch<T>(path: string, opts: FetchOpts): Promise<T> {
     );
   }
   clearTimeout(timer);
+  // Any status line back means the network path is alive — even a 4xx/5xx
+  // proves reachability (only fetch-rejection is a transport failure).
+  emitReachability(false);
 
   // Empty / non-JSON (e.g. a binary download route) — return as-is for 2xx.
   const ct = res.headers.get('content-type') ?? '';

@@ -13,6 +13,7 @@
                 <Button Content="All" Style="{StaticResource BtnSecondary}" Command="{Binding ShowAllCommand}" Padding="14,7"/>
                 <Button Content="Completed" Style="{StaticResource BtnSecondary}" Command="{Binding ShowSucceededCommand}" Padding="14,7" Margin="8,0,0,0"/>
                 <Button Content="Failed" Style="{StaticResource BtnSecondary}" Command="{Binding ShowFailedCommand}" Padding="14,7" Margin="8,0,0,0"/>
+                <Button Content="Uncertain" Style="{StaticResource BtnSecondary}" Command="{Binding ShowUncertainCommand}" Padding="14,7" Margin="8,0,0,0"/>
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding ReprintFeedback}" Style="{StaticResource TextSecondary}"
                        HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
@@ -65,8 +66,8 @@
                                                FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="300"/>
                                     <Border Style="{StaticResource Pill}" Background="{StaticResource BrushCanvas}"
                                             Padding="8,2" Margin="8,0,0,0"
-                                            Visibility="{Binding Duplex, Converter={StaticResource BoolToVisibility}}">
-                                        <TextBlock Text="Duplex" FontSize="10.5" Foreground="{StaticResource BrushText2}"/>
+                                            Visibility="{Binding DuplexLabel, Converter={StaticResource NonEmptyToVisible}}">
+                                        <TextBlock Text="{Binding DuplexLabel}" FontSize="10.5" Foreground="{StaticResource BrushText2}"/>
                                     </Border>
                                     <TextBlock Text="{Binding TaskKind, StringFormat=' · {0}'}" Style="{StaticResource TextCaption}"
                                                VerticalAlignment="Center" Margin="2,0,0,0"/>
@@ -82,6 +83,40 @@
                                 <TextBlock Text="{Binding Error, StringFormat='⚠ {0}'}" Foreground="{StaticResource BrushRed}"
                                            FontSize="11.5" Margin="0,5,0,0" TextWrapping="Wrap" MaxWidth="480"
                                            Visibility="{Binding Error, Converter={StaticResource NonEmptyToVisible}}"/>
+
+                                <!-- Uncertain resolution row: only for unresolved "uncertain" outcomes -->
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding Outcome}" Value="uncertain"/>
+                                                        <Condition Binding="{Binding Resolution}" Value="{x:Null}"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <TextBlock Text="Did it print fully?" Style="{StaticResource TextBody}"
+                                               FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                    <Button Content="Yes" Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="10,0,0,0"
+                                            Command="{Binding DataContext.ResolveYesCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Content="No" Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="8,0,0,0"
+                                            Command="{Binding DataContext.ResolveNoCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Content="Partially" Style="{StaticResource BtnSecondary}" Padding="12,5" Margin="8,0,0,0"
+                                            Command="{Binding DataContext.ResolvePartialCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                </StackPanel>
+
+                                <!-- Resolved marker (replaces the buttons once answered) -->
+                                <TextBlock Text="{Binding ResolutionLabel}" Style="{StaticResource TextCaption}"
+                                           Margin="0,6,0,0" Foreground="{StaticResource BrushBrandDark}"
+                                           Visibility="{Binding Resolution, Converter={StaticResource NonEmptyToVisible}}"/>
                             </StackPanel>
 
                             <Button Grid.Column="1" Content="Re-print" Style="{StaticResource BtnSecondary}"

@@ -56,6 +56,22 @@ public sealed class HistoryStore
         }
     }
 
+    /// <summary>
+    /// Record the operator's resolution of an "uncertain" job ("yes" |
+    /// "no" | "partial") and persist it — the History row's resolution
+    /// buttons disappear once this is set.
+    /// </summary>
+    public void MarkResolved(string jobId, string resolution)
+    {
+        lock (_gate)
+        {
+            var entry = _entries.FirstOrDefault(e => e.JobId == jobId);
+            if (entry is null || entry.Resolution is not null) return;
+            entry.Resolution = resolution;
+            Persist();
+        }
+    }
+
     private void Persist()
     {
         try
