@@ -42,6 +42,13 @@ export function BrandMark({ disc = 32, wordmark = true, linked = true, className
       >
         P
       </span>
+      {/* A REAL DOM space (not the flex gap) between disc and wordmark.
+          Without it textContent is "PPrintelyx" (no space) — axe's visible
+          text is then impossible for any aria-label to contain, tripping
+          label-content-name-mismatch (serious) on every page that renders
+          this lockup with an aria-label. The space keeps the visible text
+          "P Printelyx" and the natural accessible name in sync. */}
+      {wordmark && ' '}
       {wordmark && (
         <span
           className="font-display font-bold tracking-tight text-[var(--label)]"

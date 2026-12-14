@@ -58,7 +58,17 @@ export function SiteHeader({ shopName, status, onBack, actions }: SiteHeaderProp
               <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
-          <BrandMark wordmark={!shopName} disc={28} aria-label={shopName ? `${shopName} — Printelyx home` : 'Printelyx — home'} linked />
+          {/* The aria-label MUST contain the lockup's visible text ("P Printelyx")
+              or axe flags label-content-name-mismatch (serious) on every public
+              info page that renders this header — the visible "P" disc is
+              aria-hidden for name computation but axe's visible-text check
+              still counts it. Keep the prefix in sync with BrandMark's lockup. */}
+          <BrandMark
+            wordmark={!shopName}
+            disc={28}
+            aria-label={shopName ? `P Printelyx — ${shopName} home` : 'P Printelyx — home'}
+            linked
+          />
           {shopName && (
             <span className="truncate text-[15px] font-medium text-[var(--label)]">
               <span className="text-[var(--label-3)]" aria-hidden="true"> · </span>
