@@ -475,8 +475,8 @@ export default function ShopRegisterPage() {
       colWide
       panel={{
         eyebrow: 'For print shops',
-        illustration: '/auth/shop-hero.png',
-        illustrationAlt: 'A friendly print shop counter with a printer, an order queue tablet and floating coins',
+        // Sprint 3 (plan §5.6): real product surface replaces the AI-3D PNG.
+        preview: 'shop-dashboard',
         highlights: [
           { icon: Store, text: 'Your public shop page and QR — instantly' },
           { icon: CheckCircle2, text: 'UPI payments straight to your bank' },
@@ -506,6 +506,39 @@ export default function ShopRegisterPage() {
         {/* Horizontal stepper — active + completed steps fill with the
             shopkeeper accent; upcoming steps stay muted. */}
         <StepIndicator steps={visibleSteps} activeIndex={activeIndex} />
+
+        {/* Sprint 3 (plan §5.6): "Step 1 of 4 · ~3 minutes" — set the
+            expectation right at the top of the wizard. */}
+        <p className="au-hint" style={{ textAlign: 'center', padding: 0, marginTop: -10 }}>
+          Step {activeIndex + 1} of {visibleSteps.length} · about 3 minutes total
+        </p>
+
+        {/* Sprint 3 (plan §5.6): the what-you'll-need checklist on the FIRST
+            step — a shopkeeper who starts unprepared bounces; telling them
+            the four things up front prevents the dead end. */}
+        {step === 'account' && !finishMode && (
+          <div className="au-card" style={{ padding: '12px 14px' }}>
+            <p className="au-hint" style={{ padding: 0, fontWeight: 700 }}>Have these ready:</p>
+            <ul className="au-pass-rules" style={{ marginTop: 6 }}>
+              <li data-met>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                <span>Your shop&apos;s name</span>
+              </li>
+              <li data-met>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                <span>Shop location (area + PIN code)</span>
+              </li>
+              <li data-met>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                <span>Your UPI ID (payments go straight to you)</span>
+              </li>
+              <li data-met>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5" /></svg>
+                <span>Mobile number for the shop</span>
+              </li>
+            </ul>
+          </div>
+        )}
 
         {/* Step content */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -982,9 +1015,19 @@ export default function ShopRegisterPage() {
           </button>
           <div style={{ flex: 1 }}>
             {step !== 'review' ? (
-              <PrimaryAuthButton onClick={advance} disabled={!canAdvance || submitting} type="button">
-                Continue <ArrowRight className="size-4" aria-hidden="true" />
-              </PrimaryAuthButton>
+              <div>
+                <PrimaryAuthButton onClick={advance} disabled={!canAdvance || submitting} type="button">
+                  Continue <ArrowRight className="size-4" aria-hidden="true" />
+                </PrimaryAuthButton>
+                {/* Sprint 3 (plan §5.6): Continue disabled WITH a visible
+                    reason — a dead grey button reads as broken; one line
+                    says exactly what's missing. */}
+                {!canAdvance && (
+                  <p className="au-hint" style={{ padding: 0, marginTop: 8, textAlign: 'center' }} aria-live="polite">
+                    Fill the remaining fields on this step to continue.
+                  </p>
+                )}
+              </div>
             ) : (
               <PrimaryAuthButton onClick={() => void submit()} disabled={submitting} type="button">
                 {submitting ? (

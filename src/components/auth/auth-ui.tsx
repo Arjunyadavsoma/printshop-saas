@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Eye, EyeOff, Mail, Phone, User, AlertCircle, CheckCircle2, Info, ArrowRight, ArrowLeft } from 'lucide-react';
 import { GoogleMark } from '@/components/clear/provider-marks';
 import { MorphIcon } from '@/components/interactions/morph-icon';
+import { AuthPanelPreview, type AuthPreviewKind } from '@/components/auth/auth-panel-preview';
 
 /**
  * Printelyx unified auth UI kit — v2.
@@ -38,7 +39,12 @@ export interface AuthPanelConfig {
   headline?: string;
   /** Highlight rows under the headline (shop / admin panels). */
   highlights?: AuthPanelHighlight[];
-  /** 3D illustration src (consumer panels) — replaces headline + rows. */
+  /** Sprint 3 (plan §5.6): render a REAL product surface (HTML mock from
+   *  the live class vocabulary) instead of an AI-3D illustration PNG —
+   *  'order-tracking' for customer surfaces, 'shop-dashboard' for shop
+   *  surfaces. Takes precedence over `illustration`. */
+  preview?: AuthPreviewKind;
+  /** Legacy 3D illustration src — being retired (plan: no AI-3D panels). */
   illustration?: string;
   illustrationAlt?: string;
   /** Text after "© {year} Printelyx ·". */
@@ -59,11 +65,15 @@ function BrandPanel({ config }: { config: AuthPanelConfig }) {
         <div className="au-panel-mid">
           {/* Identity v2: a panel may pair the 3D illustration with compact
               highlights below it (shopkeeper pages) — consumer panels keep
-              the illustration alone, admin keeps headline + rows. */}
-          {config.illustration && (
+              the illustration alone, admin keeps headline + rows.
+              Sprint 3 (plan §5.6 "real over rendered"): the `preview` HTML
+              mock of the actual product surface REPLACES the AI-3D PNG —
+              zero image payload, no pop-in, always on-brand. */}
+          {config.preview && <AuthPanelPreview kind={config.preview} />}
+          {!config.preview && config.illustration && (
             <img src={config.illustration} alt={config.illustrationAlt ?? ''} />
           )}
-          {!config.illustration && config.headline && (
+          {!config.preview && !config.illustration && config.headline && (
             <h2 className="au-panel-headline">{config.headline}</h2>
           )}
           {config.highlights && (
@@ -640,3 +650,7 @@ export function AuthPasswordChecklist({ password }: { password: string }) {
     </ul>
   );
 }
+
+/* Re-export the Sprint 3 mobile brand-banner preview so auth pages keep a
+ * single import surface (auth-ui). */
+export { AuthPanelPreviewMobile } from '@/components/auth/auth-panel-preview';

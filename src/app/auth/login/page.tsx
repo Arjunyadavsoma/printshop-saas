@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider, AuthLegalLinks } from '@/components/auth/auth-ui';
+import { AuthShell, AuthHeader, AuthPanelPreviewMobile, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider, AuthLegalLinks } from '@/components/auth/auth-ui';
 import { useApiClient } from '@/components/portal/use-api-client';
 import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
 import { LogIn } from 'lucide-react';
@@ -115,12 +115,13 @@ export default function AuthLoginPage() {
       portal="Customer app"
       panel={{
         eyebrow: 'Customer app',
-        illustration: '/auth/login-hero.png',
-        illustrationAlt: 'A smartphone surrounded by floating documents and location pins',
+        // Sprint 3 (plan §5.6): real product surface replaces the AI-3D PNG.
+        preview: 'order-tracking',
         copyright: 'Print anything, pick it up nearby',
       }}
     >
-      <AuthIllustration src="/auth/login-hero.png" alt="A smartphone surrounded by floating documents" hideOnDesktop />
+      {/* Sprint 3: the mobile brand banner shows the real tracking surface. */}
+      <AuthPanelPreviewMobile kind="order-tracking" />
       <AuthHeader icon={<LogIn />} title="Welcome Back" subtitle="Sign in to continue with Printelyx." />
 
       <form className="au-form" onSubmit={submit} noValidate>

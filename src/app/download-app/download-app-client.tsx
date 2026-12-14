@@ -91,7 +91,8 @@ export function DownloadAppClient() {
         </div>
       </header>
       <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:py-16">
-        {/* Header */}
+        {/* Header — Sprint 3 (plan §5.8): the page is FOR PRINT SHOPS, and
+            customers are told clearly they don't need an app to order. */}
         <div className="text-center space-y-4 mb-10">
           <div className="inline-flex items-center gap-2.5">
             <div className="inline-flex size-16 items-center justify-center rounded-2xl bg-brand text-brand-foreground shadow-lg">
@@ -100,11 +101,18 @@ export function DownloadAppClient() {
           </div>
           <p className="text-sm font-semibold tracking-tight text-muted-foreground">Printelyx</p>
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
-            Printelyx Companion
+            Companion apps for print shops
           </h1>
           <p className="text-lg text-muted-foreground max-w-xl mx-auto">
-            The Android app that integrates with your print shop — native camera scanning, UPI payment, and order-ready notifications.
+            Tools for running your shop: the Android companion (camera scanning, UPI payment,
+            order-ready notifications) and the Windows agent that prints every paid order on your
+            shop PC.
           </p>
+          <div className="mx-auto max-w-xl rounded-xl border border-border bg-[var(--surface)] px-4 py-3 text-sm text-muted-foreground">
+            <span className="font-semibold text-foreground">Ordering as a customer?</span>{' '}
+            You don&apos;t need to install anything — ordering works in your browser at{' '}
+            <Link href="/find-a-shop" className="font-medium text-brand hover:underline">printelyx.cc.cd</Link>.
+          </div>
           <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <Smartphone className="size-4" aria-hidden="true" />
             <span>Android 7.0 or newer</span>

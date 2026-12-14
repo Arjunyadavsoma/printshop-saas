@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AuthShell, AuthHeader, AuthIllustration, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider, AuthLegalLinks } from '@/components/auth/auth-ui';
+import { AuthShell, AuthHeader, AuthPanelPreviewMobile, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider, AuthLegalLinks } from '@/components/auth/auth-ui';
 import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
 import { UserPlus } from 'lucide-react';
 import { useApiClient } from '@/components/portal/use-api-client';
@@ -114,12 +114,13 @@ export default function AuthSignupPage() {
       portal="Customer app"
       panel={{
         eyebrow: 'Customer app',
-        illustration: '/auth/signup-hero.png',
-        illustrationAlt: 'A person standing next to a giant smartphone holding printed papers',
+        // Sprint 3 (plan §5.6): real product surface replaces the AI-3D PNG.
+        preview: 'order-tracking',
         copyright: 'Print anything, pick it up nearby',
       }}
     >
-      <AuthIllustration src="/auth/signup-hero.png" alt="A person holding printed papers" hideOnDesktop />
+      {/* Sprint 3: the mobile brand banner shows the real tracking surface. */}
+      <AuthPanelPreviewMobile kind="order-tracking" />
       <AuthHeader icon={<UserPlus />} title="Get Started" subtitle="Create your customer account to order prints and track them in one place." />
 
       <form className="au-form" onSubmit={submit} noValidate>
