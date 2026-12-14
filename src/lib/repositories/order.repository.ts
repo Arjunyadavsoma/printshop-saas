@@ -71,6 +71,24 @@ function toDomain(row: OrderRow): Order {
   };
 }
 
+/**
+ * Device-safe wire form of an order for sync payloads (blueprint Phase 16
+ * [FIX] — "token hashes leaking in sync payloads").
+ *
+ * `customerToken` is the customer's per-order BEARER CREDENTIAL — the same
+ * constant-time-compared credential withOrderAccess grants full order
+ * access on. It belongs in NO SyncEvent payload and no device snapshot:
+ * the WPF companion never reads it, and devices persist sync payloads
+ * locally (SQLite on the shop PC). Stripping it at the outbox boundary
+ * removes the credential from every order.updated event pulled by every
+ * device — past, present, and the full shop-snapshot. The order row's
+ * identity stays intact: id/shopId/status/money/token fields all travel.
+ */
+function toWire(row: OrderRow): Record<string, unknown> {
+  const { customerToken: _stripped, ...wire } = toDomain(row) as unknown as { customerToken: string; [k: string]: unknown };
+  return wire;
+}
+
 export interface OrderListOptions {
   status?: OrderStatus;
   limit?: number;
@@ -177,7 +195,7 @@ export class OrderRepository extends BaseRepository<OrderRow> {
         shopId: input.shopId,
         kind: 'order.updated',
         entityId: inserted.id,
-        payload: toDomain(inserted) as unknown as Record<string, unknown>,
+        payload: toWire(inserted),
       });
       return inserted;
     });
@@ -315,7 +333,7 @@ export class OrderRepository extends BaseRepository<OrderRow> {
         shopId: row.shopId,
         kind: 'order.updated',
         entityId: row.id,
-        payload: toDomain(row) as unknown as Record<string, unknown>,
+        payload: toWire(row),
       });
       return row;
     });
@@ -332,7 +350,7 @@ export class OrderRepository extends BaseRepository<OrderRow> {
         shopId: row.shopId,
         kind: 'order.updated',
         entityId: row.id,
-        payload: toDomain(row) as unknown as Record<string, unknown>,
+        payload: toWire(row),
       });
       return row;
     });
@@ -376,7 +394,7 @@ export class OrderRepository extends BaseRepository<OrderRow> {
         shopId: row.shopId,
         kind: 'order.updated',
         entityId: row.id,
-        payload: toDomain(row) as unknown as Record<string, unknown>,
+        payload: toWire(row),
       });
       return row;
     });

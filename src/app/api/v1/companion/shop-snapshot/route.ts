@@ -107,8 +107,16 @@ export const GET = withDeviceAuth(async (req, _ctx, { shopId }) => {
     }
   }
 
-  // Orders: same serializer as GET /shops/me/orders (limit 50, newest first).
-  const orders = await repos.orders.listByShop(shop.id, { limit: 50 });
+  // Orders: same serializer as GET /shops/me/orders (limit 50, newest first)
+  // — with the customer's per-order bearer credential STRIPPED (blueprint
+  // Phase 16 [FIX]: token material must never travel in sync payloads; the
+  // WPF companion never reads customerToken, and devices persist these rows
+  // into their local sync store).
+  const rawOrders = await repos.orders.listByShop(shop.id, { limit: 50 });
+  const orders = rawOrders.map((o) => {
+    const { customerToken: _stripped, ...wire } = o as unknown as { customerToken: string; [k: string]: unknown };
+    return wire;
+  });
 
   // Analytics: same computation as GET /shops/me/analytics, gated by the
   // same entitlement. Failure to prove entitlement → null (not an error) so
