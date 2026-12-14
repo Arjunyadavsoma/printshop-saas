@@ -48,7 +48,7 @@ describe('claimTask — signedFileUrl', () => {
     const key = 'shops/shop-claim-1/orders/order-1/tasks/file-1_color_set.pdf';
     const id = await insertTask({ taskPdfStorageKey: key });
 
-    const result = await claimTask(id, 'agent-mobile-1');
+    const result = await claimTask(id, 'agent-mobile-1', 'shop-claim-1');
 
     expect(result.signedFileUrl).not.toBe(key);
     expect(result.signedFileUrl).toMatch(/^https:\/\/shop\.example\.com\/api\/v1\/storage\/get\?/);
@@ -59,7 +59,7 @@ describe('claimTask — signedFileUrl', () => {
   it('returns an empty signedFileUrl when the task has no imposed task PDF', async () => {
     const id = await insertTask({ taskPdfStorageKey: null });
 
-    const result = await claimTask(id, 'agent-mobile-2');
+    const result = await claimTask(id, 'agent-mobile-2', 'shop-claim-1');
 
     expect(result.signedFileUrl).toBe('');
     expect(result.taskDetails.taskPdfStorageKey).toBeNull();
@@ -68,7 +68,7 @@ describe('claimTask — signedFileUrl', () => {
   it('claims atomically and sets the lease + dispatched status', async () => {
     const id = await insertTask({ taskPdfStorageKey: null });
 
-    const result = await claimTask(id, 'agent-mobile-3');
+    const result = await claimTask(id, 'agent-mobile-3', 'shop-claim-1');
 
     expect(result.taskId).toBe(id);
     expect(result.leaseExpiresAt).toBeTruthy();
@@ -81,7 +81,7 @@ describe('claimTask — signedFileUrl', () => {
 
   it('renews and releases the lease (round-trip back to queued)', async () => {
     const id = await insertTask({ taskPdfStorageKey: null });
-    await claimTask(id, 'agent-mobile-4');
+    await claimTask(id, 'agent-mobile-4', 'shop-claim-1');
 
     const renewed = await renewLease(id, 'agent-mobile-4');
     expect(Date.parse(renewed.leaseExpiresAt)).toBeGreaterThan(Date.now());
@@ -97,7 +97,7 @@ describe('claimTask — Phase 7 PC executor support (gap G-3)', () => {
   it('a PC agent can claim (no longer MOBILE-only)', async () => {
     const id = await insertTask({ taskPdfStorageKey: null });
 
-    const result = await claimTask(id, 'agent-pc-1', 'PC');
+    const result = await claimTask(id, 'agent-pc-1', 'shop-claim-1', 'PC');
 
     expect(result.taskId).toBe(id);
     expect(result.claimVersion).toBe(2); // version was 1 → incremented to 2
@@ -110,7 +110,7 @@ describe('claimTask — Phase 7 PC executor support (gap G-3)', () => {
   it('claimVersion in the response enables stale-status-report rejection (C-4)', async () => {
     const id = await insertTask({ taskPdfStorageKey: null, version: 7 });
 
-    const result = await claimTask(id, 'agent-pc-2', 'PC');
+    const result = await claimTask(id, 'agent-pc-2', 'shop-claim-1', 'PC');
 
     expect(result.claimVersion).toBe(8); // the post-claim version — status reports carry this
   });
@@ -119,8 +119,8 @@ describe('claimTask — Phase 7 PC executor support (gap G-3)', () => {
     const id = await insertTask({ taskPdfStorageKey: null });
 
     const [a, b] = await Promise.allSettled([
-      claimTask(id, 'agent-pc-a', 'PC'),
-      claimTask(id, 'agent-pc-b', 'PC'),
+      claimTask(id, 'agent-pc-a', 'shop-claim-1', 'PC'),
+      claimTask(id, 'agent-pc-b', 'shop-claim-1', 'PC'),
     ]);
 
     // Exactly one succeeds; the other gets a version-mismatch rejection.

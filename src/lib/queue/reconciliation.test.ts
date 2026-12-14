@@ -282,8 +282,8 @@ describe('Phase 7 — crash recovery & task reconciliation', () => {
     // updates, so the first wins (version→2) and the second's WHERE
     // version=1 matches 0 rows → ForbiddenError.
     const [a, b] = await Promise.allSettled([
-      claimTask(id, 'agent-A'),
-      claimTask(id, 'agent-B'),
+      claimTask(id, 'agent-A', 'shop-phase7'),
+      claimTask(id, 'agent-B', 'shop-phase7'),
     ]);
 
     // Exactly one must win.

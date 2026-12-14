@@ -429,7 +429,7 @@ export default function AdminShopDetailPage() {
                     <TableHeader>
                       <TableRow>
                         <TableHead>Order</TableHead>
-                        <TableHead className="hidden md:table-cell">Customer</TableHead>
+                        <TableHead className="hidden md:table-cell">Order no.</TableHead>
                         <TableHead>Status</TableHead>
                         <TableHead className="text-right">Total</TableHead>
                         <TableHead className="hidden lg:table-cell">Txn ID</TableHead>
@@ -449,7 +449,7 @@ export default function AdminShopDetailPage() {
                             </Link>
                           </TableCell>
                           <TableCell className="hidden font-mono text-xs md:table-cell">
-                            {truncate(o.customerToken, 10)}
+                            {o.orderNumber ?? '—'}
                           </TableCell>
                           <TableCell>
                             <OrderStatusBadge status={o.status} />

@@ -37,7 +37,13 @@ export const GET = withAuth(async (req) => {
       shopId: o.shopId,
       shopName: shop?.name ?? 'Unknown',
       shopSlug: shop?.slug ?? '',
-      customerToken: o.customerToken,
+      // S-1 fix (Phase 3 audit): customerToken is the customer's per-order
+      // bearer credential (withOrderAccess grants full order access on a
+      // constant-time token match). Serving it wholesale on the admin list
+      // made every admin response a credential harvest. Removed; admins
+      // identify orders by orderNumber/pickupCode/id instead.
+      orderNumber: o.orderNumber,
+      pickupCode: o.pickupCode,
       status: o.status,
       totalAmountPaise: o.totalAmountPaise,
       currency: o.currency,

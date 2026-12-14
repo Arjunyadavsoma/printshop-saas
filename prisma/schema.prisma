@@ -408,6 +408,13 @@ model Order {
 
   @@unique([shopId, tokenNumber])
   @@index([customerId])
+  // DB-4 fix (Phase 2 database audit): orderNumber is queried cross-shop by
+  // the public /o/lookup endpoint (findOne by orderNumber + phone) with NO
+  // index — a sequential scan on every lookup. orderNumber is not globally
+  // unique (only (shopId, tokenNumber) is), so this index is a plain index,
+  // NOT unique. Mirrored in pg-constraints.sql for the ensure-tier
+  // convergence path.
+  @@index([orderNumber])
   // H9 fix: customerToken is the per-order "credential" customers use to
   // access their own order status / receipt / file downloads. Without a
   // UNIQUE constraint on (shopId, customerToken), two orders in the same

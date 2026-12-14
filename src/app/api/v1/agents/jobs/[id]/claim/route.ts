@@ -19,10 +19,13 @@ import { claimTask } from '@/lib/queue/claim-service';
  * agent after this claimant's lease expired — C-4 in the architecture doc).
  * Old clients that don't send it skip the guard (legacy path).
  */
-export const POST = withDeviceAuth<{ id: string }>(async (_req, ctx, { agent }) => {
+export const POST = withDeviceAuth<{ id: string }>(async (_req, ctx, { agent, shopId }) => {
   try {
     const { id: taskId } = await ctx.params;
-    const result = await claimTask(taskId, agent.id, agent.kind ?? 'PC');
+    // S-5 fix: the claim is scoped to the device's own shop — a device can
+    // never claim (or receive the presigned document URL for) another shop's
+    // task, even with the taskId in hand.
+    const result = await claimTask(taskId, agent.id, shopId, agent.kind ?? 'PC');
     return ok(result);
   } catch (cause) {
     return fail(toAppError(cause));

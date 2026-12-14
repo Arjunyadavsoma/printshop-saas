@@ -285,7 +285,7 @@ export default function AdminOrderDetailPage() {
                   </Link>
                 </div>
                 <Separator className="my-3" />
-                <InfoRow icon={User} label="Customer token" value={data.order.customerToken} mono />
+                <InfoRow icon={User} label="Order no." value={data.order.orderNumber ?? data.order.id.slice(0, 8)} mono />
                 <InfoRow icon={User} label="Customer phone" value={data.order.customerPhone ?? '—'} mono />
                 <InfoRow icon={ShoppingBag} label="Notes" value={data.order.notes ?? '—'} />
               </CardContent>
@@ -535,7 +535,8 @@ export default function AdminOrderDetailPage() {
 {JSON.stringify({
   id: data.order.id,
   shopId: data.order.shopId,
-  customerToken: data.order.customerToken,
+  orderNumber: data.order.orderNumber,
+  pickupCode: data.order.pickupCode,
   status: data.order.status,
   totalAmountPaise: data.order.totalAmountPaise,
   currency: data.order.currency,

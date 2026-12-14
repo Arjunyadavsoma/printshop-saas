@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { NextResponse } from 'next/server';
-import { withRateLimit } from '@/lib/api/with-auth';
+import { withRateLimit, withAuth } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
 import { getContainer } from '@/lib/container';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
@@ -43,20 +43,13 @@ export const POST = withRateLimit(
   'job-resolve',
   10,
   60,
-  async (req, ctx): Promise<NextResponse> => {
+  withAuth(async (req, ctx, principal): Promise<NextResponse> => {
     try {
-      // Auth is verified inline (withRateLimit composes over a manual JWT
-      // check): device routes use device tokens; this endpoint needs the
-      // shopkeeper JWT and its shop scope.
-      const header = req.headers.get('authorization') ?? '';
-      const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-      if (!token) return fail(toAppError(new AppError('Missing bearer token', 'UNAUTHORIZED', 401)));
-      const container = getContainer();
-      const claims = await container.auth.verifyAccessToken(token);
-      if (!claims || (claims.role !== 'owner' && claims.role !== 'staff')) {
-        return fail(toAppError(new AppError('Shopkeeper authentication required', 'UNAUTHORIZED', 401)));
-      }
-      const shopId = claims.shopId;
+      // S-2 fix (Phase 3 audit): previously inline JWT verification skipped
+      // the withAuth user reload (stale-shop defense) and the fresh-role
+      // read. Auth, role, and shop scoping now come from withAuth's
+      // principal exactly like every other /shops/me route.
+      const shopId = principal.shopId;
       if (!shopId) return fail(toAppError(new AppError('No shop scope on token', 'UNAUTHORIZED', 401)));
 
       const { jobId: id } = await ctx.params;
@@ -76,6 +69,7 @@ export const POST = withRateLimit(
       }
 
       const now = new Date();
+      const container = getContainer();
       // Conditional update on the job's CURRENT status preserves the
       // read-check-write race guarantee for both resolvable states.
       const resolved = body.outcome === 'completed'
@@ -114,7 +108,7 @@ export const POST = withRateLimit(
         await container.db.insert('auditLog', {
           id: crypto.randomUUID(),
           shopId,
-          userId: claims.sub,
+          userId: principal.userId,
           action: 'job.resolved',
           entityType: 'PrintJob',
           entityId: id,
@@ -122,7 +116,7 @@ export const POST = withRateLimit(
             outcome: body.outcome,
             note: body.note ?? null,
             resolvedAt: now.toISOString(),
-            resolvedByRole: claims.role,
+            resolvedByRole: principal.role,
             priorStatus: job.status,
           }),
           ip: req.headers.get('x-forwarded-for') || null,
@@ -133,12 +127,12 @@ export const POST = withRateLimit(
       return ok({
         jobId: id,
         status: body.outcome,
-        resolvedBy: claims.sub,
+        resolvedBy: principal.userId,
         resolvedAt: now.toISOString(),
         message: `Job recorded as ${body.outcome} by operator resolution. Create a fresh print request if another physical attempt is needed.`,
       });
     } catch (cause) {
       return fail(toAppError(cause));
     }
-  },
+  }),
 );

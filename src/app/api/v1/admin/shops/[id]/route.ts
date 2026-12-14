@@ -44,7 +44,9 @@ export const GET = withAuth<{ id: string }>(async (_req, ctx) => {
       },
       orders: orders.map((o) => ({
         id: o.id,
-        customerToken: o.customerToken,
+        // S-1 fix (Phase 3 audit): customerToken removed — per-order customer
+        // bearer credential, not admin data. orderNumber identifies the order.
+        orderNumber: o.orderNumber,
         status: o.status,
         totalAmountPaise: o.totalAmountPaise,
         paymentTxnId: o.paymentTxnId,

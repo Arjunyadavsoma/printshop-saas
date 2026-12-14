@@ -34,11 +34,16 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return NextResponse.redirect(new URL('/shop/settings?gmail=error', url.origin));
   }
 
-  // CSRF: validate the nonce against the cookie
+  // CSRF + tenant binding: the cookie set by /connect stores the FULL state
+  // (`shopId:nonce`). Exact comparison validates BOTH the nonce (CSRF) and
+  // the shopId (S-8 fix, Phase 3 audit): a caller replaying their own valid
+  // OAuth code with a swapped shopId in the state no longer matches the
+  // cookie's shopId half, so the write is rejected — cross-tenant Gmail
+  // config poisoning is closed at the callback itself.
   const cookieStore = await cookies();
   const cookieState = cookieStore.get('gmail_oauth_state')?.value;
   cookieStore.delete('gmail_oauth_state');
-  if (!cookieState || cookieState !== nonce) {
+  if (!cookieState || cookieState !== state) {
     return NextResponse.redirect(new URL('/shop/settings?gmail=error', url.origin));
   }
 
@@ -46,11 +51,10 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     // Exchange the code for tokens (server-side only)
     const tokens = await exchangeCodeForTokens(code);
 
-    // Verify the shop belongs to the authenticated user (tenant isolation)
-    // We need to find the user who owns this shop. Since the OAuth flow uses
-    // owner-only access, the shopId in state is the one the owner requested.
-    // The callback is server-side — no session is available here, so we trust
-    // the state-validated shopId (the state was set by the authenticated /connect route).
+    // Verify the shop belongs to the authenticated user (tenant isolation).
+    // The exact cookie-state match above already proved this shopId is the
+    // one the authenticated owner initiated in /connect (S-8 closed); the
+    // write below is therefore scoped to a verified-owner shop.
     const db = getContainer().db;
     const existing = await db.findOne<{ id: string }>('shopGmailConnection', { shopId });
 

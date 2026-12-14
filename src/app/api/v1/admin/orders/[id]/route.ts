@@ -24,7 +24,10 @@ export const GET = withAuth<{ id: string }>(async (_req, ctx) => {
         shopId: order.shopId,
         shopName: shop?.name ?? 'Unknown',
         shopSlug: shop?.slug ?? '',
-        customerToken: order.customerToken,
+        // S-1 fix (Phase 3 audit): customerToken removed from admin detail —
+        // it is the customer's per-order bearer credential, not admin data.
+        orderNumber: order.orderNumber,
+        pickupCode: order.pickupCode,
         status: order.status,
         totalAmountPaise: order.totalAmountPaise,
         currency: order.currency,

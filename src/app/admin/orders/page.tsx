@@ -120,7 +120,7 @@ export default function AdminOrdersPage() {
         o.id.toLowerCase().includes(q) ||
         o.shopName.toLowerCase().includes(q) ||
         o.shopSlug.toLowerCase().includes(q) ||
-        (o.customerToken ?? '').toLowerCase().includes(q)
+        (o.orderNumber ?? '').toLowerCase().includes(q)
       );
     });
   }, [orders, search, statusFilter, shopFilter]);
@@ -237,7 +237,7 @@ export default function AdminOrdersPage() {
                   <TableRow>
                     <TableHead>Order ID</TableHead>
                     <TableHead>Shop</TableHead>
-                    <TableHead className="hidden lg:table-cell">Customer</TableHead>
+                    <TableHead className="hidden lg:table-cell">Order no.</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead className="text-right">Amount</TableHead>
                     <TableHead className="hidden md:table-cell">Txn ID</TableHead>
@@ -268,7 +268,7 @@ export default function AdminOrdersPage() {
                         </span>
                       </TableCell>
                       <TableCell className="hidden font-mono text-xs lg:table-cell">
-                        {truncate(o.customerToken, 10)}
+                        {o.orderNumber ?? '—'}
                       </TableCell>
                       <TableCell>
                         <OrderStatusBadge status={o.status} />

@@ -106,3 +106,15 @@ CREATE UNIQUE INDEX "Order_shop_tokenNumber_unique"
 CREATE UNIQUE INDEX IF NOT EXISTS "PaymentAttempt_active_order_unique"
   ON "PaymentAttempt" ("orderId")
   WHERE "status" = 'created';
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- DB-4 (blueprint Phase 2): Order.orderNumber lookup index.
+--
+-- The public /o/lookup endpoint queries Order by orderNumber cross-shop with
+-- no index (sequential scan per lookup). Created by the Prisma migration
+-- `20261214000000_order_number_index`; mirrored here so pg-migrate-prod.sh
+-- idempotently ensures it on pre-existing databases. Plain (non-unique)
+-- index: orderNumber is only unique within a shop (shopId, tokenNumber).
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE INDEX IF NOT EXISTS "Order_orderNumber_idx"
+  ON "Order" ("orderNumber");

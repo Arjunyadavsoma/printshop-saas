@@ -478,7 +478,7 @@ export default function AdminMonitoringPage() {
                   <TableRow>
                     <TableHead>Order</TableHead>
                     <TableHead>Shop</TableHead>
-                    <TableHead className="hidden md:table-cell">Customer token</TableHead>
+                    <TableHead className="hidden md:table-cell">Order no.</TableHead>
                     <TableHead className="text-right">Total</TableHead>
                     <TableHead className="hidden lg:table-cell">Txn ID</TableHead>
                     <TableHead className="hidden md:table-cell">Cancelled at</TableHead>
@@ -497,7 +497,7 @@ export default function AdminMonitoringPage() {
                       </TableCell>
                       <TableCell className="text-sm">{o.shopName}</TableCell>
                       <TableCell className="hidden font-mono text-xs md:table-cell">
-                        {truncate(o.customerToken, 10)}
+                        {o.orderNumber ?? '—'}
                       </TableCell>
                       <TableCell className="text-right font-medium tabular-nums">
                         {inr(o.totalAmountPaise)}

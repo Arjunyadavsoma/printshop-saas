@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
-import { withRateLimit } from '@/lib/api/with-auth';
-import { repos } from '@/lib/repositories';
+import { withRateLimit, withAuth } from '@/lib/api/with-auth';
 import { getContainer } from '@/lib/container';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { AppError } from '@platform/core/errors';
@@ -13,18 +12,16 @@ import { AppError } from '@platform/core/errors';
  * `status=needs_review` — the website surface for uncertain physical
  * outcomes parked by devices (spec §6 invariant 10). Resolution itself is
  * POST /api/v1/shops/me/jobs/{jobId}/resolve.
+ *
+ * S-2 fix (Phase 3 audit): this route previously verified the JWT inline
+ * (verifyAccessToken + role check) instead of through `withAuth`, skipping
+ * the user reload (stale-shop defense: claims.shopId === user.shopId) and
+ * the fresh-role read. It now composes withAuth exactly like every other
+ * /shops/me route.
  */
-export const GET = withRateLimit('jobs-list', 60, 60, async (req): Promise<NextResponse> => {
+export const GET = withRateLimit('jobs-list', 60, 60, withAuth(async (req, _ctx, principal): Promise<NextResponse> => {
   try {
-    const header = req.headers.get('authorization') ?? '';
-    const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-    if (!token) return fail(toAppError(new AppError('Missing bearer token', 'UNAUTHORIZED', 401)));
-    const container = getContainer();
-    const claims = await container.auth.verifyAccessToken(token);
-    if (!claims || (claims.role !== 'owner' && claims.role !== 'staff')) {
-      return fail(toAppError(new AppError('Shopkeeper authentication required', 'UNAUTHORIZED', 401)));
-    }
-    const shopId = claims.shopId;
+    const shopId = principal.shopId;
     if (!shopId) return fail(toAppError(new AppError('No shop scope on token', 'UNAUTHORIZED', 401)));
 
     const url = new URL(req.url);
@@ -43,6 +40,7 @@ export const GET = withRateLimit('jobs-list', 60, 60, async (req): Promise<NextR
 
     const filter: Record<string, unknown> = { shopId };
     if (status) filter.status = status;
+    const container = getContainer();
     const rows = await container.db.findMany<{
       id: string; fileId: string; status: string; attempts: number;
       lastError: string | null; startedAt: Date | null; completedAt: Date | null;
@@ -89,4 +87,5 @@ export const GET = withRateLimit('jobs-list', 60, 60, async (req): Promise<NextR
   } catch (cause) {
     return fail(toAppError(cause));
   }
-});
+}));
+

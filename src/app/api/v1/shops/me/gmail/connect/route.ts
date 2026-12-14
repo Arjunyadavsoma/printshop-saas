@@ -20,8 +20,21 @@ export const GET = withAuth(async (_req, _ctx, principal) => {
     );
   }
   const shop = await repos.shops.getByOwner(principal.userId);
-  const state = generateState();
-  const authUrl = buildAuthUrl(state, shop.id);
+  const nonce = generateState();
+  // S-8 fix (Phase 3 audit): the cookie stores the FULL state value
+  // (`shopId:nonce`) — not just the nonce — so the callback can verify the
+  // shopId in the returned state against the shop this authenticated owner
+  // initiated the flow for. With a nonce-only cookie, an attacker who holds a
+  // valid OAuth code for their own Google account could invoke the callback
+  // directly with state=`<other-shopId>:<their-nonce>` and write their
+  // (attacker-controlled) Gmail credentials into another shop's connection —
+  // cross-tenant config poisoning. The exact-match check below makes that
+  // replay fail because the cookie's shopId half cannot be swapped.
+  const state = `${shop.id}:${nonce}`;
+  // buildAuthUrl prepends the shopId itself (`${shopId}:${state}`), so the
+  // nonce alone is passed here; the resulting URL state equals `shopId:nonce`
+  // which is exactly what the cookie stores.
+  const authUrl = buildAuthUrl(nonce, shop.id);
   // Store the state in a short-lived cookie (10 min) for CSRF protection.
   const cookieStore = await cookies();
   cookieStore.set('gmail_oauth_state', state, {

@@ -45,16 +45,29 @@ export interface ClaimResult {
  * `status: 'dispatched'` so the dispatcher gate (which excludes
  * `claimedByAgentId IS NOT NULL`) hides the job from other agents —
  * the exclusivity invariant that was missing for PC (gap G-3).
+ *
+ * S-5 fix (Phase 3 audit): `shopId` is now REQUIRED and enforced on the
+ * lookup AND the atomic update — a device may only claim tasks belonging
+ * to its own shop. Previously the task was fetched by id alone: a device
+ * from shop A could claim shop B's task (and receive its 900 s presigned
+ * document URL) just by knowing the taskId.
  */
 export async function claimTask(
   taskId: string,
   agentId: string,
+  agentShopId: string,
   executorKind: string = 'MOBILE',
 ): Promise<ClaimResult> {
   const db = getContainer().db;
 
-  // Load the task
-  const task = await db.findOne('PrintJob', { id: taskId });
+  if (!agentShopId) {
+    // Defensive: withDeviceAuth always resolves a shopId; a missing one here
+    // means a code path bypassed it — refuse to claim unscoped.
+    throw new ForbiddenError('Device has no shop scope — claim refused');
+  }
+
+  // Load the task — S-5: scoped to the claiming agent's shop (tenant isolation)
+  const task = await db.findOne('PrintJob', { id: taskId, shopId: agentShopId });
   if (!task) throw new NotFoundError('Task not found');
 
   const t = task as Record<string, unknown>;
@@ -79,11 +92,11 @@ export async function claimTask(
     throw new ForbiddenError('Task is already claimed by another device');
   }
 
-  // Atomic claim: UPDATE with version check
+  // Atomic claim: UPDATE with version check (+ shopId — S-5 tenant scope)
   // This ensures exactly one winner if two agents race
   const leaseExpiresAt = new Date(Date.now() + LEASE_DURATION_MS);
   const updated = await db.update('PrintJob',
-    { id: taskId, version },
+    { id: taskId, shopId: agentShopId, version },
     {
       claimedByAgentId: agentId,
       claimLeaseExpiresAt: leaseExpiresAt,

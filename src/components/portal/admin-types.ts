@@ -89,7 +89,9 @@ export interface AdminShopListResponse {
 
 export interface AdminShopOrder {
   id: string;
-  customerToken: string;
+  // S-1 fix: customerToken removed — replaced by orderNumber (the customer's
+  // per-order bearer credential is never served to admin surfaces).
+  orderNumber: string | null;
   status: OrderStatus;
   totalAmountPaise: number;
   paymentTxnId: string | null;
@@ -141,7 +143,9 @@ export interface AdminOrderListItem {
   shopId: string;
   shopName: string;
   shopSlug: string;
-  customerToken: string;
+  // S-1 fix: customerToken removed — admins identify orders by orderNumber.
+  orderNumber: string | null;
+  pickupCode: string | null;
   status: OrderStatus;
   totalAmountPaise: number;
   currency: string;
@@ -194,7 +198,9 @@ export interface AdminOrderDetailResponse {
     shopId: string;
     shopName: string;
     shopSlug: string;
-    customerToken: string;
+    // S-1 fix: customerToken removed from admin detail.
+    orderNumber: string | null;
+    pickupCode: string | null;
     status: OrderStatus;
     totalAmountPaise: number;
     currency: string;
