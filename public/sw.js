@@ -18,7 +18,7 @@
  * purges old caches.
  */
 
-const CACHE_VERSION = 'v3'; // fix: default handler catch + navigation resilience + chunk 404 fallback
+const CACHE_VERSION = 'v4'; // fix: Background Sync handler for the offline action queue (Phase 24 wiring) + icon precache
 const STATIC_CACHE = `printshop-static-${CACHE_VERSION}`;
 const APP_SHELL = [
   '/',
@@ -171,4 +171,30 @@ self.addEventListener('fetch', (event) => {
 // Allow the page to trigger an immediate update (skipWaiting + claim).
 self.addEventListener('message', (event) => {
   if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+// ── Background Sync: the offline action queue's replay trigger ──────────────
+// Phase 24 wiring (blueprint [SPEC] "offline order queue — complete it"):
+// src/lib/customer/offline-queue.ts registers the SYNC_TAG
+// ('printshop-offline-queue') whenever it enqueues a safe, idempotent
+// customer action (UTR submit / order cancel) while offline. The queue
+// itself lives in localStorage — the service worker CANNOT read it — so
+// the handler's job is only to wake the page: when the browser fires the
+// sync event (network is back), message every controlled client to run
+// replayQueue() in the page context, where localStorage + the
+// X-Idempotency-Key header are available. This is the standard
+// SW-as-signal / page-as-executor pattern for localStorage-backed queues.
+const OFFLINE_QUEUE_SYNC_TAG = 'printshop-offline-queue';
+
+self.addEventListener('sync', (event) => {
+  if (event.tag !== OFFLINE_QUEUE_SYNC_TAG) return;
+  event.waitUntil(
+    self.clients.matchAll({ includeUncontrolled: true, type: 'window' }).then((clientList) =>
+      Promise.all(
+        clientList.map((client) =>
+          client.postMessage({ type: 'replay-offline-queue', tag: event.tag }),
+        ),
+      ),
+    ),
+  );
 });

@@ -10,19 +10,26 @@
 # Usage:
 #   bash scripts/sign-apk.sh
 #
-# Environment variables:
-#   PRINTSHOP_KEYSTORE_PASSWORD  (default: printshop-companion-2026)
-#   PRINTSHOP_KEY_PASSWORD       (default: printshop-companion-2026)
+# Environment variables (REQUIRED — no defaults):
+#   PRINTSHOP_KEYSTORE_PASSWORD
+#   PRINTSHOP_KEY_PASSWORD
 #
-# Requires: Android build-tools (zipalign + apksigner) — installed via
-# `sdkmanager "build-tools;33.0.2"`.
+# Phase 25 [FIX]: the previous default 'printshop-companion-2026' was a
+# committed (therefore public) password — removed. A missing env var now
+# exits with instructions instead of silently signing with a known
+# password.
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 KEYSTORE="scripts/keystore/printshop-release.keystore"
-STOREPASS="${PRINTSHOP_KEYSTORE_PASSWORD:-printshop-companion-2026}"
-KEYPASS="${PRINTSHOP_KEY_PASSWORD:-printshop-companion-2026}"
+if [ -z "${PRINTSHOP_KEYSTORE_PASSWORD:-}" ] || [ -z "${PRINTSHOP_KEY_PASSWORD:-}" ]; then
+  echo "sign-apk: PRINTSHOP_KEYSTORE_PASSWORD and PRINTSHOP_KEY_PASSWORD must be set." >&2
+  echo "  (CI: repository secrets. Local: your password manager.)" >&2
+  exit 1
+fi
+STOREPASS="$PRINTSHOP_KEYSTORE_PASSWORD"
+KEYPASS="$PRINTSHOP_KEY_PASSWORD"
 ALIAS="printshop-release"
 
 # Locate the unsigned release APK.

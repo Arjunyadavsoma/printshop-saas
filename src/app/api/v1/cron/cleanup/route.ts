@@ -2,6 +2,7 @@ import { processCleanupTasks } from '@/lib/services/delivery-coordinator';
 import { reconcileQueue } from '@/lib/queue/claim-service';
 import { pruneSyncEvents } from '@/lib/sync/outbox';
 import { sweepExpiredQuoteSnapshots } from '@/lib/subscriptions/pricing-sweep';
+import { sweepRetention } from '@/lib/services/retention-sweep';
 import { db } from '@/lib/db';
 import { getContainer } from '@/lib/container';
 import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
@@ -118,6 +119,16 @@ export async function GET(req: Request) {
       // their budget until swept (fail-closed, never fail-open).
     }
 
+    // DB-7 retention sweep (blueprint Phases 26-27): AuditLog (180 d) /
+    // Notification (90 d) / OrderEvent (365 d) previously grew unboundedly.
+    // Bounded batch per table; env-overridable windows; non-fatal.
+    let retentionSwept = { auditLogs: 0, notifications: 0, orderEvents: 0 };
+    try {
+      retentionSwept = await sweepRetention();
+    } catch {
+      // Non-fatal — next daily run retries.
+    }
+
     // Gather operational stats (safe — no customer data)
     let stats = {
       pendingTasks: 0,
@@ -154,6 +165,7 @@ export async function GET(req: Request) {
         prunedSyncEvents,
         sweptQuoteSnapshots,
         releasedRedemptions,
+        retentionSwept,
         ...stats,
         timestamp: new Date().toISOString(),
       },

@@ -91,14 +91,18 @@ export const IDEMPOTENCY_HEADER = 'X-Idempotency-Key';
 /** The allow-list of URL prefixes that may be queued. Anything else is
  *  rejected at enqueue time — this is the safety net that prevents a
  *  future caller from accidentally queueing order creation or payment
- *  initiation. */
+ *  INITIATION. (The UTR *submit* on the payment route is a declarative,
+ *  idempotent action — it carries no money movement of its own; the
+ *  shopkeeper verifies it separately. Phase 24 wiring fix: the allowlist
+ *  previously named /utr and /note endpoints that never shipped — aligned
+ *  to the two real, idempotent customer actions.) */
 const ALLOWED_URL_PREFIXES: readonly RegExp[] = [
-  // Submit UTR — idempotent (server dedups by order + UTR).
-  /^\/api\/v1\/o\/[^/]+\/utr(?:[/?#]|$)/,
+  // Submit UTR via the payment route — idempotent (the route records the
+  // UTR + payment_submitted state; a duplicate submit re-records the same
+  // UTR and the shopkeeper still verifies).
+  /^\/api\/v1\/o\/[^/]+\/payment(?:[/?#]|$)/,
   // Cancel order — idempotent (already-cancelled → no-op).
   /^\/api\/v1\/o\/[^/]+\/cancel(?:[/?#]|$)/,
-  // Order note — idempotent (note keyed by order; rewrite is safe).
-  /^\/api\/v1\/o\/[^/]+\/note(?:[/?#]|$)/,
 ] as const;
 
 /** Returns true if `url` matches one of the allowed safe-action prefixes. */

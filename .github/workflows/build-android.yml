@@ -78,9 +78,21 @@ jobs:
         working-directory: android-app
         env:
           PRINTSHOP_KEYSTORE_BASE64: ${{ secrets.PRINTSHOP_KEYSTORE_BASE64 }}
-          PRINTSHOP_KEYSTORE_PASSWORD: ${{ secrets.PRINTSHOP_KEYSTORE_PASSWORD || 'printshop-companion-2026' }}
-          PRINTSHOP_KEY_PASSWORD: ${{ secrets.PRINTSHOP_KEY_PASSWORD || 'printshop-companion-2026' }}
+          PRINTSHOP_KEYSTORE_PASSWORD: ${{ secrets.PRINTSHOP_KEYSTORE_PASSWORD }}
+          PRINTSHOP_KEY_PASSWORD: ${{ secrets.PRINTSHOP_KEY_PASSWORD }}
         run: |
+          # Phase 25 [FIX]: the old fallback 'printshop-companion-2026' was a
+          # committed (public) password — no longer used anywhere. When the
+          # repository secrets are unset (the ephemeral-fresh-keystore path:
+          # each build gets a throwaway key anyway), generate a RANDOM
+          # password per build so nothing public or reusable signs anything.
+          if [ -z "${PRINTSHOP_KEYSTORE_PASSWORD:-}" ]; then
+            export PRINTSHOP_KEYSTORE_PASSWORD="$(openssl rand -base64 24)"
+            echo "No PRINTSHOP_KEYSTORE_PASSWORD secret — using a per-build random password (ephemeral keystore path)."
+          fi
+          if [ -z "${PRINTSHOP_KEY_PASSWORD:-}" ]; then
+            export PRINTSHOP_KEY_PASSWORD="$PRINTSHOP_KEYSTORE_PASSWORD"
+          fi
           mkdir -p scripts/keystore
           if [ -n "$PRINTSHOP_KEYSTORE_BASE64" ]; then
             echo "Decoding keystore from PRINTSHOP_KEYSTORE_BASE64 secret..."

@@ -18,6 +18,12 @@ import { UpiQrCard } from '@/components/clear/upi-qr';
 import { AppScreen } from '@/components/clear/app-screen';
 import { AppCard, IconTile, PickupCodeTiles, TimelineStepIcon } from '@/components/clear/app-ui';
 import { OrderTimeline } from '@/components/portal/order-timeline';
+// Phase 24 wiring: offline queue for the two safe, idempotent customer
+// actions on this page (UTR submit + cancel). Network-level failures
+// (fetch throws — device offline) enqueue instead of erroring; the queue
+// replays on reconnect (online event / SW Background Sync wake-up).
+import { enqueue } from '@/lib/customer/offline-queue';
+import { useOfflineQueue } from '@/lib/customer/use-offline-queue';
 
 import { useTrackPoll, type FetchResult } from '@/lib/hooks/use-track-poll';
 import { useOnline, useShare } from '@/lib/hooks/use-online';
@@ -230,6 +236,11 @@ export default function TrackOrderPage() {
   // Toast state — surfaces share / cancel / payment outcomes.
   const [toast, setToast] = useState<{ variant: 'success' | 'error' | 'info'; message: string }>({ variant: 'info', message: '' });
 
+  // Phase 24 wiring: replays queued actions when connectivity returns and
+  // mirrors the pending count (shown in the toast copy when an action is
+  // queued offline).
+  const offlineQueue = useOfflineQueue();
+
   // ── QR: fetch the order-tracking-URL QR PNG data URL once the page mounts.
   //    The QR lets the customer scan the slip from another device to reopen
   //    the tracking page. /api/v1/qr is the production route (stateless,
@@ -307,6 +318,15 @@ export default function TrackOrderPage() {
       setShowCancel(false);
       refresh();
     } catch (e) {
+      // Phase 24 wiring: a network-level failure (fetch throws — offline)
+      // enqueues the idempotent cancel; the queue replays it when the
+      // connection returns. Server-side rejections still error inline.
+      if (e instanceof TypeError) {
+        enqueue({ url: `/api/v1/o/${token}/cancel`, method: 'POST', body: { reason: cancelReason } });
+        setToast({ variant: 'info', message: `You're offline — the cancellation is saved and will be sent automatically when you're back online.` });
+        setShowCancel(false);
+        return;
+      }
       setToast({ variant: 'error', message: e instanceof Error ? e.message : 'Could not cancel' });
     } finally {
       setCancelling(false);
@@ -401,6 +421,18 @@ export default function TrackOrderPage() {
       setUtrValue('');
       refresh();
     } catch (e) {
+      // Phase 24 wiring: offline UTR submit — enqueue the idempotent
+      // payment/UTR declaration; replayed automatically on reconnect.
+      if (e instanceof TypeError) {
+        enqueue({
+          url: `/api/v1/o/${token}/payment`,
+          method: 'POST',
+          body: { method: 'upi', utr: utrValue.replace(/\D/g, '') },
+        });
+        setToast({ variant: 'info', message: `You're offline — the payment reference is saved and will be submitted automatically when you're back online.` });
+        setUtrValue('');
+        return;
+      }
       setUtrError(e instanceof Error ? e.message : 'Could not submit the payment');
     } finally {
       setSubmittingUtr(false);
