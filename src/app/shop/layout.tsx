@@ -40,18 +40,6 @@ import { ShopShell } from '@/components/clear/shop-shell';
  * auth gate) — every other page expects an authenticated owner.
  */
 
-interface OrderRow {
-  id: string;
-  status:
-    | 'awaiting_payment'
-    | 'paid'
-    | 'printing'
-    | 'ready'
-    | 'collected'
-    | 'cancelled'
-    | 'refunded';
-}
-
 export default function ShopLayout({ children }: { children: React.ReactNode }) {
   const api = useApiClient();
   const pathname = usePathname();
@@ -94,20 +82,22 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
   // Best-effort: fetch the pending orders + payments counts for the
   // sidebar badges. Refresh on route change so a fresh tab load after
   // acting on an order doesn't show a stale count.
+  // Sprint 4 (plan §5.9): the badges now read the dedicated COUNT endpoint
+  // (GET /api/v1/shops/me/orders/counts) instead of pulling up-to-200
+  // order rows on every navigation — the old client-side counting was
+  // heavy AND silently capped at the newest 200 rows on busy shops.
   useEffect(() => {
     if (!api.ready || !api.token || api.role !== 'owner' || isLoginPage) return;
     void (async () => {
       try {
-        const r = await api.request<{ data?: OrderRow[] }>(
+        const r = await api.request<{ data?: { awaitingPayment?: number; pendingAction?: number } }>(
           'GET',
-          '/api/v1/shops/me/orders?limit=200',
+          '/api/v1/shops/me/orders/counts',
         );
         if (r.status === 200 && r.data?.data) {
-          const orders = r.data.data;
-          setPendingPayments(orders.filter((o) => o.status === 'awaiting_payment').length);
-          setPendingOrders(
-            orders.filter((o) => o.status === 'awaiting_payment' || o.status === 'paid').length,
-          );
+          const counts = r.data.data;
+          setPendingPayments(counts.awaitingPayment ?? 0);
+          setPendingOrders(counts.pendingAction ?? 0);
         }
       } catch {
         // Counts are decoration — silent on failure.
