@@ -7,6 +7,7 @@ import "./auth.css";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/components/portal/auth-context";
 import { PWARegister } from "@/components/pwa/pwa-register";
+import { InstallPrompt } from "@/components/pwa/install-prompt";
 import { ThemeProvider } from "next-themes";
 import { ClerkProvider } from "@clerk/nextjs";
 import { isClerkEnabled } from "@/lib/clerk";
@@ -165,6 +166,10 @@ export default function RootLayout({
         </AuthProvider>
         <Toaster />
         <PWARegister />
+        {/* Sprint 5 (plan §5.11): install prompt timed after the first
+            successful order — the component gates itself to customer
+            surfaces + the completed-order flag. */}
+        <InstallPrompt />
       </body>
     </html>
   );

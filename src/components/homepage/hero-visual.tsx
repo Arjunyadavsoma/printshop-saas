@@ -85,7 +85,13 @@ export function HeroVisual() {
             <ChevronRight className="size-4 rotate-180" strokeWidth={2} />
             Orders
           </span>
-          <span className="text-[15px] tabular-nums text-[var(--label-2)]">PX-2481</span>
+          <span className="inline-flex items-center gap-2">
+            {/* Plan §5.1: the "Sample" pill sits ON the card itself — the
+                sample data is disclosed at the point of reading, not only
+                in the caption. */}
+            <span className="rounded-full bg-[var(--fill)] px-2 py-0.5 text-[11px] font-semibold text-[var(--label-2)]">Sample</span>
+            <span className="text-[15px] tabular-nums text-[var(--label-2)]">PX-2481</span>
+          </span>
         </div>
 
         {/* Status headline — the real statusHeadline strings for "printing" */}

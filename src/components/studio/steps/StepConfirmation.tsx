@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -123,6 +123,13 @@ export function StepConfirmation({
   token,
 }: StepConfirmationProps) {
   const trackingHref = `/o/${token}`;
+
+  // Sprint 5 (plan §5.11): the first successful order arms the PWA install
+  // prompt — value proven, THEN the ask (never on first visit).
+  useEffect(() => {
+    if (paymentStatus !== 'confirmed') return;
+    try { window.localStorage.setItem('printelyx.completedOrder', '1'); } catch { /* storage blocked */ }
+  }, [paymentStatus]);
 
   // Each state renders its own header card. The shared order-details card
   // + actions sit below.
