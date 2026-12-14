@@ -143,25 +143,46 @@ export default function ShopOrdersPage() {
     if (!opts?.silent) setLoading(true);
     if (!opts?.silent) setError(null);
     try {
-      const [r, shopR] = await Promise.all([
-        api.request<{ data?: OrderRow[] }>(
+      // Phase 12 [FIX] — no limit=200 client-side cap: the list now pages
+      // through the server's real pagination (200 rows/page is the API's
+      // per-call maximum) until `total` is reached, so every order in the
+      // shop is present for the tabs/filters/kanban. The 2000-row ceiling
+      // is a sanity guard for pathological shops — the count label still
+      // shows what is actually shown, so the cap is visible, never silent.
+      const PAGE = 200;
+      const MAX_ROWS = 2000;
+      const all: OrderRow[] = [];
+      let offset = 0;
+      let total = Infinity;
+      while (offset < total && offset < MAX_ROWS) {
+        const r = await api.request<{ data?: OrderRow[] }>(
           'GET',
-          '/api/v1/shops/me/orders?limit=200',
-        ),
-        // Best-effort timezone fetch (C8) — a failure falls back to the
-        // product default zone, never blocks the orders list.
-        api
-          .request<{ data?: { timezone?: string | null } }>('GET', '/api/v1/shops/me')
-          .catch(() => null),
-      ]);
+          `/api/v1/shops/me/orders?limit=${PAGE}&offset=${offset}`,
+        );
+        if (r.status === 401) {
+          router.replace('/shop/login');
+          return;
+        }
+        if (r.status !== 200 || !r.data?.data) {
+          if (!opts?.silent) setError('Could not load orders.');
+          return;
+        }
+        all.push(...r.data.data);
+        // The envelope reports the true total count alongside the page.
+        const pagination = (r.data as { data?: { pagination?: { total?: number } } }).data?.pagination;
+        total = typeof pagination?.total === 'number' ? pagination.total : all.length;
+        offset += PAGE;
+        if (r.data.data.length < PAGE) break; // last page — no more rows
+      }
+      setOrders(all.slice(0, MAX_ROWS));
+      // Best-effort timezone fetch (C8) — a failure falls back to the
+      // product default zone, never blocks the orders list.
+      const shopR = await api
+        .request<{ data?: { timezone?: string | null } }>('GET', '/api/v1/shops/me')
+        .catch(() => null);
       if (shopR && shopR.status === 200 && shopR.data?.data?.timezone) {
         setShopTz(shopR.data.data.timezone);
       }
-      if (r.status === 200 && r.data?.data) setOrders(r.data.data);
-      else if (r.status === 401) {
-        router.replace('/shop/login');
-        return;
-      } else if (!opts?.silent) setError('Could not load orders.');
     } catch (err) {
       if (!opts?.silent) setError(err instanceof Error ? err.message : 'Network error');
     } finally {
@@ -252,9 +273,14 @@ export default function ShopOrdersPage() {
           (o) => o.status === 'awaiting_payment' || o.status === 'payment_submitted',
         );
       case 'printing':
-        // Work in progress: queued + printing + partially printed.
+        // Work in progress: paid (payment confirmed, awaiting job
+        // creation) + queued + printing + partially printed. Phase 12
+        // [FIX]: `paid` was previously missing from every mobile tab — a
+        // paid-but-not-yet-printed order was only reachable via “All”,
+        // while the desktop kanban shows it in its Queued column.
         return searched.filter(
           (o) =>
+            o.status === 'paid' ||
             o.status === 'queued' ||
             o.status === 'printing' ||
             o.status === 'partially_printed',
@@ -305,6 +331,7 @@ export default function ShopOrdersPage() {
       ).length,
       printing: orders.filter(
         (o) =>
+          o.status === 'paid' ||
           o.status === 'queued' ||
           o.status === 'printing' ||
           o.status === 'partially_printed',

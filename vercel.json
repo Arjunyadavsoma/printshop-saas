@@ -26,6 +26,10 @@
     {
       "path": "/api/v1/cron/cleanup-uploads",
       "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/v1/cron/gmail-sync",
+      "schedule": "*/30 * * * *"
     }
   ],
   "headers": [
