@@ -4,10 +4,10 @@ import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { withRateLimit } from '@/lib/api/with-auth';
-import { finishSession, getSession, abandonSession, MAX_FILE_BYTES, MAX_ORDER_BYTES } from '@/lib/pipeline/upload-sessions';
+import { finishSession, getSession, abandonSession, verifySessionToken, MAX_FILE_BYTES, MAX_ORDER_BYTES } from '@/lib/pipeline/upload-sessions';
 import { processUpload } from '@/lib/pipeline/process';
 import { sniffKind, detectKind, sha256Hex, NormalizeError } from '@/lib/pipeline/normalize';
-import { AppError, NotFoundError, ValidationError } from '@platform/core/errors';
+import { AppError, NotFoundError, ValidationError, ForbiddenError } from '@platform/core/errors';
 
 /**
  * POST /api/v1/s/[slug]/uploads/complete — assemble the chunks, validate
@@ -24,6 +24,9 @@ import { AppError, NotFoundError, ValidationError } from '@platform/core/errors'
  */
 const BodySchema = z.object({
   uploadId: z.string().uuid(),
+  // S-6 fix: the completing caller must prove ownership of the session —
+  // the uploadId alone is not a credential.
+  orderToken: z.string().min(8),
   wait: z.boolean().optional(),
 });
 
@@ -33,6 +36,9 @@ export const POST = withRateLimit('uploads-complete', 60, 60, async (req: NextRe
     const body = BodySchema.parse(await req.json());
     const session = await getSession(body.uploadId);
     if (!session) throw new NotFoundError('Upload session not found or expired — restart the upload.');
+    if (!verifySessionToken(session, body.orderToken)) {
+      throw new ForbiddenError('Upload token does not match this session.');
+    }
     // Defect-1 fix (Feature 6): a 'completed' session is a finish whose
     // storage.put failed — the client is retrying, and finishSession can
     // re-assemble from the still-present chunk rows. Only 'expired'

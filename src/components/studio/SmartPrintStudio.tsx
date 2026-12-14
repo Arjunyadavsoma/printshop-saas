@@ -329,7 +329,9 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
     try {
       // 1. Init
       const init = await startUpload(shop.slug, { name: file.name, type: file.type, size: file.size }, existingOrderId, existingOrderToken);
-      if (aborter.signal.aborted) { await cancelUpload(shop.slug, init.uploadId).catch(() => {}); return; }
+      // S-6: every follow-up upload call re-verifies this token server-side.
+      const uploadToken = existingOrderToken ?? init.orderToken;
+      if (aborter.signal.aborted) { await cancelUpload(shop.slug, init.uploadId, uploadToken).catch(() => {}); return; }
       // Capture the order credentials created by init.
       if (!existingOrderId && init.orderId) { setOrderId(init.orderId); setOrderToken(init.orderToken); }
       setFiles((fs) => fs.map((f) => f.id === tempFileId ? { ...f, fileId: init.fileId, uploadId: init.uploadId } : f));
@@ -340,11 +342,11 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
         const start = index * CHUNK_SIZE;
         const end = Math.min(start + CHUNK_SIZE, file.size);
         const chunk = file.slice(start, end);
-        await retryWithBackoff(() => uploadChunk(shop.slug, init.uploadId, index, chunk));
+        await retryWithBackoff(() => uploadChunk(shop.slug, init.uploadId, index, chunk, uploadToken));
         setFiles((fs) => fs.map((f) => f.id === tempFileId ? { ...f, progress: Math.round((end / file.size) * 100) } : f));
       };
       for (let index = 0; index < totalChunks; index++) {
-        if (aborter.signal.aborted) { await cancelUpload(shop.slug, init.uploadId).catch(() => {}); return; }
+        if (aborter.signal.aborted) { await cancelUpload(shop.slug, init.uploadId, uploadToken).catch(() => {}); return; }
         await uploadChunkByIndex(index);
       }
 
@@ -357,11 +359,11 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
       // file from scratch. The dead-code `uploadStatus` API is now used.
       setFiles((fs) => fs.map((f) => f.id === tempFileId ? { ...f, status: 'converting', progress: 100 } : f));
       try {
-        await completeUpload(shop.slug, init.uploadId);
+        await completeUpload(shop.slug, init.uploadId, uploadToken);
       } catch (completeErr) {
         const code = (completeErr as Error & { code?: string }).code;
         if (code !== 'UPLOAD_INCOMPLETE') throw completeErr;
-        const status = await uploadStatus(shop.slug, init.uploadId);
+        const status = await uploadStatus(shop.slug, init.uploadId, uploadToken);
         if (!status || status.status !== 'active' || status.complete) throw completeErr;
         const missing = status.missingChunks ?? [];
         if (missing.length === 0) throw completeErr;
@@ -369,7 +371,7 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
           if (aborter.signal.aborted) return;
           await uploadChunkByIndex(index);
         }
-        await completeUpload(shop.slug, init.uploadId); // one resume attempt, then surface
+        await completeUpload(shop.slug, init.uploadId, uploadToken); // one resume attempt, then surface
       }
 
       // 4. Poll for readiness (page count + thumbnails)
@@ -430,10 +432,12 @@ export function SmartPrintStudio({ shop, shopName }: SmartPrintStudioProps) {
   const finalizeFileRemoval = useCallback((file: StudioFile) => {
     const aborter = abortersRef.current.get(file.id);
     if (aborter) { aborter.abort(); abortersRef.current.delete(file.id); }
-    if (file.uploadId) void cancelUpload(shop.slug, file.uploadId).catch(() => {});
+    // S-6: server-side ownership check — the cancel is a no-op without a
+    // valid token, and a failed .catch keeps the local removal working.
+    if (file.uploadId) void cancelUpload(shop.slug, file.uploadId, orderToken ?? '').catch(() => {});
     const timer = pollTimersRef.current.get(file.id);
     if (timer) { clearTimeout(timer); pollTimersRef.current.delete(file.id); }
-  }, [shop.slug]);
+  }, [shop.slug, orderToken]);
 
   const fileRemoval = useUndoableRemove<StudioFile>({
     windowMs: 5000,

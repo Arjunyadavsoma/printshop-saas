@@ -193,6 +193,9 @@ async function initUpload(opts: {
     throw new Error(`init failed: ${res.status} ${JSON.stringify(j)}`);
   }
   const json = await res.json();
+  // S-6: capture the fresh session's orderToken so the chunk/complete
+  // helpers re-verify with the credential the server actually issued.
+  testOrderToken = json.data.orderToken as string;
   return {
     orderId: json.data.orderId,
     orderToken: json.data.orderToken,
@@ -201,12 +204,14 @@ async function initUpload(opts: {
   };
 }
 
-async function uploadOneChunk(uploadId: string, bytes: Uint8Array): Promise<void> {
+async function uploadOneChunk(uploadId: string, bytes: Uint8Array, orderToken?: string): Promise<void> {
   const { PUT } = await import('@/app/api/v1/s/[slug]/uploads/chunk/route');
   // Compute SHA-256 of the bytes (the chunk route verifies checksum).
   const { createHash } = await import('node:crypto');
   const checksum = createHash('sha256').update(bytes).digest('hex');
-  const url = `http://localhost:3000/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}&index=0&checksum=${checksum}`;
+  // S-6: the chunk route re-verifies the session's orderToken.
+  const token = orderToken ?? testOrderToken;
+  const url = `http://localhost:3000/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}&index=0&checksum=${checksum}&token=${encodeURIComponent(token)}`;
   const req = new NextRequest(url, {
     method: 'PUT',
     body: Buffer.from(bytes),
@@ -218,12 +223,15 @@ async function uploadOneChunk(uploadId: string, bytes: Uint8Array): Promise<void
   }
 }
 
+let testOrderToken = '';
+
 async function completeUpload(uploadId: string): Promise<{ status: number; json: any }> {
   const { POST } = await import('@/app/api/v1/s/[slug]/uploads/complete/route');
   const req = new NextRequest(`http://localhost:3000/api/v1/s/${shopSlug}/uploads/complete`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ uploadId, wait: true }),
+    // S-6: the complete route re-verifies the session's orderToken.
+    body: JSON.stringify({ uploadId, orderToken: testOrderToken, wait: true }),
   });
   const res = await POST(req, { params: Promise.resolve({ slug: shopSlug }) });
   return { status: res.status, json: await res.json() };

@@ -26,7 +26,7 @@
  *   - Janitor hook (`expireOldSessions`) driven by the cleanup cron.
  */
 
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import path_ from 'node:path';
 import { getContainer } from '@/lib/container';
@@ -385,6 +385,30 @@ export async function getSession(uploadId: string): Promise<UploadSession | null
     if (fallbackToLegacy(cause)) return legacyGetSessionSync(uploadId);
     throw cause;
   }
+}
+
+/**
+ * S-6 fix (Phase 3 audit, blueprint Phase 6): re-verify that the caller of
+ * a chunk/status/complete/abandon request holds the session's orderToken.
+ *
+ * The session row stores the orderToken that /init bound it to, but the
+ * follow-up routes previously authenticated by `uploadId` alone — a UUID
+ * that is not a credential. A party that obtained the uploadId (logs, a
+ * shoulder-surfed screen, a leaked link) could append arbitrary bytes into
+ * the customer's upload, exhaust the 50 MB/200 MB quotas (DoS) or corrupt
+ * the assembled file (integrity).
+ *
+ * The comparison is constant-time over the SHA-256 of both values so the
+ * token length never leaks through the comparison timing.
+ */
+export function verifySessionToken(
+  session: { orderToken: string },
+  provided: string | null | undefined,
+): boolean {
+  if (!provided) return false;
+  const a = createHash('sha256').update(session.orderToken).digest();
+  const b = createHash('sha256').update(provided).digest();
+  return timingSafeEqual(a, b);
 }
 
 /** Chunk rows for a session, in index order (a 50 MB file is ≤ 25 rows). */

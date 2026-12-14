@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { withRateLimit } from '@/lib/api/with-auth';
-import { getStatus } from '@/lib/pipeline/upload-sessions';
-import { NotFoundError } from '@platform/core/errors';
+import { getSession, getStatus, verifySessionToken } from '@/lib/pipeline/upload-sessions';
+import { NotFoundError, ForbiddenError } from '@platform/core/errors';
 
 /**
  * GET /api/v1/s/[slug]/uploads/status?uploadId=…
@@ -23,6 +23,12 @@ export const GET = withRateLimit<{ slug: string }>('uploads-status', 240, 60, as
   try {
     await ctx.params;
     const uploadId = req.nextUrl.searchParams.get('uploadId') ?? '';
+    // S-6 fix: the offset query also proves ownership of the session.
+    const orderToken = req.nextUrl.searchParams.get('token') ?? '';
+    const session = await getSession(uploadId);
+    if (session && !verifySessionToken(session, orderToken)) {
+      throw new ForbiddenError('Upload token does not match this session.');
+    }
     const status = await getStatus(uploadId);
     if (!status) throw new NotFoundError('Upload session not found or expired — restart the upload.');
     return ok(status);

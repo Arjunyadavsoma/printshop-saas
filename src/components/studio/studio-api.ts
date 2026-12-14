@@ -116,16 +116,18 @@ export async function startUpload(
   return body.data;
 }
 
-/** PUT /uploads/chunk — upload one chunk with a SHA-256 checksum. */
+/** PUT /uploads/chunk — upload one chunk with a SHA-256 checksum.
+ * The orderToken is re-verified server-side on every chunk (S-6). */
 export async function uploadChunk(
   shopSlug: string,
   uploadId: string,
   index: number,
   chunk: Blob,
+  orderToken: string,
 ): Promise<{ receivedBytes: number; chunkIndex: number; duplicated: boolean }> {
   const checksum = await sha256Hex(chunk);
   const res = await fetch(
-    `/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}&index=${index}&checksum=${checksum}`,
+    `/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}&index=${index}&checksum=${checksum}&token=${encodeURIComponent(orderToken)}`,
     // 30s per 2MB chunk — generous for slow mobile networks, but finite:
     // a stalled chunk previously hung the progress bar mid-file forever.
     { method: 'PUT', body: chunk, signal: AbortSignal.timeout(30_000) },
@@ -140,17 +142,20 @@ export async function uploadChunk(
   return body.data ?? { receivedBytes: chunk.size, chunkIndex: index, duplicated: false };
 }
 
-/** DELETE /uploads/chunk — cancel/abandon a session (cleans up partial bytes). */
-export async function cancelUpload(shopSlug: string, uploadId: string): Promise<void> {
-  await fetch(`/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}`, { method: 'DELETE', signal: AbortSignal.timeout(10_000) });
+/** DELETE /uploads/chunk — cancel/abandon a session (cleans up partial bytes).
+ * Ownership of the session is verified server-side (S-6). */
+export async function cancelUpload(shopSlug: string, uploadId: string, orderToken: string): Promise<void> {
+  await fetch(`/api/v1/s/${shopSlug}/uploads/chunk?uploadId=${uploadId}&token=${encodeURIComponent(orderToken)}`, { method: 'DELETE', signal: AbortSignal.timeout(10_000) });
 }
 
-/** GET /uploads/status — query the missing-chunk offset for resume. */
+/** GET /uploads/status — query the missing-chunk offset for resume.
+ * Ownership verified server-side (S-6). */
 export async function uploadStatus(
   shopSlug: string,
   uploadId: string,
+  orderToken: string,
 ): Promise<{ missingChunks: number[]; status: 'active' | 'expired' | 'completed'; complete: boolean } | null> {
-  const res = await fetch(`/api/v1/s/${shopSlug}/uploads/status?uploadId=${uploadId}`, { signal: AbortSignal.timeout(15_000) });
+  const res = await fetch(`/api/v1/s/${shopSlug}/uploads/status?uploadId=${uploadId}&token=${encodeURIComponent(orderToken)}`, { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) return null;
   const body = (await res.json()) as {
     data?: { missingChunks: number[]; status: 'active' | 'expired' | 'completed'; complete: boolean };
@@ -164,12 +169,12 @@ export async function uploadStatus(
  * the orchestrator can distinguish UPLOAD_INCOMPLETE (some chunks missing —
  * resumable via GET /status + re-uploading missing chunks) from a dead
  * session (NOT_FOUND / UPLOAD_EXPIRED — restart required). */
-export async function completeUpload(shopSlug: string, uploadId: string): Promise<void> {
+export async function completeUpload(shopSlug: string, uploadId: string, orderToken: string): Promise<void> {
   const res = await fetch(`/api/v1/s/${shopSlug}/uploads/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     signal: AbortSignal.timeout(30_000),
-    body: JSON.stringify({ uploadId }),
+    body: JSON.stringify({ uploadId, orderToken }),
   });
   if (!res.ok) {
     const e = (await res.json().catch(() => null)) as { error?: { message?: string; code?: string } };

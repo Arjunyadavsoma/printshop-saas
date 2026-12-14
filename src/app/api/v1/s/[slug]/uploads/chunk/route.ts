@@ -1,8 +1,8 @@
 import { NextRequest } from 'next/server';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { withRateLimit } from '@/lib/api/with-auth';
-import { appendChunk, getSession, abandonSession, MAX_FILE_BYTES } from '@/lib/pipeline/upload-sessions';
-import { AppError, NotFoundError, ValidationError } from '@platform/core/errors';
+import { appendChunk, getSession, abandonSession, verifySessionToken, MAX_FILE_BYTES } from '@/lib/pipeline/upload-sessions';
+import { AppError, NotFoundError, ValidationError, ForbiddenError } from '@platform/core/errors';
 
 /**
  * PUT /api/v1/s/[slug]/uploads/chunk?uploadId=…&index=N&checksum=<sha256hex>
@@ -26,11 +26,17 @@ export const PUT = withRateLimit('uploads-chunk', 600, 60, async (req: NextReque
     const uploadId = req.nextUrl.searchParams.get('uploadId') ?? '';
     const indexStr = req.nextUrl.searchParams.get('index') ?? '';
     const checksum = req.nextUrl.searchParams.get('checksum') ?? '';
+    // S-6 fix: the orderToken is re-verified on every chunk — the uploadId
+    // alone is not a credential (see verifySessionToken).
+    const orderToken = req.nextUrl.searchParams.get('token') ?? '';
 
     const session = await getSession(uploadId);
     if (!session) throw new NotFoundError('Upload session not found or expired — restart the upload.');
     if (session.status !== 'active') {
       throw new NotFoundError('Upload session has expired — restart the upload.');
+    }
+    if (!verifySessionToken(session, orderToken)) {
+      throw new ForbiddenError('Upload token does not match this session.');
     }
 
     // Validate the chunk index (must be a non-negative integer).
@@ -81,6 +87,13 @@ export const DELETE = withRateLimit('uploads-chunk', 60, 60, async (req: NextReq
   try {
     await ctx.params;
     const uploadId = req.nextUrl.searchParams.get('uploadId') ?? '';
+    // S-6 fix: abandoning a session also proves ownership — otherwise a
+    // third party could kill an in-flight upload by ID alone.
+    const orderToken = req.nextUrl.searchParams.get('token') ?? '';
+    const session = await getSession(uploadId);
+    if (session && !verifySessionToken(session, orderToken)) {
+      throw new ForbiddenError('Upload token does not match this session.');
+    }
     // abandonSession is a no-op if the session doesn't exist — the client
     // gets the same 200 either way (its intent — "stop uploading" — is met).
     await abandonSession(uploadId);
