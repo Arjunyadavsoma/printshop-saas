@@ -38,7 +38,7 @@ export function BenefitsSection() {
       aria-labelledby="benefits-heading"
       className="scroll-mt-20 border-t border-[var(--hairline)] bg-[var(--surface)]"
     >
-      <div className="mx-auto w-full max-w-[1120px] px-4 py-16 sm:py-20 lg:px-8">
+      <div className="mx-auto w-full max-w-[1200px] px-4 py-16 sm:py-20 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-2xl">
             <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">

@@ -57,7 +57,7 @@ export function ConsumerPage({
       <main
         className={
           wide
-            ? 'mx-auto w-full max-w-[1120px] flex-1 px-4 py-6 pb-[calc(88px+env(safe-area-inset-bottom))] lg:px-8'
+            ? 'mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 pb-[calc(88px+env(safe-area-inset-bottom))] lg:px-8'
             : 'mx-auto w-full max-w-[640px] flex-1 px-5 py-6 pb-[calc(88px+env(safe-area-inset-bottom))]'
         }
       >

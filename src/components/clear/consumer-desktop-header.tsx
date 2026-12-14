@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Home, MapPin, ScanLine, ReceiptText, User, Printer, Search } from 'lucide-react';
+import { BrandMark } from '@/components/clear/brand-mark';
 
 /**
  * ConsumerDesktopHeader — the unified horizontal top navigation for every
@@ -60,21 +61,10 @@ export function ConsumerDesktopHeader() {
       style={{ height: HEADER_HEIGHT }}
       aria-label="Primary navigation"
     >
-      <div className="mx-auto flex h-full w-full max-w-[1280px] items-center justify-between gap-6 px-6 xl:px-8">
-        {/* Logo */}
-        <Link
-          href="/"
-          className="flex shrink-0 items-center gap-2 rounded-md py-2"
-        >
-          <span
-            className="flex size-8 items-center justify-center rounded-lg bg-[var(--accent)] font-display text-[17px] font-bold text-[var(--on-accent)]"
-          >
-            P
-          </span>
-          <span className="font-display text-[19px] font-bold tracking-tight text-[var(--label)]">
-            Printelyx
-          </span>
-        </Link>
+      <div className="mx-auto flex h-full w-full max-w-[1200px] items-center justify-between gap-6 px-6 xl:px-8">
+        {/* P0-6: the one BrandMark lockup — same component as every other
+            header, footer and auth surface. */}
+        <BrandMark disc={32} />
 
         {/* App tabs — the five primary destinations */}
         <nav aria-label="App" className="flex items-center gap-0.5">

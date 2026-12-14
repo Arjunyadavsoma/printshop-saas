@@ -50,7 +50,7 @@ const FAQ_ITEMS: FaqItem[] = [
   },
   {
     q: 'What if my prints are wrong?',
-    a: 'If the shop printed the wrong pages, wrong colour, or missed pages, ask the shop to reprint them at no charge. If the shop will not fix it, contact Printelyx support from the Contact page with your order token and UTR.',
+    a: 'If the shop printed the wrong pages, wrong colour, or missed pages, ask the shop to reprint them at no charge. If the shop will not fix it, contact Printelyx support from the Contact page with your order number and payment UTR.',
   },
   {
     q: 'I paid but it says pending',
@@ -120,7 +120,7 @@ export default function HelpPage() {
         </div>
         {hasSupportEmail() && (
           <a
-            href={supportMailto('Printelyx customer report', 'Describe what happened. If about an order, paste your order token here.')}
+            href={supportMailto('Printelyx customer report', 'Describe what happened. If about an order, include your order number and the phone number you used at checkout.')}
             className="flex min-h-[48px] items-center justify-between gap-3 border-b border-border px-4 text-[15px] font-medium text-[var(--label)]"
           >
             Email support

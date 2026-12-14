@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Menu, X, Search, Store, ChevronRight } from 'lucide-react';
 import { MorphIcon } from '@/components/interactions/morph-icon';
+import { BrandMark } from '@/components/clear/brand-mark';
 
 /**
  * MarketingHeader — the homepage's primary navigation.
@@ -71,23 +72,10 @@ export function MarketingHeader() {
         'transition-colors',
       ].join(' ')}
     >
-      <div className="mx-auto flex h-16 w-full max-w-[1120px] items-center justify-between gap-3 px-4 lg:px-8">
-        {/* Logo — the visible text ("P Printelyx") IS the accessible name,
-            so no aria-label is needed (an aria-label that differs from the
-            visible text trips axe's label-content-name-mismatch rule). */}
-        <Link
-          href="/"
-          className="flex shrink-0 items-center gap-2 rounded-md py-2"
-        >
-          <span
-            className="flex size-8 items-center justify-center rounded-lg bg-[var(--accent)] font-display text-[17px] font-bold text-[var(--on-accent)]"
-          >
-            P
-          </span>
-          <span className="font-display text-[19px] font-bold tracking-tight text-[var(--label)]">
-            Printelyx
-          </span>
-        </Link>
+      <div className="mx-auto flex h-16 w-full max-w-[1200px] items-center justify-between gap-3 px-4 lg:px-8">
+        {/* P0-6: the one BrandMark lockup — same component as every other
+            header, footer and auth surface. */}
+        <BrandMark disc={32} />
 
         {/* Desktop marketing nav */}
         <nav aria-label="Main" className="hidden lg:block">
@@ -164,7 +152,7 @@ export function MarketingHeader() {
         hidden={!open}
         className="border-t border-[var(--hairline)] bg-white lg:hidden animate-in slide-in-from-top-2 duration-200 ease-out motion-reduce:animate-none"
       >
-        <nav aria-label="Mobile" className="mx-auto w-full max-w-[1120px] px-4 py-3 lg:px-8">
+        <nav aria-label="Mobile" className="mx-auto w-full max-w-[1200px] px-4 py-3 lg:px-8">
           <ul className="flex flex-col divide-y divide-[var(--hairline)]">
             {NAV_LINKS.map((link) => (
               <li key={link.href}>

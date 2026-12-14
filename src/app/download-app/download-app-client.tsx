@@ -3,6 +3,8 @@
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
+import { SiteFooter } from '@/components/clear/site-footer';
+import { BrandMark } from '@/components/clear/brand-mark';
 import {
   Card,
   CardContent,
@@ -72,10 +74,9 @@ export function DownloadAppClient() {
   return (
     <div className="flex min-h-screen flex-col bg-page">
       <header className="border-b border-border bg-[var(--surface)]">
-        <div className="mx-auto flex h-14 max-w-[1120px] items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/" className="text-[17px] font-bold tracking-tight text-foreground">
-            Printelyx
-          </Link>
+        <div className="mx-auto flex min-h-[64px] max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6">
+          {/* P0-6: the one BrandMark lockup — identical to every header. */}
+          <BrandMark disc={32} />
           <nav className="flex items-center gap-4 text-sm sm:gap-5" aria-label="Main">
             <Link href="/how-it-works" className="text-muted-foreground hover:text-foreground">
               How it works
@@ -106,7 +107,7 @@ export function DownloadAppClient() {
           </p>
           <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <Smartphone className="size-4" aria-hidden="true" />
-            <span>Android 7.0+ (API 24+)</span>
+            <span>Android 7.0 or newer</span>
             <span aria-hidden="true">·</span>
             <span>~8 MB APK</span>
           </div>
@@ -249,7 +250,7 @@ export function DownloadAppClient() {
                 { step: 'Install Node.js 22+', detail: 'One-time setup. Download from nodejs.org and run the installer.' },
                 { step: 'Extract the ZIP', detail: 'Move the native-printer folder somewhere permanent, e.g. C:\\Printelyx\\native-printer, then run npm install inside it.' },
                 { step: 'Pair with your shop', detail: 'Open your Shop dashboard → Devices → Add device and copy the pairing ticket. On the PC run: node index.js cloud --ticket=PASTE_TICKET --api=https://your-printelyx-site' },
-                { step: 'Leave it running', detail: 'The agent heartbeats every 15s, picks up new jobs in seconds, verifies every file checksum, and reports print outcomes back to the live queue board.' },
+                { step: 'Leave it running', detail: 'It stays connected to your shop PC, picks up new paid orders within seconds, checks every file for errors, and reports print results back to your live queue board.' },
               ].map((item, i) => (
                 <li key={i} className="flex gap-3">
                   <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground text-sm font-bold">
@@ -298,22 +299,11 @@ export function DownloadAppClient() {
           </Link>
         </div>
       </main>
-      <footer className="border-t border-border bg-[var(--surface)]">
-        <div className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-6 pb-[calc(88px+env(safe-area-inset-bottom))] text-sm text-muted-foreground sm:px-6 lg:pb-6">
-          <Link href="/find-a-shop" className="hover:text-foreground">Find a shop</Link>
-          <Link href="/how-it-works" className="hover:text-foreground">How it works</Link>
-          <Link href="/pricing" className="hover:text-foreground">Pricing</Link>
-          <Link href="/track" className="hover:text-foreground">Track an order</Link>
-          <Link href="/help" className="hover:text-foreground">Help</Link>
-          <Link href="/contact" className="hover:text-foreground">Contact</Link>
-          <Link href="/privacy" className="hover:text-foreground">Privacy</Link>
-          <Link href="/terms" className="hover:text-foreground">Terms</Link>
-          <Link href="/refund-policy" className="hover:text-foreground">Refund policy</Link>
-        </div>
-      </footer>
+      {/* P0-6 / Sprint 1: the shared SiteFooter — same lockup, same link
+          groups as every public page (replaced the bare link-row footer). */}
+      <SiteFooter />
       {/* Mobile bottom navigation, same as every other public page. The
-          footer above carries 88px of bottom padding on mobile so its
-          links clear the 64px tab bar. */}
+          shared SiteFooter's mobile padding clears the 64px tab bar. */}
       <ConsumerTabBar />
     </div>
   );

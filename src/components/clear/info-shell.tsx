@@ -23,8 +23,8 @@ export function InfoShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[var(--ground)]">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-[1120px] flex-1 px-4 py-10 pb-[calc(72px+env(safe-area-inset-bottom))] sm:px-6">
-        <div className="max-w-[720px]">{children}</div>
+      <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-10 pb-[calc(72px+env(safe-area-inset-bottom))] sm:px-6">
+        <div className="max-w-[760px]">{children}</div>
       </main>
       <SiteFooter />
       <ConsumerTabBar />

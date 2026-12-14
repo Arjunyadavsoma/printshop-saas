@@ -5,6 +5,7 @@ import { SiteHeader } from '@/components/clear/site-header';
 import { SiteFooter } from '@/components/clear/site-footer';
 import { ConsumerTabBar } from '@/components/clear/consumer-tab-bar';
 import { PublicPricingPlans } from '@/components/billing/public-pricing-plans';
+import { Accordion } from '@/components/clear/accordion';
 
 export const metadata: Metadata = {
   title: 'Pricing — plans for print shops',
@@ -74,8 +75,8 @@ export default function PricingPage() {
 
       <main className="w-full flex-1 pb-[calc(72px+env(safe-area-inset-bottom))] sm:px-6 lg:px-8 lg:pb-0">
         {/* ── Hero ── */}
-        <section className="mx-auto w-full max-w-[1120px] px-4 pt-12 sm:px-0">
-          <div className="mx-auto max-w-[720px] text-center">
+        <section className="mx-auto w-full max-w-[1200px] px-4 pt-12 sm:px-0">
+          <div className="mx-auto max-w-[760px] text-center">
             <p className="inline-flex items-center gap-1.5 rounded-full bg-[var(--shop-accent-soft)] px-3.5 py-1 text-xs font-semibold text-[var(--shop-accent)]">
               <Printer className="size-3.5" aria-hidden="true" />
               Plans for print shops
@@ -104,32 +105,29 @@ export default function PricingPage() {
           aria-label="Shop plans"
           className="mt-12 border-y border-[var(--shop-border)] bg-[var(--shop-bg)] py-14"
         >
-          <div className="mx-auto w-full max-w-[1120px] px-4 sm:px-0">
+          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-0">
             <PublicPricingPlans />
           </div>
         </section>
 
-        {/* ── FAQ ── */}
-        <section aria-label="Frequently asked questions" className="mx-auto w-full max-w-[1120px] px-4 py-14 sm:px-0">
-          <div className="mx-auto max-w-[720px]">
+        {/* ── FAQ — shared accordion component (Sprint 1 reuse: same
+            component as the homepage FAQ + help centre) ── */}
+        <section aria-label="Frequently asked questions" className="mx-auto w-full max-w-[1200px] px-4 py-14 sm:px-0">
+          <div className="mx-auto max-w-[760px]">
             <h2 className="type-section">Questions, answered</h2>
-            <dl className="mt-5 flex flex-col gap-2">
+            <div className="mt-5 divide-y divide-[var(--hairline)] rounded-2xl border border-[var(--hairline)] bg-white">
               {FAQS.map((faq) => (
-                <div
-                  key={faq.q}
-                  className="rounded-[var(--radius-group)] border border-[var(--hairline)] bg-[var(--surface)] px-4 py-3.5"
-                >
-                  <dt className="text-[15px] font-semibold text-[var(--label)]">{faq.q}</dt>
-                  <dd className="mt-1.5 text-[15px] leading-relaxed text-[var(--label-2)]">{faq.a}</dd>
-                </div>
+                <Accordion key={faq.q} title={faq.q}>
+                  <p className="pb-1 text-[14.5px] leading-relaxed text-[var(--label-2)]">{faq.a}</p>
+                </Accordion>
               ))}
-            </dl>
+            </div>
           </div>
         </section>
 
         {/* ── Final CTA ── */}
-        <section aria-label="Get started" className="mx-auto w-full max-w-[1120px] px-4 pb-16 sm:px-0">
-          <div className="mx-auto flex max-w-[720px] flex-col items-center gap-4 rounded-[var(--radius-card)] border border-[var(--shop-border)] bg-[var(--shop-surface)] p-8 text-center shadow-[0_1px_3px_rgba(23,32,51,0.07)]">
+        <section aria-label="Get started" className="mx-auto w-full max-w-[1200px] px-4 pb-16 sm:px-0">
+          <div className="mx-auto flex max-w-[760px] flex-col items-center gap-4 rounded-[var(--radius-card)] border border-[var(--shop-border)] bg-[var(--shop-surface)] p-8 text-center shadow-[0_1px_3px_rgba(23,32,51,0.07)]">
             <h2 className="type-section">Start free — upgrade when you&apos;re ready</h2>
             <p className="max-w-[480px] text-[15px] leading-relaxed text-[var(--label-2)]">
               Register your shop in minutes and get your online page, QR poster and UPI
@@ -158,8 +156,8 @@ export default function PricingPage() {
           aria-label="What customers pay for prints"
           className="border-t border-[var(--hairline)] bg-[var(--surface)] py-14"
         >
-          <div className="mx-auto w-full max-w-[1120px] px-4 sm:px-0">
-            <div className="mx-auto max-w-[720px]">
+          <div className="mx-auto w-full max-w-[1200px] px-4 sm:px-0">
+            <div className="mx-auto max-w-[760px]">
               <h2 className="type-section">What your customers pay for prints</h2>
               <p className="mt-2 type-body">
                 Printelyx adds nothing to your print cost. Every shop sets its own rates, and

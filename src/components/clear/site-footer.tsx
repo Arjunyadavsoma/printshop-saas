@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { BrandMark } from '@/components/clear/brand-mark';
 
 /**
  * SiteFooter — the one footer used by all public pages.
@@ -8,9 +9,10 @@ import Link from 'next/link';
  *   /  /pricing  /track  /about  /contact  /help  /terms  /privacy
  *   /refund-policy  /how-it-works  /download-app  /shop/login  /shop/register
  *
- * Light Clear only — white surface, hairline top border, near-black text.
- * Centred in the same 1120px container as the site header and the
- * CustomerShell desktop content.
+ * P0-6 / Sprint 1: brand row carries the SAME BrandMark lockup as every
+ * header (was the retired green-dot lockup), and the footer sits in the
+ * same 1200px container as the header + page content. Light Clear only —
+ * white surface, hairline top border, near-black text.
  *
  * This is chrome, not a shell: public routes render it below their page
  * content. It is deliberately NOT rendered by the root layout — the
@@ -69,17 +71,11 @@ export function SiteFooter({ className = '' }: SiteFooterProps) {
         .join(' ')
         .trim()}
     >
-      <div className="mx-auto w-full max-w-[1120px] px-4 pt-10 pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-10 lg:px-8">
+      <div className="mx-auto w-full max-w-[1200px] px-4 pt-10 pb-[calc(84px+env(safe-area-inset-bottom))] lg:pb-10 lg:px-8">
         <div className="flex flex-col gap-8 md:flex-row md:justify-between">
-          {/* Brand */}
+          {/* Brand — the same BrandMark lockup as every header (P0-6) */}
           <div className="max-w-[280px]">
-            <p className="flex items-center gap-2 text-[17px] font-semibold text-[var(--label)]">
-              <span
-                className="inline-block size-2 shrink-0 rounded-full bg-[var(--success)]"
-                aria-hidden="true"
-              />
-              Printelyx
-            </p>
+            <BrandMark disc={24} linked={false} className="py-0" />
             <p className="mt-2 text-[14px] leading-relaxed text-[var(--label-2)]">
               Print without the queue. You pay the shop directly by UPI — 0%
               commission, no extra fees.

@@ -84,7 +84,7 @@ export function ShopkeeperSection() {
       aria-labelledby="shops-heading"
       className="scroll-mt-20 border-t border-[var(--hairline)] bg-[var(--accent-tint)]/40"
     >
-      <div className="mx-auto grid w-full max-w-[1120px] items-center gap-12 px-4 py-16 sm:py-20 lg:grid-cols-2 lg:gap-14 lg:px-8">
+      <div className="mx-auto grid w-full max-w-[1200px] items-center gap-12 px-4 py-16 sm:py-20 lg:grid-cols-2 lg:gap-14 lg:px-8">
         {/* Copy + features */}
         <div>
           <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">

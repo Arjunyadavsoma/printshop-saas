@@ -82,7 +82,9 @@
   --au-accent-soft: #ECFDF5;
   --au-accent-soft-hover: #D1FAE5;
   --au-btn: #15803D;
-  --au-mark: #15803D;
+  /* P0-6: the P brand mark stays Sky Deep blue on EVERY tone — one logo
+     lockup platform-wide. Surface identity comes from layout density. */
+  --au-mark: #1D4ED8;
   --au-panel-grad: linear-gradient(160deg, #ECFDF5 0%, #F0FDF4 55%, #FFFFFF 100%);
   --au-panel-ink: #14231A;
   --au-panel-ink-2: #475969;
@@ -98,7 +100,7 @@
   --au-accent-soft: #EEF2F6;
   --au-accent-soft-hover: #DFE6EE;
   --au-btn: #334E68;
-  --au-mark: #5B4BC4;              /* violet P mark — brand rule kept */
+  --au-mark: #1D4ED8;              /* P0-6: one blue P lockup platform-wide */
   --au-panel-grad: linear-gradient(160deg, #0F172A 0%, #1E293B 55%, #334E68 100%);
   --au-panel-ink: #FFFFFF;
   --au-panel-ink-2: #CBD5E1;       /* 5.82:1 on the darkest bottom stop */

@@ -29,7 +29,7 @@ const STEPS: { icon: typeof MapPin; title: string; body: string }[] = [
 export function HowItWorksSection() {
   return (
     <section aria-labelledby="how-heading" className="border-t border-[var(--hairline)] bg-white">
-      <div className="mx-auto w-full max-w-[1120px] px-4 py-16 sm:py-20 lg:px-8">
+      <div className="mx-auto w-full max-w-[1200px] px-4 py-16 sm:py-20 lg:px-8">
         <div className="max-w-2xl">
           <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-[var(--accent)]">
             How it works

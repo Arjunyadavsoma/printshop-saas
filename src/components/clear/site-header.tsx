@@ -1,17 +1,21 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
+import { BrandMark } from '@/components/clear/brand-mark';
 
 /**
  * SiteHeader — the slim white top bar shared by public pages (spec §A.6).
  *
- * Left: green dot + shop name on shop pages, or "Printelyx" on platform
- * pages. Right: Help link on every viewport; Track order + Pricing on
- * desktop only (`hidden md:inline-flex`).
+ * Left: the one BrandMark lockup (P0-6 — was a green dot + name, the
+ * second of three logo lockups; every surface now shows the same blue P
+ * disc). On shop-context pages the shop name + open status follows the
+ * mark as plain text. Right: Help link on every viewport; Track order +
+ * Pricing on desktop only (`hidden md:inline-flex`).
  *
  * Light Clear only — white surface, hairline bottom border, near-black
- * text. Centred in the same 1120px container as the footer and the
- * CustomerShell desktop content.
+ * text. Centred in the same 1200px container as the footer and the
+ * page content (Sprint 1 container unification: 1120 → 1200). Header
+ * height is 64px per the header spec.
  *
  * This is chrome, not a shell: public routes render it above their page
  * content. It is deliberately NOT rendered by the root layout — the
@@ -39,11 +43,10 @@ export interface SiteHeaderProps {
 }
 
 export function SiteHeader({ shopName, status, onBack, actions }: SiteHeaderProps) {
-  const name = shopName ?? 'Printelyx';
   return (
     <header className="bg-[var(--surface)] border-b border-[var(--hairline)]">
-      <div className="mx-auto flex min-h-[56px] w-full max-w-[1120px] items-center justify-between gap-4 px-4 lg:px-8">
-        {/* Left: back chevron (optional) + green dot + name */}
+      <div className="mx-auto flex min-h-[64px] w-full max-w-[1200px] items-center justify-between gap-4 px-4 lg:px-8">
+        {/* Left: back chevron (optional) + the one BrandMark + shop context */}
         <div className="flex min-w-0 items-center gap-1">
           {onBack && (
             <button
@@ -55,24 +58,18 @@ export function SiteHeader({ shopName, status, onBack, actions }: SiteHeaderProp
               <ArrowLeft className="size-5" strokeWidth={1.75} aria-hidden="true" />
             </button>
           )}
-          <Link
-            href="/"
-            className="flex min-w-0 items-center gap-2 py-2"
-            aria-label={shopName ? `${shopName} — home` : 'Printelyx — home'}
-          >
-            <span
-              className="inline-block size-2 shrink-0 rounded-full bg-[var(--success)]"
-              aria-hidden="true"
-            />
-            <span className="truncate text-[17px] font-semibold text-[var(--label)]">
-              {name}
+          <BrandMark wordmark={!shopName} disc={28} aria-label={shopName ? `${shopName} — Printelyx home` : 'Printelyx — home'} linked />
+          {shopName && (
+            <span className="truncate text-[15px] font-medium text-[var(--label)]">
+              <span className="text-[var(--label-3)]" aria-hidden="true"> · </span>
+              {shopName}
               {status ? (
                 <span className="font-normal text-[var(--label-2)]">
                   {status === 'open' ? ', open' : ', closed'}
                 </span>
               ) : null}
             </span>
-          </Link>
+          )}
         </div>
 
         {/* Right: Help always; Track order + Pricing on desktop; actions */}

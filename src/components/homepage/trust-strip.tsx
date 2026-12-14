@@ -33,7 +33,7 @@ const ITEMS: { title: string; body: string }[] = [
 export function TrustStrip() {
   return (
     <section aria-labelledby="trust-heading" className="border-t border-[var(--hairline)] bg-white">
-      <div className="mx-auto w-full max-w-[1120px] px-4 py-10 lg:px-8">
+      <div className="mx-auto w-full max-w-[1200px] px-4 py-10 lg:px-8">
         <h2 id="trust-heading" className="sr-only">
           Why you can rely on Printelyx
         </h2>
