@@ -28,12 +28,15 @@ const navRef = createNavigationContainerRef<RootStackParamList>();
 
 // Adapter over the module-level container ref: links.ts consumes the
 // app-wide loosened navigate surface (the same loosening HomeScreen's Nav
-// type uses for cross-stack pushes). The casts bridge from the generic-typed
-// ref to that surface; being module-level it never goes stale.
+// type uses for cross-stack pushes). The cast re-types the container to
+// that loose surface (string screen, optional object params) — being
+// module-level it never goes stale.
 const linkNav: LinkNavigator = {
   navigate: (screen: string, params?: object) => {
-    const nav = navRef.current;
-    if (nav) nav.navigate(screen as never, params as never);
+    const nav = navRef.current as
+      | { navigate: (screen: string, params?: object) => void }
+      | null;
+    if (nav) nav.navigate(screen, params);
   },
 };
 

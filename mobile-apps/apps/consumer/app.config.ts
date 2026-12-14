@@ -18,6 +18,10 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       backgroundImage: './assets/adaptive-icon-bg.png',
     },
     versionCode: 2,
+    // Firebase config for FCM push. Dummy file today — drop the real
+    // google-services.json in the app root to enable remote push (build
+    // works with the dummy; runtime push degrades gracefully without Firebase).
+    googleServicesFile: './google-services.json',
     permissions: [
       'INTERNET',
       'ACCESS_NETWORK_STATE',

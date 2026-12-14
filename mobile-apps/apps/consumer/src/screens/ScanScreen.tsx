@@ -113,7 +113,7 @@ export function ScanScreen() {
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
-          torch={torch}
+          enableTorch={torch}
           onBarcodeScanned={scanned ? undefined : handleBarcode}
           barcodeScannerSettings={scanned ? undefined : { barcodeTypes: ['qr'] }}
         />
