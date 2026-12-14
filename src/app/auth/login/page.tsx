@@ -186,14 +186,13 @@ export default function AuthLoginPage() {
           />
         )}
 
-        {/* Dedicated portal entries — compact secondary links (existing
-            pages, unchanged). Deliberately lightweight so they never
-            compete with the primary Sign In action. */}
+        {/* P0-9: the Admin login link is deliberately ABSENT from the public
+            customer surface — admin access is via the unlisted /admin route
+            only. Public pages never advertise the admin entry point. The
+            shopkeeper portal link stays (real audience, one line). */}
         <div className="au-portal-links" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap', padding: '2px 0' }}>
-          <span className="au-hint" style={{ padding: 0 }}>Also on Printelyx:</span>
-          <Link href="/shop/login" className="au-link">Shopkeeper portal</Link>
-          <span className="au-hint" style={{ padding: 0 }} aria-hidden="true">·</span>
-          <Link href="/admin/login" className="au-link">Admin login</Link>
+          <span className="au-hint" style={{ padding: 0 }}>Run a print shop?</span>
+          <Link href="/shop/login" className="au-link">Shopkeeper login</Link>
         </div>
       </form>
 

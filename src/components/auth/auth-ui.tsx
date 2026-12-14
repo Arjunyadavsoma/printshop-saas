@@ -605,3 +605,38 @@ export function AuthLegalLinks({ className }: { className?: string }) {
     </p>
   );
 }
+
+/* ── P0-4: password requirements checklist (ticks live) ─────────────── */
+
+/**
+ * Live password requirements — P0-4 fix for the "e.g. MyShop@2026"
+ * placeholder, which suggested an example password (a trust leak: real
+ * users copy examples into production accounts). The field now shows a
+ * neutral "Create a password" placeholder, and this checklist replaces
+ * the suggestion with the actual rules, each ticking as the customer
+ * types. Plain Indian English per the design system voice.
+ */
+export function AuthPasswordChecklist({ password }: { password: string }) {
+  const checks: Array<{ label: string; met: boolean }> = [
+    { label: 'At least 8 characters', met: password.length >= 8 },
+    { label: 'An uppercase and a lowercase letter', met: /[A-Z]/.test(password) && /[a-z]/.test(password) },
+    { label: 'A number', met: /[0-9]/.test(password) },
+    { label: 'A symbol (like @ or !)', met: /[^a-zA-Z0-9]/.test(password) },
+  ];
+  return (
+    <ul className="au-pass-rules" aria-label="Password requirements">
+      {checks.map((c) => (
+        <li key={c.label} data-met={c.met || undefined}>
+          <svg
+            width="12" height="12" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+          <span>{c.label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

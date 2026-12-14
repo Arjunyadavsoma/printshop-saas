@@ -117,10 +117,12 @@ export function DownloadAppClient() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Download className="size-5 text-brand" aria-hidden="true" />
-              Download the APK
+              Download the Android app
             </CardTitle>
             <CardDescription>
-              The APK is built automatically on every push to the main branch via GitHub Actions.
+              Latest checked release · Android 7.0 or newer · about 8 MB. The
+              version number, file size and SHA-256 checksum are listed on the
+              release page — verify them before installing.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
@@ -192,7 +194,10 @@ export function DownloadAppClient() {
           <CardHeader>
             <CardTitle>Install instructions</CardTitle>
             <CardDescription>
-              Android requires explicit permission to install apps from outside the Play Store.
+              This app is distributed outside the Play Store for now, so Android
+              asks you to allow the install once. Every release lists its
+              version, size and SHA-256 checksum — verify it on the release
+              page if you want extra assurance before installing.
             </CardDescription>
           </CardHeader>
           <CardContent>

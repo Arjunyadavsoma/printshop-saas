@@ -727,6 +727,17 @@
 .au-strength-fill.f3 { background: #16A34A; }
 .au-strength-label { font: var(--au-tiny); color: var(--au-ink-2); }
 
+/* ── P0-4: password requirements checklist (ticks live) ───────────── */
+.au-pass-rules { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.au-pass-rules li {
+  display: flex; align-items: center; gap: 6px;
+  font: var(--au-tiny); color: var(--au-ink-2);
+  transition: color 0.15s ease;
+}
+.au-pass-rules li svg { flex: none; opacity: 0; transform: scale(0.5); transition: opacity 0.15s ease, transform 0.15s ease; color: #16A34A; }
+.au-pass-rules li[data-met] { color: var(--au-ink); }
+.au-pass-rules li[data-met] svg { opacity: 1; transform: scale(1); }
+
 /* ── Step indicator (wizard) ───────────────────────────────────────── */
 .au-steps { display: flex; align-items: flex-start; width: 100%; }
 .au-step { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; min-width: 64px; }

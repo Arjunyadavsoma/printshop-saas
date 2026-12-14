@@ -1,7 +1,7 @@
 import { withAuth } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
-import { NotFoundError } from '@platform/core/errors';
+import { NotFoundError, ValidationError } from '@platform/core/errors';
 
 /**
  * GET /api/v1/admin/shops/:id — full shop detail + order summary (admin only).
@@ -62,6 +62,37 @@ export const GET = withAuth<{ id: string }>(async (_req, ctx) => {
         version: a.version,
         os: a.os,
       })),
+    });
+  } catch (cause) {
+    return fail(toAppError(cause));
+  }
+}, ['admin']);
+
+/**
+ * PATCH /api/v1/admin/shops/:id — toggle the P0-1 test-tenant flag.
+ *
+ * Body: { isTest: boolean } — flagging a shop removes it from every public
+ * surface (directory, nearby, /s/ landing, search) immediately, without
+ * deleting its data (the shopkeeper keeps their account; admin keeps
+ * visibility). Un-flagging publishes it again. Admin-only.
+ */
+export const PATCH = withAuth<{ id: string }>(async (req, ctx) => {
+  try {
+    const { id } = await ctx.params;
+    const body = (await req.json().catch(() => ({}))) as { isTest?: unknown };
+    if (typeof body.isTest !== 'boolean') {
+      throw new ValidationError('Body must be { isTest: boolean }.');
+    }
+    const shop = await repos.shops.findById(id);
+    if (!shop) throw new NotFoundError('Shop not found');
+
+    const updated = await repos.shops.update(id, { isTest: body.isTest });
+    return ok({
+      id: updated.id,
+      slug: updated.slug,
+      name: updated.name,
+      isTest: updated.isTest ?? false,
+      isActive: updated.isActive,
     });
   } catch (cause) {
     return fail(toAppError(cause));

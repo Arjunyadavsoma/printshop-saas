@@ -1,5 +1,6 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { MapPin, Clock, ChevronRight, Printer, ScanLine, Paperclip, Palette, FileText } from 'lucide-react';
 import type { NearbyShop } from '@/lib/location/shop-filters';
@@ -68,6 +69,37 @@ export interface ShopCardProps {
   onSelect?: (slug: string) => void;
 }
 
+/**
+ * P0-2: remote shop logo with a letter-initial avatar fallback.
+ *
+ * The old onError handler only hid the broken <img> (display:none) —
+ * leaving a 48px hole next to the shop name that reads as "this site is
+ * broken". A failed/absent remote image now swaps to the same branded
+ * initial tile the shop landing page uses — no broken-image glyph, no
+ * empty box, ever. (Remote URLs are user-provided shop logos, hence raw
+ * <img> not next/image.)
+ */
+function ShopAvatar({ image, logoUrl, name }: { image: string | null; logoUrl: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = image ?? logoUrl ?? null;
+  if (!src || failed) {
+    return (
+      <div className="flex size-12 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[18px] font-bold text-[var(--accent-tint-text)]" aria-hidden="true">
+        {(name.trim()[0] ?? 'P').toUpperCase()}
+      </div>
+    );
+  }
+  return (
+     
+    <img
+      src={src}
+      alt={`${name} logo`}
+      className="size-12 rounded-[10px] border border-[var(--hairline)] object-cover"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export function ShopCard({ shop, showDistance = false, selected = false, onHover, onSelect }: ShopCardProps) {
   const status = parseOpenStatus(shop.openStatus);
   const open = status.isOpen === true;
@@ -106,21 +138,9 @@ export function ShopCard({ shop, showDistance = false, selected = false, onHover
       ].join(' ')}
     >
       <div className="flex items-start gap-3">
-        {/* Logo */}
+        {/* Logo — P0-2: broken remote image falls back to the initial tile */}
         <div className="relative shrink-0">
-          {shop.image || shop.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- remote shop logo (user-provided URL)
-            <img
-              src={(shop.image ?? shop.logoUrl) as string}
-              alt={`${shop.name} logo`}
-              className="size-12 rounded-[10px] border border-[var(--hairline)] object-cover"
-              onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-            />
-          ) : (
-            <div className="flex size-12 items-center justify-center rounded-[10px] bg-[var(--accent-tint)] text-[18px] font-bold text-[var(--accent-tint-text)]">
-              {shop.name.charAt(0).toUpperCase()}
-            </div>
-          )}
+          <ShopAvatar image={shop.image ?? null} logoUrl={shop.logoUrl ?? null} name={shop.name} />
         </div>
 
         {/* Main */}

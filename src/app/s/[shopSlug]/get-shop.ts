@@ -40,12 +40,17 @@ export type ShopRow = {
   timezone: string | null; logoUrl: string | null; servicesJson: string | null;
   fullAddress: string | null; city: string | null; state: string | null;
   pincode: string | null; description: string | null;
+  // P0-1: present after the test-flag column lands; older rows lack it.
+  isTest?: boolean | null;
 };
 
 export const getShopBySlug = cache(async (shopSlug: string): Promise<ShopRow | null> => {
   try {
     const db = getContainer().db;
-    return await db.findOne<ShopRow>('shop', { slug: shopSlug });
+    // P0-1: test tenants never get a public landing page — the filter
+    // (`isTest: { not: true }`) matches false AND null/missing on both
+    // the Prisma and the in-memory adapter.
+    return await db.findOne<ShopRow>('shop', { slug: shopSlug, isTest: { not: true } });
   } catch (cause) {
     // DB unreachable / table missing / connection blip — log + treat as
     // "not found" so the customer gets the themed not-found page, not a
@@ -69,8 +74,11 @@ export const getShopBySlug = cache(async (shopSlug: string): Promise<ShopRow | n
  */
 export async function listShopSlugsForStaticParams(): Promise<string[]> {
   try {
+    // P0-1: only PUBLIC shops get ISR prerender entries — test tenants
+    // are skipped (a flagged shop's cached page expires via revalidate).
     const shops = await repos.shops.listAll(100);
     const slugs = shops
+      .filter((s) => s.isTest !== true && s.isActive)
       .map((s) => s.slug)
       .filter((slug): slug is string => typeof slug === 'string' && slug.length > 0);
     if (slugs.length > 0) return slugs;

@@ -8,6 +8,7 @@ import {
   AuthHeader,
   AuthBanner,
   AuthStrengthMeter,
+  AuthPasswordChecklist,
   PrimaryAuthButton,
   StepIndicator,
 } from '@/components/auth/auth-ui';
@@ -555,7 +556,7 @@ export default function ShopRegisterPage() {
                     onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, password: v } }))}
                     onBlur={() => markTouched('password')}
                     error={showErr('account', 'password') ? accountErrors.password : undefined}
-                    placeholder="e.g. MyShop@2026"
+                    placeholder="Create a password"
                     disabled={submitting}
                     autoComplete="new-password"
                     trailing={
@@ -576,6 +577,9 @@ export default function ShopRegisterPage() {
                       label={`Password strength: ${passwordStrength(state.account.password).label}`}
                     />
                   )}
+                  {/* P0-4: live requirements checklist — replaces the removed
+                      "e.g. MyShop@2026" example-password placeholder. */}
+                  <AuthPasswordChecklist password={state.account.password} />
                 </div>
                 <Field
                   id="passwordConfirm"
@@ -585,7 +589,7 @@ export default function ShopRegisterPage() {
                   onChange={(v) => setState((s) => ({ ...s, account: { ...s.account, passwordConfirm: v } }))}
                   onBlur={() => markTouched('passwordConfirm')}
                   error={showErr('account', 'passwordConfirm') ? accountErrors.passwordConfirm : undefined}
-                  placeholder="e.g. MyShop@2026"
+                  placeholder="Re-enter your password"
                   disabled={submitting}
                   autoComplete="new-password"
                   trailing={

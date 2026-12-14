@@ -28,6 +28,12 @@ model Shop {
   phone                 String
   timezone              String           @default("Asia/Kolkata")
   isActive              Boolean          @default(true)
+  // P0-1 (Premium UI plan): test tenants are excluded from every public
+  // discovery surface (directory, nearby search, /s/ landing, sitemap) but
+  // stay visible to admin. Deployment-verification / diagnostic shops
+  // created in production get flagged with this; the guard is in the
+  // repository layer (ShopRepository.listActive / searchActive / page lookups).
+  isTest                 Boolean          @default(false)
   subscriptionTier      String           @default("free")
   subscriptionExpiresAt DateTime?
   description           String?

@@ -197,7 +197,10 @@ export const GET = withRateLimit('shops-nearby', 300, 60, async (req) => {
     // runs in JS below (same as the geo filter). Fetch all active shops up
     // to FETCH_CAP, then filter in JS.
     const db = getContainer().db;
-    const allRows = await db.findMany<ShopLocationRow>('shop', { isActive: true }, { limit: FETCH_CAP, order: ['createdAt', 'desc'] });
+    // P0-1: `isTest: { not: true }` keeps test/diagnostic tenants out of
+    // the nearby map results on both adapters (Prisma + in-memory both
+    // treat "not: true" as "anything but true", incl. NULL/missing).
+    const allRows = await db.findMany<ShopLocationRow>('shop', { isActive: true, isTest: { not: true } }, { limit: FETCH_CAP, order: ['createdAt', 'desc'] });
     // In-memory text search (case-insensitive contains on name/address/city).
     const rows = search
       ? allRows.filter((s) => {

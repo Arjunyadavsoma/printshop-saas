@@ -18,6 +18,11 @@ interface ShopRow {
   phone: string;
   timezone: string;
   isActive: boolean;
+  // P0-1 (Premium UI plan): test-tenant flag — excluded from all public
+  // discovery queries (listActive / searchActive / countActiveWithQuery)
+  // and the public /s/[slug] landing. Nullable on the row: rows written
+  // before the column landed simply lack it; toDomain defaults to false.
+  isTest?: boolean | null;
   acceptingOrders: boolean;
   subscriptionTier: string;
   subscriptionExpiresAt: Date | null;
@@ -97,6 +102,7 @@ function toDomain(row: ShopRow): Shop {
     phone: row.phone,
     timezone: row.timezone,
     isActive: row.isActive,
+    isTest: row.isTest ?? false,
       acceptingOrders: row.acceptingOrders ?? true,
     subscriptionTier: row.subscriptionTier as SubscriptionTier,
     subscriptionExpiresAt: row.subscriptionExpiresAt,
@@ -194,10 +200,17 @@ export class ShopRepository extends BaseRepository<ShopRow> {
     return row ? toDomain(row) : null;
   }
 
-  /** List active shops (public discovery). Does NOT return credentials. */
+  /** List active shops (public discovery). Does NOT return credentials.
+   *
+   * P0-1 guard: test tenants (isTest = true) are excluded from every
+   * public surface — a shop created by a deployment check or a staging
+   * seed can never render in the customer directory. The { not: true }
+   * form (rather than `isTest: false`) also matches rows written before
+   * the column landed (NULL/undefined) on BOTH adapters (Prisma + the
+   * in-memory test adapter treat `not: true` as "anything but true"). */
   async listActive(limit = 20, offset = 0): Promise<Shop[]> {
     const rows = await this.findMany(
-      { isActive: true },
+      { isActive: true, isTest: { not: true } },
       { limit, offset, order: ['createdAt', 'desc'] },
     );
     return rows.map(toDomain);
@@ -228,6 +241,7 @@ export class ShopRepository extends BaseRepository<ShopRow> {
     const rows = await this.findMany(
       {
         isActive: true,
+        isTest: { not: true }, // P0-1: test tenants never in public search
         OR: [
           { name: { contains: q, mode: 'insensitive' } },
           { address: { contains: q, mode: 'insensitive' } },
@@ -246,9 +260,10 @@ export class ShopRepository extends BaseRepository<ShopRow> {
    */
   async countActiveWithQuery(query: string): Promise<number> {
     const q = (query ?? '').trim();
-    if (!q) return this.countWhere({ isActive: true });
+    if (!q) return this.countWhere({ isActive: true, isTest: { not: true } });
     return this.countWhere({
       isActive: true,
+      isTest: { not: true }, // P0-1: totals exclude test tenants too
       OR: [
         { name: { contains: q, mode: 'insensitive' } },
         { address: { contains: q, mode: 'insensitive' } },

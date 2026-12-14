@@ -241,9 +241,9 @@ export default function ShopLoginPage() {
       <div className="au-footer">
         Customer?{' '}
         <Link href="/" className="au-link">Open the customer app</Link>
-        <br />
-        Platform admin?{' '}
-        <Link href="/admin/login" className="au-link">Admin login</Link>
+        {/* P0-9: the public "Platform admin? Admin login" entry point is
+            removed — admin access is via the unlisted /admin route only.
+            Public pages never advertise the admin entry. */}
         <AuthLegalLinks className="au-legal-footer" />
       </div>
     </AuthShell>

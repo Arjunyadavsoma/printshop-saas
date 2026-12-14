@@ -8,7 +8,9 @@ export const GET = withRateLimit('shop-info', 60, 60, async (_req, ctx) => {
   try {
     const { slug } = await ctx.params;
     const shop = await repos.shops.findBySlug(slug);
-    if (!shop || !shop.isActive) throw new NotFoundError('Shop not found');
+    // P0-1: test tenants are never served on public endpoints — a shop
+    // created by a deploy check / staging seed 404s here even if isActive.
+    if (!shop || !shop.isActive || shop.isTest === true) throw new NotFoundError('Shop not found');
     return ok({
       id: shop.id,
       name: shop.name,
