@@ -139,6 +139,11 @@ export interface ShopCapabilities {
   // (estimateWaitMinutes returns null — see wait-estimate.ts).
   minutesPerPageBw?: number;
   minutesPerPageColor?: number;
+  // Sprint 2 (plan §5.3): the shop's file-retention window (Shop.
+  // retentionHours, default 24) — powers the privacy line INSIDE the
+  // upload dropzone ("Files deleted N hours after pickup") at the exact
+  // moment the customer hands over their documents. Trust at the ask.
+  retentionHours?: number;
 }
 
 export type StudioStep = 'upload' | 'settings' | 'preview' | 'payment' | 'confirmation';

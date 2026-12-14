@@ -75,6 +75,11 @@ export interface SmartPrintStudioLazyProps {
    * advertised single/double-sided option entirely. Pass false only when
    * a shop explicitly cannot print double-sided. */
   supportsDuplex?: boolean;
+  /** Sprint 2 (plan §5.3): the shop's file-retention window in hours
+   * (Shop.retentionHours; the landing page already loads it). Threads
+   * into the studio's ShopCapabilities for the dropzone privacy line
+   * ("Files deleted N hours after pickup"). Defaults to 24. */
+  retentionHours?: number;
 }
 
 /** Safely parse `pricingConfig` if it arrives as a string. */
@@ -143,6 +148,8 @@ export function SmartPrintStudioLazy(props: SmartPrintStudioLazyProps) {
         // page doesn't pass them the studio simply hides the line.
         minutesPerPageBw: props.minutesPerPageBw ?? 0,
         minutesPerPageColor: props.minutesPerPageColor ?? 0,
+        // Sprint 2: real retention window for the dropzone privacy line.
+        retentionHours: props.retentionHours ?? 24,
       }}
       shopName={props.shopName}
     />

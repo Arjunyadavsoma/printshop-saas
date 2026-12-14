@@ -109,6 +109,16 @@ export function StepUpload({
         <p className="mt-1 text-[13px] text-[var(--label-2)]">
           PDF · Images · Word · PowerPoint · Excel
         </p>
+        {/* Sprint 2 (plan §5.3 "trust at the moment of ask"): the privacy
+            line lives INSIDE the dropzone — the exact moment the customer
+            hands over their documents — and states the shop's real
+            retention window (Shop.retentionHours, default 24). */}
+        <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[var(--ground)] px-3 py-1 text-[12px] font-medium text-[var(--label-2)] border border-[var(--hairline)]">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+          </svg>
+          Files deleted {shop.retentionHours ?? 24} hours after pickup — only this shop can open them.
+        </p>
       </div>
 
       {/* File list (+ pending undo notice). The undo notice renders even

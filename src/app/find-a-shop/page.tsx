@@ -1047,12 +1047,13 @@ export default function FindAShopPage() {
         </div>
       ) : (
         /* ── List view — mobile: one white card of divided rows (1-to-1 with
-            the mockup); desktop: the same rows as a 2-column grid of
-            individual cards (the group card becomes display:contents at lg,
+            the mockup); desktop: the same rows as a 3-column card grid
+            (plan §5.2: "list + sticky map split OR 3-column card grid" —
+            the grid option; the group card becomes display:contents at lg,
             so the rows ARE the grid — no duplicate markup). ── */
-        <div className="mt-3 lg:grid lg:grid-cols-2 lg:gap-3" aria-label="Shops">
+        <div className="mt-3 lg:grid lg:grid-cols-3 lg:gap-3" aria-label="Shops">
           {error ? (
-            <AppCard className="flex items-center justify-between gap-3 px-4 py-4 lg:col-span-2" role="alert">
+            <AppCard className="flex items-center justify-between gap-3 px-4 py-4 lg:col-span-3" role="alert">
               <span className="text-[14px] text-[var(--label)]">
                 Couldn&apos;t load shops
                 <span className="block text-[13px] text-[var(--label-2)]">
@@ -1071,11 +1072,11 @@ export default function FindAShopPage() {
               </button>
             </AppCard>
           ) : loading ? (
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-3">
               <SkeletonShopRows count={5} />
             </div>
           ) : visible.length === 0 ? (
-            <AppCard className="px-4 py-8 text-center lg:col-span-2">
+            <AppCard className="px-4 py-8 text-center lg:col-span-3">
               <p className="text-[15px] font-bold text-[var(--label)]">No shops found</p>
               {filterSummary.length > 0 ? (
                 <p className="mx-auto mt-1 max-w-[320px] text-[13px] leading-relaxed text-[var(--label-2)]">
@@ -1114,12 +1115,25 @@ export default function FindAShopPage() {
                   Widen search to {RADII[RADII.length - 1]} km
                 </button>
               )}
+              {/* Sprint 2 (plan §5.2): this page is also the shop-acquisition
+                  page — the "no shops here" moment is exactly when a local
+                  printer should be invited to register. */}
+              <p className="mt-4 text-[13px] text-[var(--label-2)]">
+                Run a print shop in this area?{' '}
+                <Link
+                  href="/shop/register"
+                  className="font-semibold text-[var(--accent)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent)]"
+                >
+                  Register your shop on Printelyx
+                </Link>
+                {' '}— free, and customers nearby find you here.
+              </p>
             </AppCard>
           ) : (
             <>
               {usedFallback && (
                 <p
-                  className="mb-3 rounded-[12px] bg-[var(--surface)] px-4 py-2.5 text-[12px] leading-relaxed text-[var(--label-2)] lg:col-span-2"
+                  className="mb-3 rounded-[12px] bg-[var(--surface)] px-4 py-2.5 text-[12px] leading-relaxed text-[var(--label-2)] lg:col-span-3"
                   role="status"
                 >
                   Distances and open hours are unavailable right now — showing all matching
@@ -1152,7 +1166,7 @@ export default function FindAShopPage() {
                   disabled={loadingMore}
                   aria-busy={loadingMore || undefined}
                   onClick={handleLoadMore}
-                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-tint)] px-5 text-[14px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none lg:col-span-2"
+                  className="mt-4 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[var(--accent-tint)] px-5 text-[14px] font-semibold text-[var(--accent-tint-text)] disabled:opacity-60 focus-visible:outline-none lg:col-span-3"
                 >
                   {loadingMore && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
                   {loadingMore ? 'Loading…' : 'Load more shops'}

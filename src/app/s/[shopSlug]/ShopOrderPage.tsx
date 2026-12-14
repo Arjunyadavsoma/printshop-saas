@@ -132,6 +132,14 @@ function rupeesText(paise: number): string {
   return Number.isInteger(rupees) ? String(rupees) : rupees.toFixed(2);
 }
 
+/** Sprint 2 (plan §5.3): Indian mobile formatting — "9876543210" →
+ * "98765 43210". Non-10-digit numbers return unchanged (landlines etc.). */
+function formatPhoneIn(raw: string): string {
+  const digits = raw.replace(/\D/g, '');
+  if (/^[6-9]\d{9}$/.test(digits)) return `${digits.slice(0, 5)} ${digits.slice(5)}`;
+  return raw;
+}
+
 /**
  * Shop logo with graceful fallback: remote <img> until it errors, then a
  * letter-initial tile on the accent tint (same as discovery ShopCard).
@@ -334,8 +342,18 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
               (was only a "Call shop" link, inert on desktop). */}
           {shopPhone ? (
             <>
-              <span className="text-[15px] tabular-nums text-[var(--label)]">{shopPhone}</span>
+              <span className="text-[15px] tabular-nums text-[var(--label)]">{formatPhoneIn(shopPhone)}</span>
               <a href={`tel:${shopPhone}`} className="text-[15px] text-[var(--accent)]">Call</a>
+              {/* Sprint 2 (plan §5.3): WhatsApp action beside Call — the
+                  dominant channel for Indian print-shop customer contact. */}
+              <a
+                href={`https://wa.me/${shopPhone.replace(/\D/g, '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[15px] text-[var(--accent)]"
+              >
+                WhatsApp
+              </a>
             </>
           ) : null}
           {directionsUrl ? <a href={directionsUrl} target="_blank" rel="noopener noreferrer" className="text-[15px] text-[var(--accent)]">Directions</a> : null}
@@ -414,6 +432,7 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
         addons={addons}
         minutesPerPageBw={minutesPerPageBw}
         minutesPerPageColor={minutesPerPageColor}
+        retentionHours={retentionHours}
         supportsDuplex /* Defect-8: backend fully supports duplex — see SmartPrintStudioLazy */
       />
     );

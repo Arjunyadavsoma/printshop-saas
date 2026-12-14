@@ -157,6 +157,26 @@ export function StepConfirmation({
         <p className="mt-4 text-center text-[12px] text-[var(--label-3)]">
           Show your pickup code at the counter to collect.
         </p>
+
+        {/* Sprint 2 (plan §5.3): "what happens next" in three plain lines —
+            sets the collection expectation at the exact moment of success. */}
+        <div className="mt-5 rounded-[14px] border border-[var(--hairline)] bg-[var(--surface)] p-4">
+          <p className="text-[13px] font-semibold text-[var(--label)]">What happens next</p>
+          <ol className="mt-2 space-y-2">
+            <li className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--label-2)]">
+              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-tint)] text-[11px] font-bold text-[var(--accent-tint-text)]" aria-hidden="true">1</span>
+              The shop prints your documents — the tracking page shows live progress.
+            </li>
+            <li className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--label-2)]">
+              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-tint)] text-[11px] font-bold text-[var(--accent-tint-text)]" aria-hidden="true">2</span>
+              When it is ready, your files are deleted after pickup — nothing is kept.
+            </li>
+            <li className="flex items-start gap-2.5 text-[13px] leading-relaxed text-[var(--label-2)]">
+              <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--accent-tint)] text-[11px] font-bold text-[var(--accent-tint-text)]" aria-hidden="true">3</span>
+              Show your pickup code at the counter and collect your prints.
+            </li>
+          </ol>
+        </div>
       </ConfirmationShell>
     );
   }
