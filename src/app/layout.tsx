@@ -51,7 +51,13 @@ const nunito = Nunito({
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+  // Variable mode (no `weight`): JetBrains Mono is a variable font
+  // (wght 100–800) so one @font-face per subset covers every weight.
+  // Requesting four discrete static instances hit the SAME Turbopack
+  // next/font import-map failure in CI ("next/font/google queries have
+  // exactly one entry") that Nunito's statics did above — variable mode
+  // is the known fix (this failure was blocking the production bundle
+  // build in site-audit CI).
   variable: "--font-mono-skylearn",
   display: "swap",
   fallback: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
