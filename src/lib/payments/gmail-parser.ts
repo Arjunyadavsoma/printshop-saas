@@ -154,3 +154,52 @@ export function allowedSenders(): Set<string> {
     : DEFAULT_ALLOWED_SENDERS;
   return new Set(list);
 }
+
+/**
+ * BE-024 fix — parse the RFC 8601 Authentication-Results header Gmail's
+ * receiving MX stamps on delivered mail, e.g.:
+ *
+ *   mx.google.com spf=pass (sender IP is 1.2.3.4) smtp.mailfrom=hdfcbank.com;
+ *     dkim=pass header.d=hdfcbank.com header.s=default;
+ *     dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=hdfcbank.com
+ *
+ * A spoofed/forwarded mail without these passes (or without the header at
+ * all — e.g. an injected draft) must NEVER be eligible for auto-confirm:
+ * the allowlist alone only proves the From DISPLAY value, which the sender
+ * controls. PURE — unit-tested alongside the parser.
+ */
+export interface EmailAuthResults {
+  /** `spf=pass` token present. */
+  spf: 'pass' | 'fail' | 'missing';
+  /** `dkim=pass` token present (any header.d). */
+  dkim: 'pass' | 'fail' | 'missing';
+  /** `dmarc=pass` token present; 'missing' when the receiver reports none. */
+  dmarc: 'pass' | 'fail' | 'missing';
+}
+
+export function parseAuthenticationResults(headerValue: string | undefined | null): EmailAuthResults {
+  const v = (headerValue ?? '').toLowerCase();
+  if (!v) return { spf: 'missing', dkim: 'missing', dmarc: 'missing' };
+  const token = (mech: string): 'pass' | 'fail' | 'missing' => {
+    // `mech=pass` or `mech=hardfail`/`mech=fail`/`mech=softfail` — any
+    // non-pass verdict is a fail for gating purposes.
+    const m = v.match(new RegExp(`\\b${mech}=([a-z]+)`));
+    if (!m) return 'missing';
+    return m[1] === 'pass' ? 'pass' : 'fail';
+  };
+  return { spf: token('spf'), dkim: token('dkim'), dmarc: token('dmarc') };
+}
+
+/**
+ * BE-024 gate — SPF AND DKIM must PASS for a mail to be eligible for
+ * auto-confirm (DMARC pass is required when the receiver reports it).
+ * A spoofed sender fails at least SPF/DKIM → manual review, never auto-pay.
+ */
+export function authenticationPassesForAutoConfirm(
+  results: EmailAuthResults,
+): boolean {
+  if (results.spf !== 'pass') return false;
+  if (results.dkim !== 'pass') return false;
+  if (results.dmarc === 'fail') return false;
+  return true;
+}

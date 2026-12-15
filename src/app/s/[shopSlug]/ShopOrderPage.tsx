@@ -37,8 +37,14 @@ export interface ShopOrderPageProps {
   bwPerPagePaise: number | null;
   colorPerPagePaise: number | null;
   pricesFromConfig: boolean;
-  hours: string;
-  waitMinutes: number;
+  /** Opening-hours summary line (UI-022: null = the shop's hours are
+   *  unknown/unparseable — the Hours row is omitted rather than showing
+   *  an invented "9 am – 9 pm" fallback). */
+  hours: string | null;
+  /** Live wait estimate in minutes (UI-022: null = no printers online —
+   *  render the no-printers line instead of an invented "~1 min wait"). */
+  waitMinutes: number | null;
+  /** Online printer count — passed VERBATIM (zero is honest). */
   printerCount: number;
   shopPhone: string;
   shopAddress: string;
@@ -200,7 +206,14 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
     trackShopVisit({ slug: shopSlug, name: shopName, image: logoUrl });
   }, []);
 
-  const statusLine = `${printerCount} ${printerCount === 1 ? 'printer' : 'printers'} online, about ${waitMinutes} min wait`;
+  // UI-022: honest status line — no fabricated printer count or wait
+  // estimate when zero printers are online (previously Math.max(1, …)
+  // upstream claimed "1 printer online, about 1 min wait").
+  const statusLine = printerCount > 0 && waitMinutes != null
+    ? `${printerCount} ${printerCount === 1 ? 'printer' : 'printers'} online, about ${waitMinutes} min wait`
+    : printerCount > 0
+      ? `${printerCount} ${printerCount === 1 ? 'printer' : 'printers'} online`
+      : 'No printers online right now — wait time unavailable';
   const displayAddress = fullAddress || shopAddress;
   // Defect-6 fix (Feature 6): compose the complete address (line + city +
   // state + pincode) — previously only the legacy `address` string was
@@ -398,7 +411,9 @@ export function ShopOrderPage(props: ShopOrderPageProps) {
         <h1 className="type-hero">Closed right now</h1>
         <p className="type-sub mt-2">Opens at the next opening time.</p>
         <div className={`${cardClass} mt-6`}>
-          <div className="r"><span>Hours</span><span className="v">{hours}</span></div>
+          {hours ? (
+            <div className="r"><span>Hours</span><span className="v">{hours}</span></div>
+          ) : null}
           {shopPhone ? (
             <a href={`tel:${shopPhone}`} className="r">
               <span>Call the shop</span><span className="v">›</span>

@@ -135,7 +135,6 @@ export default async function ShopLanding({ params }: { params: Promise<{ shopSl
   // always apply Prisma @default(true) — be defensive so demo shops work).
   const shopIsOpen = shop.isOpen ?? true;
   const shopAccepting = shop.acceptingOrders ?? true;
-  const closed = !shopIsOpen || !shopAccepting;
 
   // Open-status from the weekly-hours engine: combines the schedule with
   // the manual flags (isOpen / acceptingOrders) into one customer-facing
@@ -151,6 +150,12 @@ export default async function ShopLanding({ params }: { params: Promise<{ shopSl
     },
     new Date(),
   );
+
+  // UI-021 fix: closed is the FULL conjunction — manual flags AND the
+  // weekly-hours schedule. Previously a shop closed by its schedule (but
+  // with isOpen/acceptingOrders true) rendered the Start Printing CTA
+  // while the header chip said Closed — orderable while closed.
+  const closed = !shopIsOpen || !shopAccepting || !openStatus.open;
 
   // servicesJson → validated string[] (real keys from the register flow;
   // anything unknown still renders, via the client's key → label fallback).
@@ -170,8 +175,14 @@ export default async function ShopLanding({ params }: { params: Promise<{ shopSl
   const description = (shop.description ?? '').trim() || null;
 
   const hoursText = formatOpeningHours(shop.openingHours);
-  // Short hours for the landing page (fits on one line without truncation)
-  const shortHours = hoursText.length > 30 ? '9 am – 9 pm' : hoursText.replace('Mon–Sat ', '').replace(', Sun closed', ' · Sun closed');
+  // UI-022 fix: NO fabricated fallback hours. Previously a long/missing
+  // hours string was replaced with the invented "9 am – 9 pm". Now:
+  // missing/unparseable hours → null (the Hours row is simply omitted —
+  // an unknown is honest, an invented value is a lie); long-but-real hours
+  // pass through verbatim (the row can wrap).
+  const shortHours = hoursText
+    ? hoursText.replace('Mon–Sat ', '').replace(', Sun closed', ' · Sun closed')
+    : null;
 
   return (
     <ShopOrderPage
@@ -188,8 +199,8 @@ export default async function ShopLanding({ params }: { params: Promise<{ shopSl
       colorPerPagePaise={colorPerPagePaise}
       pricesFromConfig={pricesFromConfig}
       hours={shortHours}
-      waitMinutes={Math.max(1, waitMinutes)}
-      printerCount={Math.max(1, onlinePrinters.length)}
+      waitMinutes={onlinePrinters.length > 0 ? waitMinutes : null}
+      printerCount={onlinePrinters.length}
       shopPhone={shop.phone}
       shopAddress={shop.address}
       closed={closed}

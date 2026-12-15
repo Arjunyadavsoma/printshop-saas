@@ -3,8 +3,15 @@
  * icon set from geometry — deterministic, no font dependency:
  *   public/icons/icon-192.png / icon-512.png        (purpose: any — rounded disc)
  *   public/icons/icon-maskable-192/512.png          (purpose: maskable — full-bleed)
+ *   public/icons/icon-32.png                        (favicon — layout.tsx)
+ *   public/icons/apple-touch-icon.png               (iOS home-screen — layout.tsx)
  * Rasterised with sharp (bundled). Re-run any time the brand changes:
  *   bun scripts/generate-brand-icons.mjs
+ *
+ * CL-016/DQ-029 fix: the icon set is COMMITTED (the .gitignore whitelist
+ * un-ignores public/icons/*.png) so the PWA is installable from a fresh
+ * clone — previously the manifest referenced icons no generator step ever
+ * produced/committed.
  */
 import sharp from 'sharp';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -50,6 +57,10 @@ const jobs = [
   ['public/icons/icon-512.png', discSvg(118), 512],
   ['public/icons/icon-maskable-192.png', maskableSvg(), 192],
   ['public/icons/icon-maskable-512.png', maskableSvg(), 512],
+  // CL-016: layout.tsx references these too — the previous generator stopped
+  // at the four manifest icons, so favicon + apple-touch stayed missing.
+  ['public/icons/icon-32.png', discSvg(8), 32],
+  ['public/icons/apple-touch-icon.png', discSvg(44), 180],
 ];
 
 for (const [out, svg, size] of jobs) {

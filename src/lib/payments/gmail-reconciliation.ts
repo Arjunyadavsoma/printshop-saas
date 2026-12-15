@@ -39,6 +39,8 @@ import { listMessages, getMessage } from '@/lib/payments/gmail-client';
 import {
   parsePaymentAlert,
   allowedSenders,
+  parseAuthenticationResults,
+  authenticationPassesForAutoConfirm,
   type ParsedPaymentAlert,
 } from '@/lib/payments/gmail-parser';
 import { enqueuePaidOrderPrint } from '@/lib/payments/webhook.service';
@@ -115,6 +117,18 @@ export async function syncShopGmail(shopId: string): Promise<GmailSyncResult> {
           bodyText: message.textBody,
         });
 
+        // ── BE-024: the Authentication-Results gate ──
+        // The allowlist alone only proves the From DISPLAY value, which the
+        // SENDER CONTROLS — a spoofed lookalike or a forwarded bank mail
+        // would sail through it. Gmail's receiving MX stamps the true
+        // SPF/DKIM/DMARC verdicts on delivered mail; auto-confirm now
+        // requires spf=pass AND dkim=pass (dmarc=pass when reported).
+        // A spoofed-sender test mail lands in manual review, never auto-pay.
+        const authResults = parseAuthenticationResults(
+          message.headers['authentication-results'],
+        );
+        const authPasses = authenticationPassesForAutoConfirm(authResults);
+
         // Evidence dedup — the (sourceType, externalId) unique index is
         // the authoritative guard; a duplicate message is a skip, not an
         // error, and never a second auto-confirm attempt.
@@ -139,6 +153,7 @@ export async function syncShopGmail(shopId: string): Promise<GmailSyncResult> {
         //    full email bodies.
         const canAutoConfirm =
           allowlist.has(parsed.sender) &&
+          authPasses &&
           parsed.isCredit &&
           parsed.utr !== null &&
           parsed.amountPaise !== null &&
@@ -171,6 +186,8 @@ export async function syncShopGmail(shopId: string): Promise<GmailSyncResult> {
             hasAmount: parsed.amountPaise !== null,
             hasVpa: parsed.receivingVpa !== null,
             allowlisted: allowlist.has(parsed.sender),
+            // BE-024: the authentication verdicts that gated the decision.
+            auth: { spf: authResults.spf, dkim: authResults.dkim, dmarc: authResults.dmarc },
           }),
           createdAt: new Date(),
         });

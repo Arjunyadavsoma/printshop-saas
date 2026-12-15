@@ -7,6 +7,13 @@ name: Scheduled Background Jobs
 # Jobs:
 #   - /api/v1/cron/cleanup — every 5 minutes (file cleanup)
 #   - /api/v1/cron/reconcile-payments — every 10 minutes (payment reconciliation)
+#   - /api/v1/cron/gmail-sync — every 5 minutes (Gmail UTR evidence + auto-match)
+#
+# DQ-024 fix: gmail-sync was only daily on the Vercel Hobby cron after the
+# 2026-12-15 deploy fix removed its */30 entry (EMAXCONNSESSION fallout) —
+# bank-credit evidence aged up to 24h before auto-verify. The external
+# scheduler now polls it every 5 minutes so a paid order confirms in
+# minutes. Endpoint is idempotent + bounded (per-shop lookback window).
 #
 # Both endpoints are idempotent, bounded, and fail-closed authenticated.
 #
@@ -87,4 +94,32 @@ jobs:
               exit 1
             }
           echo "✅ Reconciliation response:"
+          echo "$RESPONSE" | python3 -m json.tool 2>/dev/null || echo "$RESPONSE"
+
+  gmail-sync:
+    # Runs on the */5 schedule (with cleanup) + manual dispatch.
+    # DQ-024: frequent Gmail polling so UTR auto-match lands in minutes,
+    # not up-to-24-hours (the daily Vercel Hobby fallback cadence).
+    if: github.event.schedule == '*/5 * * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call gmail-sync endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          ENDPOINT: https://printelyx.cc.cd/api/v1/cron/gmail-sync
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "⚠️  CRON_SECRET is not set in repository secrets."
+            exit 1
+          fi
+          echo "→ Calling gmail-sync endpoint..."
+          RESPONSE=$(curl -fsS \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json" \
+            "$ENDPOINT" 2>&1) || {
+              echo "❌ Gmail-sync endpoint call failed:"
+              echo "$RESPONSE"
+              exit 1
+            }
+          echo "✅ Gmail-sync response:"
           echo "$RESPONSE" | python3 -m json.tool 2>/dev/null || echo "$RESPONSE"

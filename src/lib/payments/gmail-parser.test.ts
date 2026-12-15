@@ -18,6 +18,8 @@ import {
   looksLikeCredit,
   parsePaymentAlert,
   allowedSenders,
+  parseAuthenticationResults,
+  authenticationPassesForAutoConfirm,
 } from './gmail-parser';
 
 describe('parseAmountPaise', () => {
@@ -150,5 +152,64 @@ describe('parsePaymentAlert — end-to-end fixtures', () => {
       bodyText: 'Rs. 120.00 received refs 412345678901 / 912345678901',
     });
     expect(alert.utr).toBeNull();
+  });
+});
+
+// ── BE-024: Authentication-Results gate ──────────────────────────────────
+// The sender allowlist only proves the From DISPLAY value (sender-
+// controlled). The SPF/DKIM/DMARC verdicts Gmail's receiving MX stamps in
+// the Authentication-Results header are the actual proof of origin —
+// auto-confirm now requires spf=pass AND dkim=pass (dmarc=pass when
+// reported). Spoofed-sender test mail → manual review, never auto-pay.
+describe('parseAuthenticationResults (BE-024 gate)', () => {
+  it('parses a full pass verdict from a real Gmail Authentication-Results header', () => {
+    const header =
+      'mx.google.com spf=pass (sender IP is 209.85.220.41) ' +
+      'smtp.mailfrom=paytm.com; dkim=pass header.d=paytm.com header.s=20240601; ' +
+      'dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=paytm.com';
+    const r = parseAuthenticationResults(header);
+    expect(r).toEqual({ spf: 'pass', dkim: 'pass', dmarc: 'pass' });
+    expect(authenticationPassesForAutoConfirm(r)).toBe(true);
+  });
+
+  it('a spoofed mail (spf=fail, no dkim) never passes the gate', () => {
+    const header =
+      'mx.google.com spf=fail (domain of xy@gmail.com does not designate IP) ' +
+      'smtp.mailfrom=gmail.com';
+    const r = parseAuthenticationResults(header);
+    expect(r.spf).toBe('fail');
+    expect(r.dkim).toBe('missing');
+    expect(authenticationPassesForAutoConfirm(r)).toBe(false);
+  });
+
+  it('a missing/absent header is missing everywhere → gate closed', () => {
+    const r = parseAuthenticationResults(undefined);
+    expect(r).toEqual({ spf: 'missing', dkim: 'missing', dmarc: 'missing' });
+    expect(authenticationPassesForAutoConfirm(r)).toBe(false);
+  });
+
+  it('softfail SPF is a fail for gating purposes', () => {
+    const header =
+      'mx.google.com spf=softfail (domain of transitioning sender) ' +
+      'smtp.mailfrom=bank.example; dkim=pass header.d=bank.example';
+    const r = parseAuthenticationResults(header);
+    expect(r.spf).toBe('fail');
+    expect(authenticationPassesForAutoConfirm(r)).toBe(false);
+  });
+
+  it('dmarc=fail blocks even when spf+dkim pass (misalignment)', () => {
+    const header =
+      'mx.google.com spf=pass smtp.mailfrom=evil.example; ' +
+      'dkim=pass header.d=evil.example; dmarc=fail (p=REJECT) header.from=paytm.com';
+    const r = parseAuthenticationResults(header);
+    expect(r.dmarc).toBe('fail');
+    expect(authenticationPassesForAutoConfirm(r)).toBe(false);
+  });
+
+  it('an allowlisted-sender mail WITHOUT authentication passes still fails (allowlist alone is not proof)', () => {
+    // From-display can be forged by the sender — the gate must hold.
+    const noAuthHeader = parseAuthenticationResults(null);
+    expect(allowedSenders().has('no-reply@paytm.com')).toBe(true);
+    expect(authenticationPassesForAutoConfirm(noAuthHeader)).toBe(false);
   });
 });

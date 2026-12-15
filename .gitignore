@@ -63,6 +63,11 @@ yarn-error.log*
 !public/og.png
 !public/download-qr.png
 !public/auth/*.png
+# icons/*.png (PWA manifest + favicon + apple-touch — CL-016/DQ-029:
+# the committed icon set makes the PWA installable from a fresh clone)
+!public/icons/*.png
+# icon-source.svg (unified P lockup source for the generator)
+!public/icon-source.svg
 
 # typescript
 *.tsbuildinfo

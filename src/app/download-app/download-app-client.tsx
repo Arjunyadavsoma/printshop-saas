@@ -39,15 +39,25 @@ const FEATURES = [
     title: 'Direct UPI payment',
     description: 'Checkout launches your installed UPI app (PhonePe, GPay, Paytm) via native Android Intent.',
   },
+  // CL-026: the download page previously PROMISED push notifications
+  // ("Get a push notification when your prints are ready") — no FCM
+  // sender exists server-side, so no user could ever receive one. The
+  // card is now honest about the roadmap instead of selling a shipped
+  // feature that isn't.
   {
     icon: Bell,
-    title: 'Order-ready notifications',
-    description: 'Get a push notification when your prints are ready for pickup — no polling required.',
+    title: 'Order updates (coming soon)',
+    description:
+      'Order-status updates open straight to the live tracking page. Push notifications are in development and will arrive in a future release.',
   },
+  // CL-004/CL-026: "Secure token storage" oversold what the app actually
+  // does (app-private Preferences, not an encrypted keystore). The claim
+  // now describes the real property without the security over-promise.
   {
     icon: ShieldCheck,
-    title: 'Secure token storage',
-    description: 'Auth tokens stored in Android app-private Preferences (sandboxed) — not browser localStorage.',
+    title: 'On-device token storage',
+    description:
+      'Sign-in stays signed in: your token lives in the app\u2019s private storage on your phone — never in browser localStorage.',
   },
 ];
 
@@ -105,7 +115,7 @@ export function DownloadAppClient() {
           </h1>
           <p className="text-lg text-muted-foreground max-w-xl mx-auto">
             Tools for running your shop: the Android companion (camera scanning, UPI payment,
-            order-ready notifications) and the Windows agent that prints every paid order on your
+            live order tracking) and the Windows agent that prints every paid order on your
             shop PC.
           </p>
           <div className="mx-auto max-w-xl rounded-xl border border-border bg-[var(--surface)] px-4 py-3 text-sm text-muted-foreground">
@@ -216,7 +226,7 @@ export function DownloadAppClient() {
                 { step: 'Open the downloaded file', detail: 'Tap the notification or find it in your Downloads folder.' },
                 { step: 'Allow install from this source', detail: 'Android will prompt "For your security, your phone is not allowed to install unknown apps from this source." Tap Settings → enable "Allow from this source".' },
                 { step: 'Install', detail: 'Tap "Install" and wait ~10 seconds for the installation to complete.' },
-                { step: 'Open Printelyx Companion', detail: 'Find it in your app drawer. The app loads your print shop\'s web app with native camera + UPI + notifications.' },
+                { step: 'Open Printelyx Companion', detail: 'Find it in your app drawer. The app loads your print shop\'s web app with native camera + UPI + live order tracking.' },
               ].map((item, i) => (
                 <li key={i} className="flex gap-3">
                   <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-brand-foreground text-sm font-bold">

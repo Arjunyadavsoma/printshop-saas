@@ -43,6 +43,16 @@ function maskPhone(phone: string | null | undefined): string {
  *   - q: search query (matches name or address, case-insensitive)
  *   - limit: page size (default 20, max 50)
  *   - offset: pagination offset (default 0)
+ *   - service: UI-014 fix — filter by servicesJson key (bw_print,
+ *     color_print, scan, …). Previously the no-location fallback mode
+ *     silently ignored the Service chip (chips looked active, filtered
+ *     nothing). Filtering is server-side so the fallback list is honest.
+ *   - openNow: UI-014 fix — filter to shops that are open + accepting
+ *     orders (the manual flags; the list endpoint has no schedule data).
+ *
+ * When service/openNow is present the route filters an overfetch (capped
+ * at 500 rows, the same bound as the nearby endpoint) and paginates the
+ * FILTERED set so pagination.total reflects reality.
  *
  * H14 fix: previously this route fetched `listActive(limit+1, offset)` and
  * filtered in memory — which meant `pagination.total` and `pagination.hasNext`
@@ -64,12 +74,42 @@ export const GET = withRateLimit('shops-list', 300, 60, async (req) => {
     const q = (url.searchParams.get('q') ?? '').trim();
     const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '20', 10) || 20, 50);
     const offset = Math.max(parseInt(url.searchParams.get('offset') ?? '0', 10) || 0, 0);
+    // UI-014: fallback-mode filters (service key + open-now manual flags).
+    const serviceFilter = (url.searchParams.get('service') ?? '').trim();
+    const openNowFilter = url.searchParams.get('openNow') === 'true' || url.searchParams.get('openNow') === '1';
+    const hasPostFilters = serviceFilter !== '' && serviceFilter !== 'all' ? true : openNowFilter;
 
-    // H14 fix: filter at the DB layer (searchActive uses Prisma OR + contains),
-    // then compute total + hasNext from the search-matched count, not the
-    // unfiltered count.
-    const page = await repos.shops.searchActive(q, limit, offset);
-    const total = await repos.shops.countActiveWithQuery(q);
+    let page: Awaited<ReturnType<typeof repos.shops.searchActive>>;
+    let total: number;
+    if (hasPostFilters) {
+      // Overfetch the bounded set, filter in JS, then paginate the filtered
+      // set (500 = the nearby endpoint's scale cap). Filters that match
+      // nothing return an honest empty page + total 0.
+      const overfetch = await repos.shops.searchActive(q, 500, 0);
+      const filtered = overfetch.filter((s) => {
+        if (openNowFilter) {
+          const isOpen = (s as { isOpen?: boolean }).isOpen ?? true;
+          const accepting = (s as { acceptingOrders?: boolean }).acceptingOrders ?? true;
+          if (!isOpen || !accepting) return false;
+        }
+        if (serviceFilter && serviceFilter !== 'all') {
+          let keys: string[] = [];
+          try {
+            keys = JSON.parse((s as { servicesJson?: string | null }).servicesJson ?? '[]');
+          } catch { keys = []; }
+          if (!Array.isArray(keys) || !keys.includes(serviceFilter)) return false;
+        }
+        return true;
+      });
+      page = filtered.slice(offset, offset + limit);
+      total = filtered.length;
+    } else {
+      // H14 fix: filter at the DB layer (searchActive uses Prisma OR + contains),
+      // then compute total + hasNext from the search-matched count, not the
+      // unfiltered count.
+      page = await repos.shops.searchActive(q, limit, offset);
+      total = await repos.shops.countActiveWithQuery(q);
+    }
     const hasNext = offset + limit < total;
 
     // Live wait estimate per shop (design board 13/31 shows "Open, 6 min

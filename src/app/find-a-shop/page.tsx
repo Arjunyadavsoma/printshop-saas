@@ -242,6 +242,14 @@ function FilterControls({
             Open now
           </span>
         </Switch>
+        {/* UI-014: no-location mode previously showed an active-looking chip
+            that filtered NOTHING — now it is a real server-side filter, and
+            the note is honest about what it means without a location. */}
+        {!hasLocation && (
+          <p className="text-[12px] text-[var(--label-3)]">
+            Without your location this filters on the shop’s set status, not live hours.
+          </p>
+        )}
       </div>
 
       {/* Radius — the API only accepts 1 | 3 | 5 | 10 | 25 km. */}
@@ -620,8 +628,14 @@ export default function FindAShopPage() {
           setHasNext(body.data?.pagination?.hasNext === true);
         } else {
           // No location: the list endpoint has no distance/openStatus data.
+          // UI-014 fix: the active chips are REAL server-side filters now —
+          // openNow filters on the manual open/accepting flags and service
+          // filters on servicesJson (both implemented in the list route),
+          // so fallback mode no longer silently ignores them.
           const params = new URLSearchParams({ limit: '50' });
           if (debouncedQuery.trim()) params.set('q', debouncedQuery.trim());
+          if (openNow) params.set('openNow', 'true');
+          if (service !== 'all') params.set('service', service);
           const res = await fetch(`/api/v1/shops?${params.toString()}`, { signal: ctrl.signal });
           if (!res.ok) throw new Error(`shops-${res.status}`);
           const body = (await res.json()) as ListResponse;
@@ -647,8 +661,14 @@ export default function FindAShopPage() {
         if ((cause as { fallback?: boolean })?.fallback) {
           try {
             const q = debouncedQuery.trim();
+            // UI-014: the near-api failed and we degrade to the list — keep
+            // the active chips as real server-side filters here too.
+            const extra = new URLSearchParams({ limit: '50' });
+            if (q) extra.set('q', q);
+            if (openNow) extra.set('openNow', 'true');
+            if (service !== 'all') extra.set('service', service);
             const res = await fetch(
-              `/api/v1/shops?limit=50${q ? `&q=${encodeURIComponent(q)}` : ''}`,
+              `/api/v1/shops?${extra.toString()}`,
               { signal: ctrl.signal },
             );
             if (!res.ok) throw new Error(`shops-${res.status}`);
