@@ -106,7 +106,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       return ok({ sent: true });
     }
 
-    const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ''}/auth/reset-password?token=${plaintextToken}`;
+    const configuredBase = process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_BASE_URL;
+    const baseUrl = (configuredBase && configuredBase.startsWith('https://') ? configuredBase : 'https://printelyx.cc.cd').replace(/\/$/, '');
+    const resetUrl = `${baseUrl}/auth/reset-password?token=${plaintextToken}`;
     try {
       await container.email.send({
         to: customer.email,
