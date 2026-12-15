@@ -17,6 +17,8 @@ interface PendingJob {
   duplex: boolean;
   paperSize: string;
   pageRange: string | null;
+  /** CL-039: the job's target printer (null = planner picks at claim). */
+  printerId: string | null;
   /** B-010: server-side SHA-256 hex for pre-print verification (null when unavailable). */
   pdfSha256: string | null;
   // ── v1.2 task-aware fields (additive — contract v1.2) ──
@@ -96,11 +98,26 @@ const logger = () => getContainer().logger;
  */
 export const GET = withDeviceAuth(async (_req, _ctx, { agent, shopId }) => {
   const container = getContainer();
+
+  // ── CL-039: the pending poll is the PC dispatch surface. Mobile
+  // executors use the claim protocol (POST /agents/jobs/:id/claim) — a
+  // mobile token polling the PC queue is a policy violation, not an
+  // empty queue (audit acceptance: mobile pending → 403).
+  if ((agent.kind ?? 'PC') === 'MOBILE') {
+    return fail(new AppError(
+      'MOBILE_USES_CLAIM_PROTOCOL: mobile executors claim tasks via POST /api/v1/agents/jobs/:id/claim, not the PC pending poll.',
+      'MOBILE_USES_CLAIM_PROTOCOL',
+      403,
+    ));
+  }
+
   // Dispatcher gate: only AUTO tasks that are not held, not already claimed,
   // and whose target printer has a WINDOWS_QUEUE path from a live PC agent.
   // Tasks parked by the shopkeeper or claimed by a mobile agent are silently
   // excluded — old PrintEXE builds see no change in the response shape.
-  const queued = await getDispatchableTasks(shopId, 10);
+  // CL-039: the gate is scoped to THIS agent — its own printer paths make a
+  // printer dispatchable; jobs for printers on OTHER PCs are excluded.
+  const queued = await getDispatchableTasks(shopId, 10, agent.id);
   const base = process.env.APP_BASE_URL ?? 'http://localhost:3000';
   const jobs: PendingJob[] = [];
   const failedJobs: FailedJob[] = [];
@@ -176,6 +193,10 @@ export const GET = withDeviceAuth(async (_req, _ctx, { agent, shopId }) => {
         duplex: file.duplex,
         paperSize: file.paperSize,
         pageRange: file.pageRange,
+        // CL-039: the job's target printer identity rides in the payload so
+        // the companion can refuse/flag a job whose printer it no longer has
+        // (additive — legacy companions ignore it).
+        printerId: j.printerId ?? null,
         // B-010: server-side SHA-256 (null when the storage adapter can't
         // expose bytes) so the companion verifies the download BEFORE printing.
         pdfSha256: file.sha256 ?? null,

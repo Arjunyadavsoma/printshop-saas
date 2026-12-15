@@ -41,17 +41,22 @@ export async function printFile(
   }
   const os = platform();
   try {
+    // CL-047: the planner emits colorMode as 'COLOR'/'BW' (uppercase) while
+    // this path only matched lowercase 'bw' — a BW task silently printed in
+    // COLOUR (burning colour toner on grayscale-charged jobs). Match
+    // case-insensitively so either generation of the payload is honoured.
+    const isBw = String(opts.colorMode ?? '').trim().toLowerCase() === 'bw';
     if (os === 'win32') {
       // `npm i -g pdf-to-printer` provides this CLI.
       const args = [filePath, '-n', String(opts.copies)];
-      if (opts.colorMode === 'bw') args.push('-m', 'grayscale');
+      if (isBw) args.push('-m', 'grayscale');
       if (opts.duplex) args.push('-d', 'two-sided-long-edge');
       const { stdout } = await execFileAsync('pdf-to-printer', args);
       return { ok: true, printerName: stdout.trim() || null };
     }
     // macOS / Linux — CUPS `lp`.
     const args = ['-n', String(opts.copies)];
-    if (opts.colorMode === 'bw') args.push('-o', 'ColorModel=Gray');
+    if (isBw) args.push('-o', 'ColorModel=Gray');
     if (opts.duplex) args.push('-o', 'sides=two-sided-long-edge');
     const printer = process.env.PRINTER_NAME;
     if (printer) args.unshift('-d', printer);

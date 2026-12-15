@@ -73,11 +73,35 @@ async function fetchPending(c: AgentConfig): Promise<PendingJob[]> {
   }
 }
 
-async function reportStatus(c: AgentConfig, jobId: string, status: 'printing' | 'completed' | 'failed', extra?: Record<string, unknown>): Promise<{ ok: boolean; skipped?: boolean }> {
-  const r = await fetch(api(c, `/api/v1/agents/jobs/${jobId}/status`), { method: 'POST', ...authed(c), body: JSON.stringify({ status, ...extra }) });
-  if (!r.ok) return { ok: false };
-  const j = (await r.json().catch(() => ({}))) as { data?: { skipped?: boolean } };
-  return { ok: true, skipped: j.data?.skipped === true };
+/**
+ * CL-053: status reports are the durable record of a physical outcome —
+ * a swallowed network failure used to leave the server believing a
+ * completed job was still 'printing' (or vice versa). Retry with bounded
+ * exponential backoff; only after the budget is exhausted do we give up
+ * (the poll loop's next claim attempt will surface the drift).
+ */
+async function reportStatus(
+  c: AgentConfig,
+  jobId: string,
+  status: 'printing' | 'completed' | 'failed' | 'uncertain',
+  extra?: Record<string, unknown>,
+  attempts = 3,
+): Promise<{ ok: boolean; skipped?: boolean }> {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const r = await fetch(api(c, `/api/v1/agents/jobs/${jobId}/status`), { method: 'POST', ...authed(c), body: JSON.stringify({ status, ...extra }) });
+      if (!r.ok) return { ok: false };
+      const j = (await r.json().catch(() => ({}))) as { data?: { skipped?: boolean } };
+      return { ok: true, skipped: j.data?.skipped === true };
+    } catch (err) {
+      if (attempt === attempts) {
+        console.error(`  ! status report (${status}) for ${jobId.slice(0, 8)} gave up after ${attempts}: ${err instanceof Error ? err.message : String(err)}`);
+        return { ok: false };
+      }
+      await new Promise((res) => setTimeout(res, 500 * 2 ** (attempt - 1)));
+    }
+  }
+  return { ok: false };
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -146,6 +170,16 @@ async function reportCommand(c: AgentConfig, commandId: string, status: string, 
 
 /** Claim + verify + download + print + report. Returns true if handled. */
 async function handleJob(c: AgentConfig, job: PendingJob, paused: { value: boolean }): Promise<boolean> {
+  // ── CL-053: paused check BEFORE claiming. The previous order claimed
+  // first and reported 'failed' ("agent paused") second — a pause during
+  // dispatch DESTROYED the paid job (terminal failed) instead of simply
+  // leaving it queued for another device / the unpause. Now: paused → the
+  // job is never touched, it stays queued on the server.
+  if (paused.value) {
+    console.log(`⏸ job ${job.jobId.slice(0, 8)} skipped — agent paused (left queued server-side)`);
+    return false;
+  }
+
   // Claim — first-claim-wins. If skipped (another agent / in-process handler
   // already claimed it), bail to avoid double-printing.
   const claim = await reportStatus(c, job.jobId, 'printing', { printerName: process.env.PRINTER_NAME });
@@ -165,13 +199,6 @@ async function handleJob(c: AgentConfig, job: PendingJob, paused: { value: boole
   console.log(`→ job ${job.jobId.slice(0, 8)} claimed: ${job.filename}${useTask ? ` [task ${job.task?.kind ?? ''}${job.task?.setLabel ? `/${job.task.setLabel}` : ''}]` : ''} (${settings.copies}× ${settings.colorMode}${settings.duplex ? '/duplex' : ''})`);
 
   try {
-    if (paused.value) {
-      // The job is already claimed; report failure so it returns to review
-      // instead of silently stalling the queue while paused.
-      await reportStatus(c, job.jobId, 'failed', { lastError: 'agent paused' }).catch(() => {});
-      return false;
-    }
-
     const res = await fetch(downloadUrl);
     if (!res.ok) throw new Error(`download failed: ${res.status}`);
     const bytes = new Uint8Array(await res.arrayBuffer());
@@ -190,15 +217,32 @@ async function handleJob(c: AgentConfig, job: PendingJob, paused: { value: boole
     console.log(`  downloaded ${bytes.length} bytes → ${tmpPath}`);
 
     const result = await printFile(tmpPath, settings);
-    if (!result.ok) throw new Error(result.error ?? 'print failed');
+    if (!result.ok) {
+      // ── CL-053: a print COMMAND failure is AMBIGUOUS — the spooler may
+      // have accepted the job before the CLI/transport error surfaced. A
+      // 'failed' report invites an auto-retry → duplicate print of a paid
+      // order. Report 'uncertain' so the operator decides (matching the
+      // queue-v2 vocabulary the server already parks on).
+      throw Object.assign(new Error(result.error ?? 'print failed'), { ambiguous: true });
+    }
 
     await reportStatus(c, job.jobId, 'completed', { printerName: result.printerName });
     console.log(`✓ job ${job.jobId.slice(0, 8)} completed${result.printerName ? ` (${result.printerName})` : ''}`);
     return true;
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    console.error(`✗ job ${job.jobId.slice(0, 8)} failed: ${error}`);
-    await reportStatus(c, job.jobId, 'failed', { lastError: error }).catch(() => {});
+    // ── CL-053: pre-printer failures (download, checksum, temp write) are
+    // safely retryable → 'failed'. Failures AT the printer (spooler submit
+    // errors, CLI crashes mid-print) are ambiguous → 'uncertain' so the
+    // job parks for operator review instead of being auto-reprinted.
+    const ambiguous = (err as { ambiguous?: boolean }).ambiguous === true;
+    const reported = await reportStatus(
+      c,
+      job.jobId,
+      ambiguous ? 'uncertain' : 'failed',
+      { lastError: error },
+    );
+    console.error(`✗ job ${job.jobId.slice(0, 8)} ${ambiguous ? 'uncertain' : 'failed'}: ${error}${reported.ok ? '' : ' (status report also failed — server state may be stale)'}`);
     return false;
   }
 }

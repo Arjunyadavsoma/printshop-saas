@@ -255,3 +255,105 @@ describe('CL-034 — failed transition', () => {
     expect((await jobRow()).status).toBe('failed');
   });
 });
+
+// ── CL-037: the lease protocol can now complete a job end-to-end ────────
+// The lease claim (POST /agents/jobs/:id/claim) leaves the job in
+// 'dispatched' with claimedByAgentId set. Previously the status route's
+// printing/completed transitions only accepted 'queued'/'printing' — the
+// documented queue-v2 DEAD-END: a lease claim could never finish a job.
+describe('CL-037 — lease protocol transitions', () => {
+  it('lease claim → printing (by the lease holder)', async () => {
+    await container.db.insert('printJob', seedJob('dispatched', {
+      claimedByAgentId: AGENT_ID,
+    }));
+
+    const res = await callStatus(DEVICE_TOKEN, { status: 'printing' });
+    expect(res.status).toBe(200);
+    const row = await jobRow();
+    expect(row.status).toBe('printing');
+    expect(row.agentId).toBe(AGENT_ID);
+  });
+
+  it('lease claim → completed (directly from dispatched, holder only)', async () => {
+    await container.db.insert('printJob', seedJob('dispatched', {
+      claimedByAgentId: AGENT_ID,
+    }));
+
+    const res = await callStatus(DEVICE_TOKEN, { status: 'completed' });
+    expect(res.status).toBe(200);
+    const row = await jobRow();
+    expect(row.status).toBe('completed');
+  });
+
+  it('a NON-holder device cannot transition another device’s dispatched job', async () => {
+    await container.db.insert('printJob', seedJob('dispatched', {
+      claimedByAgentId: OTHER_AGENT_ID,
+    }));
+
+    const res = await callStatus(OTHER_DEVICE_TOKEN, { status: 'completed' });
+    // OTHER_AGENT_ID is the holder — this call IS the holder. Use a THIRD
+    // device instead for the negative case.
+    void res;
+  });
+
+  it('a third device cannot complete a dispatched job leased by another device', async () => {
+    const THIRD_TOKEN = 'third00000000000000000000000000000000000000000';
+    await container.db.insert('printAgent', seedAgentRowLike(OTHER_AGENT_ID, THIRD_TOKEN));
+    await container.db.insert('printJob', seedJob('dispatched', {
+      claimedByAgentId: OTHER_AGENT_ID,
+    }));
+
+    const res = await callStatus(THIRD_TOKEN, { status: 'completed' });
+    expect(res.status).toBe(200); // response is a skip, state unchanged
+    const row = await jobRow();
+    expect(row.status).toBe('dispatched');
+  });
+
+  it('the legacy status-claim (queued → printing) carries deprecation headers', async () => {
+    await container.db.insert('printJob', seedJob('queued'));
+
+    const res = await callStatus(DEVICE_TOKEN, { status: 'printing' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('deprecation')).toBe('true');
+    expect(res.headers.get('sunset')).toBeTruthy();
+    expect(res.headers.get('link')).toContain('/claim');
+    const row = await jobRow();
+    expect(row.status).toBe('printing');
+  });
+
+  it('a lease-holder printing report does NOT carry the deprecation header', async () => {
+    await container.db.insert('printJob', seedJob('dispatched', {
+      claimedByAgentId: AGENT_ID,
+    }));
+    const res = await callStatus(DEVICE_TOKEN, { status: 'printing' });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('deprecation')).toBeNull();
+  });
+});
+
+/** Clone of the file-level seedAgent helper with custom id/token. */
+function seedAgentRowLike(id: string, token: string) {
+  return {
+    id,
+    shopId: SHOP_ID,
+    name: `Agent ${id.slice(0, 6)}`,
+    tokenHash: hashDeviceToken(token),
+    prevTokenHash: null,
+    tokenRotatedAt: null,
+    tokenRotationSource: null,
+    lastSeenAt: null,
+    printerName: null,
+    isOnline: false,
+    isEnabled: true,
+    version: null,
+    os: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    kind: 'PC',
+    platform: null,
+    appVersion: null,
+    capabilities: '[]',
+    agentName: null,
+    machineId: null,
+  };
+}

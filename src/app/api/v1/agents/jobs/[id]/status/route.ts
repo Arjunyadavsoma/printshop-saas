@@ -91,11 +91,23 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
       // Only one concurrent agent's update will affect a row; the loser
       // gets an empty result → skipped. This is atomic at the DB level
       // (UPDATE ... WHERE id=? AND status='queued' — row-level locking).
-      const claimed = await container.db.update(
+      let claimed = await container.db.update(
         'printJob',
         { id, shopId, status: 'queued' },
         { status: 'printing', agentId: agent.id, startedAt: now },
       );
+      if (claimed.length === 0) {
+        // ── CL-037: lease-protocol jobs (claimed via POST /jobs/:id/claim)
+        // sit in 'dispatched' with claimedByAgentId set. The lease holder
+        // reporting printing is a legitimate transition — previously it was
+        // silently SKIPPED (the documented queue-v2 dead-end: a lease claim
+        // could never complete a job). Ownership: ONLY the lease holder.
+        claimed = await container.db.update(
+          'printJob',
+          { id, shopId, status: 'dispatched', claimedByAgentId: agent.id },
+          { status: 'printing', agentId: agent.id, startedAt: now },
+        );
+      }
       if (claimed.length === 0) {
         // Distinguish crash-leftover from a live multi-device race loss: the
         // job row records WHO claimed it (job.agentId). If it was THIS agent
@@ -118,6 +130,17 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
         { id, shopId, status: 'printing' },
         { status: 'completed', completedAt: now },
       );
+      // ── CL-037: a lease-protocol job that went straight from claim
+      // (dispatched) to completion reports here — the lease holder only.
+      // (A device that skipped the printing report still holds the lease;
+      // ownership is claimedByAgentId, NOT agentId.)
+      if (updated.length === 0 && job.claimedByAgentId === agent.id) {
+        updated = await container.db.update(
+          'printJob',
+          { id, shopId, status: 'dispatched', claimedByAgentId: agent.id },
+          { status: 'completed', completedAt: now },
+        );
+      }
       if (updated.length === 0) {
         // Operator resolution path: a job parked in needs_review (uncertain
         // physical outcome) can be confirmed completed by the device after
@@ -282,7 +305,22 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
       // best-effort
     }
 
-    return ok({ jobId: id, status: body.status, applied: true });
+    // ── CL-037: status-as-claim deprecation signal ──
+    // A POST {status:'printing'} against a QUEUED job is the LEGACY claim
+    // path. It still works (old PrintEXE builds depend on it), but every
+    // such response carries the standard deprecation signalling pointing at
+    // the lease protocol (POST /agents/jobs/:id/claim) that should be used
+    // instead — the two systems now interoperate (see the dispatched
+    // transitions above), and the claim protocol is the survivor.
+    const res = ok({ jobId: id, status: body.status, applied: true });
+    if (body.status === 'printing' && job.status === 'queued') {
+      try {
+        res.headers.set('Deprecation', 'true');
+        res.headers.set('Sunset', 'Sun, 01 Mar 2027 00:00:00 GMT');
+        res.headers.set('Link', '</api/v1/agents/jobs/{id}/claim>; rel="successor-version"');
+      } catch { /* header mutation must never break the response */ }
+    }
+    return res;
   } catch (cause) {
     return fail(toAppError(cause));
   }

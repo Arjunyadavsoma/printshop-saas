@@ -456,8 +456,12 @@ function mapPaperSize(size) {
 
 function mapColor(color) {
   if (!color || !ColorMode) return undefined;
-  if (color === 'bw') return ColorMode.MONOCHROME;
-  if (color === 'color') return ColorMode.COLOR;
+  // CL-047: the task planner sends 'BW'/'COLOR' (uppercase); the legacy
+  // file-level payloads send 'bw'/'color'. Match case-insensitively so a
+  // BW task prints grayscale instead of defaulting to colour.
+  const key = String(color).trim().toLowerCase();
+  if (key === 'bw') return ColorMode.MONOCHROME;
+  if (key === 'color') return ColorMode.COLOR;
   return undefined;
 }
 

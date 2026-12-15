@@ -60,6 +60,15 @@ interface AgentRow {
  * Resolve the set of printer ids in a shop that have a WINDOWS_QUEUE path
  * from an ONLINE, ENABLED PC agent.
  *
+ * CL-039 scoping: when `requestingAgentId` is provided (the pending
+ * endpoint now always passes the authenticated agent), a printer counts
+ * as dispatchable ONLY when THIS agent has its own fresh WINDOWS_QUEUE
+ * path. Previously the gate returned jobs if ANY live PC in the shop had
+ * the path — a job routed to a printer on PC-A was visible and claimable
+ * by PC-B (which may not even have that printer) and by every other
+ * device: wrong-printer printing. With the scoping, PC-B's pending list
+ * excludes PC-A-printer jobs entirely.
+ *
  * **Backward-compat fallback**: when the shop has NO PrinterPath rows at all
  * (it has never been synced via the v2 `POST /shop/printers/sync` endpoint),
  * the gate cannot apply rule 4 — there is no path data. In that case this
@@ -77,7 +86,10 @@ interface AgentRow {
  * @returns `null` when the shop has no PrinterPath rows (legacy fallback);
  *          a Set<string> (possibly empty) when v2 path data exists.
  */
-export async function resolvePcDispatchablePrinters(shopId: string): Promise<Set<string> | null> {
+export async function resolvePcDispatchablePrinters(
+  shopId: string,
+  requestingAgentId?: string,
+): Promise<Set<string> | null> {
   const db = getContainer().db;
 
   // Pull every PrinterPath attached to the shop's printers. We don't filter
@@ -109,10 +121,27 @@ export async function resolvePcDispatchablePrinters(shopId: string): Promise<Set
   );
   if (pcQueuePaths.length === 0) return new Set();
 
-  // Resolve the agents that own those paths; only ONLINE + ENABLED PC
-  // agents count. (An offline PC's printers are momentarily unreachable —
-  // the gate drops the path so the dispatcher doesn't queue work that
-  // cannot be printed.)
+  // ── CL-039: scope to the REQUESTING agent when one is provided. ──
+  // The pending route passes the authenticated agent; its OWN paths are
+  // the only ones that make a printer dispatchable for it. (The agent is
+  // authenticated + presence-refreshed by withDeviceAuth; we still verify
+  // the row is an enabled PC.)
+  if (requestingAgentId) {
+    const requesting = await db.findOne<AgentRow>('printAgent', { id: requestingAgentId });
+    if (!requesting || requesting.kind !== 'PC' || !requesting.isEnabled) {
+      return new Set();
+    }
+    const result = new Set<string>();
+    for (const path of pcQueuePaths) {
+      if (path.agentId === requestingAgentId) {
+        result.add(path.printerId);
+      }
+    }
+    return result;
+  }
+
+  // Unscoped resolution (any live PC in the shop) — kept for callers that
+  // intentionally want the shop-wide view (e.g. the dashboard).
   const agentIds = Array.from(new Set(pcQueuePaths.map((p) => p.agentId)));
   const agents = await db.findMany<AgentRow>('printAgent', {}, { limit: 500 });
   const livePcAgentIds = new Set(
@@ -199,9 +228,15 @@ export function applyDispatcherGate(
  * (Since all returned tasks have isHeld=false, the effective order is
  *  priority DESC, position ASC, createdAt ASC.)
  */
-export async function getDispatchableTasks(shopId: string, limit = 10): Promise<PendingTaskRow[]> {
+export async function getDispatchableTasks(
+  shopId: string,
+  limit = 10,
+  requestingAgentId?: string,
+): Promise<PendingTaskRow[]> {
   const db = getContainer().db;
-  const pcPrinters = await resolvePcDispatchablePrinters(shopId);
+  // CL-039: the pending route passes the authenticated agent so the gate
+  // resolves printers THIS agent has paths for (not any live PC's).
+  const pcPrinters = await resolvePcDispatchablePrinters(shopId, requestingAgentId);
   // Legacy fallback: pcPrinters === null → return queued tasks filtered
   // only by rules 1–3 (the pre-v2 behaviour).
   if (pcPrinters === null) {
