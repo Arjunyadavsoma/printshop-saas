@@ -66,13 +66,29 @@ function runDeploy() {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/**
+ * `prisma migrate deploy` is idempotent, and the Supabase session pooler
+ * intermittently refuses the Prisma engine's connection (P1001) even while
+ * the pg client above connects fine — three production deploys died on
+ * exactly that (2026-12-15). Retry a failed deploy twice with backoff
+ * before failing the build; a real migration error fails all attempts.
+ */
+async function runDeployWithRetry() {
+  let code = await runDeploy();
+  for (let attempt = 2; code !== 0 && attempt <= 3; attempt++) {
+    console.error(`  ⚠ migrate-guard: migrate deploy exited ${code} — retry ${attempt}/3 in ${attempt * 10}s...`);
+    await sleep(attempt * 10_000);
+    code = await runDeploy();
+  }
+  return code;
+}
+
 if (looksLikeTransactionPooler(dbUrl)) {
   console.error('  ⚠ migrate-guard: DATABASE_URL looks like a transaction-mode pooler (pgbouncer=true / :6543).');
   console.error('  ⚠ Session advisory locks cannot be held through a transaction pooler — running the deploy');
   console.error('  ⚠ WITHOUT the cross-deploy lock. _prisma_migrations unique constraints still prevent');
   console.error('  ⚠ double-application; a concurrent race fails loudly with a duplicate-key error instead.');
-  const code = await runDeploy();
-  process.exit(code);
+  process.exit(await runDeployWithRetry());
 }
 
 let client;
@@ -112,7 +128,7 @@ if (!locked) {
 console.log(`  ✓ migrate-guard: advisory lock ${ADVISORY_LOCK_ID} held for this deploy.`);
 let code = 1;
 try {
-  code = await runDeploy();
+  code = await runDeployWithRetry();
 } finally {
   try {
     await client.query('SELECT pg_advisory_unlock($1)', [ADVISORY_LOCK_ID]);

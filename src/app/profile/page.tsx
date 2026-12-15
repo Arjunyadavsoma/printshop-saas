@@ -50,6 +50,7 @@ type CustomerProfile = {
   name: string | null;
   phone: string | null;
   googleLinked?: boolean;
+  hasPassword?: boolean;
   createdAt?: string;
 };
 
@@ -87,6 +88,13 @@ export default function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
+
+  const [oldPassword, setOldPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const [recentOrders, setRecentOrders] = useState<AccountOrder[] | null>(null);
   const [ordersError, setOrdersError] = useState(false);
@@ -173,6 +181,40 @@ export default function ProfilePage() {
       setProfileError(cause instanceof Error ? cause.message : 'Network error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const changePassword = async () => {
+    setPasswordError(null);
+    setPasswordChanged(false);
+    if (newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New passwords do not match.');
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const r = await api.request<{ data?: { changed?: boolean }; error?: { message?: string } }>(
+        'POST',
+        '/api/v1/customer/password',
+        { body: { oldPassword, newPassword } },
+      );
+      if (r.status !== 200 || !r.data?.data?.changed) {
+        setPasswordError(r.data?.error?.message ?? 'Could not change your password.');
+        return;
+      }
+      setOldPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPasswordChanged(true);
+      setProfile((prev) => (prev ? { ...prev, hasPassword: true } : prev));
+    } catch (cause) {
+      setPasswordError(cause instanceof Error ? cause.message : 'Network error');
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -291,6 +333,46 @@ export default function ProfilePage() {
                   Sign out
                 </TintedButton>
               )}
+            </div>
+          </div>
+
+
+          {/* Change / set password — customer twin of shop settings. */}
+          <div className={`${cardPadClass} mt-4`}>
+            <p className="text-base font-semibold text-[var(--label)]">
+              {profile?.hasPassword ? 'Change password' : 'Set a password'}
+            </p>
+            <small className="mt-0.5 block text-sm text-[var(--label-2)]">
+              {profile?.hasPassword
+                ? 'Enter your current password, then choose a new one. Other devices will be signed out.'
+                : 'Add a password so you can also sign in with your email, not only Google.'}
+            </small>
+            {profile?.hasPassword && (
+              <label className="mt-4 block text-sm font-semibold text-[var(--label)]">
+                Current password
+                <input type="password" autoComplete="current-password" value={oldPassword}
+                  onChange={(e) => setOldPassword(e.target.value)}
+                  className="mt-1.5 block w-full rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-normal text-[var(--label)] outline-none focus:border-[var(--accent)]" />
+              </label>
+            )}
+            <label className="mt-3 block text-sm font-semibold text-[var(--label)]">
+              New password
+              <input type="password" autoComplete="new-password" value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)} placeholder="At least 8 characters"
+                className="mt-1.5 block w-full rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-normal text-[var(--label)] outline-none focus:border-[var(--accent)]" />
+            </label>
+            <label className="mt-3 block text-sm font-semibold text-[var(--label)]">
+              Confirm new password
+              <input type="password" autoComplete="new-password" value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="mt-1.5 block w-full rounded-xl border border-[var(--hairline)] bg-[var(--surface)] px-3 py-2.5 text-sm font-normal text-[var(--label)] outline-none focus:border-[var(--accent)]" />
+            </label>
+            {passwordError && <p role="alert" className="mt-3 text-sm text-[var(--danger)]">{passwordError}</p>}
+            {passwordChanged && <p className="mt-3 text-sm text-[var(--label-2)]">Password updated.</p>}
+            <div className="mt-4">
+              <TintedButton type="button" size="compact" disabled={changingPassword} onClick={() => void changePassword()}>
+                {changingPassword ? 'Updating…' : profile?.hasPassword ? 'Change password' : 'Set password'}
+              </TintedButton>
             </div>
           </div>
 

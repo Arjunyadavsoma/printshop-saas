@@ -32,13 +32,14 @@ const PatchSchema = z.object({
     .nullable(),
 });
 
-function toPublic(customer: { id: string; email: string; name: string | null; phone: string | null; clerkId: string | null; createdAt: Date }) {
+function toPublic(customer: { id: string; email: string; name: string | null; phone: string | null; clerkId: string | null; passwordHash?: string | null; createdAt: Date }) {
   return {
     id: customer.id,
     email: customer.email,
     name: customer.name,
     phone: customer.phone,
     googleLinked: customer.clerkId != null,
+    hasPassword: customer.passwordHash != null,
     createdAt: customer.createdAt.toISOString(),
   };
 }
