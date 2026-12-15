@@ -137,7 +137,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // still return success (anti-enumeration) but the token remains valid
     // in the DB (the user can't use it because they never received it, and
     // it expires in 15min anyway).
-    const resetUrl = `${process.env.NEXT_PUBLIC_APP_URL ?? ''}/shop/reset-password?token=${plaintextToken}`;
+    const configuredBase = process.env.NEXT_PUBLIC_APP_URL ?? process.env.APP_BASE_URL;
+    const baseUrl = (configuredBase && configuredBase.startsWith('https://') ? configuredBase : 'https://printelyx.cc.cd').replace(/\/$/, '');
+    const resetUrl = `${baseUrl}/shop/reset-password?token=${plaintextToken}`;
     try {
       await container.email.send({
         to: user.email,
