@@ -4,6 +4,8 @@ import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { rateLimit, rateKey } from '@/lib/api/rate-limit';
+import { validatePasswordStrength } from '@/lib/auth/password-policy';
+import { setRefreshCookie } from '@/lib/auth/refresh-cookie';
 
 const RegisterSchema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -14,7 +16,7 @@ const RegisterSchema = z.object({
     .regex(/^(\+91)?[6-9]\d{9}$/, 'Enter a valid Indian mobile number')
     .optional()
     .or(z.literal('')),
-  password: z.string().min(8).max(200),
+  password: z.string().min(8).max(200), // BE-002: strength checked below (schema floor kept for legacy parsing)
 });
 
 /**
@@ -58,6 +60,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const body = RegisterSchema.parse(raw);
     const container = getContainer();
 
+    // BE-002: server-side password policy (min 10 chars, 2 character
+    // classes, common/breached list).
+    {
+      const policy = validatePasswordStrength(body.password);
+      if (!policy.ok) {
+        return NextResponse.json(
+          { success: false, error: { code: 'VALIDATION_ERROR', message: policy.reason ?? 'Password does not meet the policy.' } },
+          { status: 400 },
+        );
+      }
+    }
+
     const customer = await repos.customerAccounts.createWithPassword(
       {
         email: body.email.toLowerCase(),
@@ -81,17 +95,23 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       role: 'customer',
     });
 
-    return NextResponse.json(
-      {
-        success: true,
-        data: {
-          accessToken: access.token,
-          refreshToken: refresh.token,
-          role: 'customer',
-          user: { id: customer.id, email: customer.email, name: customer.name },
+    // BE-001: the refresh token ALSO travels in the HttpOnly cookie for
+    // browser sessions — JavaScript can never read it (the JSON body keeps
+    // it for the Android companion + non-browser clients).
+    return setRefreshCookie(
+      NextResponse.json(
+        {
+          success: true,
+          data: {
+            accessToken: access.token,
+            refreshToken: refresh.token,
+            role: 'customer',
+            user: { id: customer.id, email: customer.email, name: customer.name },
+          },
         },
-      },
-      { status: 201 },
+        { status: 201 },
+      ),
+      refresh.token,
     );
   } catch (cause) {
     return fail(toAppError(cause));

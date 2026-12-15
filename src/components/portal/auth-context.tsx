@@ -107,6 +107,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (rt) setRefreshToken(rt);
           if (r) setRole(r);
           if (e) setEmail(e);
+          // BE-001 migration: a refresh token here is a LEGACY session
+          // (logged in before the cookie change). Pull it into memory (the
+          // first 401-refresh will rotate it and establish the HttpOnly
+          // cookie) and remove it from localStorage immediately — the
+          // 30-day credential must not stay readable to JavaScript.
+          if (rt) {
+            try { localStorage.removeItem(REFRESH_TOKEN_KEY); } catch { /* ignore */ }
+          }
         }
       } catch {
         /* SSR or storage failure — ignore */
@@ -124,16 +132,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // companion app, localStorage in a regular browser). The native calls
     // are async + best-effort — the React state is already set, so a
     // storage failure doesn't block the user.
+    //
+    // BE-001: in a regular BROWSER the refresh token is no longer written
+    // to localStorage — the login/register response sets it as an HttpOnly
+    // cookie (path /api/v1/auth) that JavaScript can never read, so an XSS
+    // cannot exfiltrate the 30-day credential. The in-memory copy (state)
+    // serves same-session operations only; the Android companion keeps the
+    // native-storage copy (app-sandboxed).
     try {
       const native = typeof window !== 'undefined' ? window.NativeApp?.storage : undefined;
       if (native) {
-        void native.set(TOKEN_KEY, t).catch(() => {});
-        void native.set(REFRESH_TOKEN_KEY, rt).catch(() => {});
-        void native.set(ROLE_KEY, r).catch(() => {});
-        void native.set(EMAIL_KEY, e).catch(() => {});
+        // CL-004: the writes are SEQUENCED (not fire-and-forget parallel
+        // promises) so token/role/email land in a deterministic order and
+        // a mid-sequence failure is logged instead of vanishing.
+        void [TOKEN_KEY, REFRESH_TOKEN_KEY, ROLE_KEY, EMAIL_KEY]
+          .reduce(
+            (chain, key, i) =>
+              chain.then(() =>
+                native.set(key, [t, rt, r, e][i]).catch((err: unknown) => {
+                  // eslint-disable-next-line no-console
+                  console.warn('[auth] native storage write failed for', key, err);
+                }),
+              ),
+            Promise.resolve(),
+          );
       } else {
         localStorage.setItem(TOKEN_KEY, t);
-        localStorage.setItem(REFRESH_TOKEN_KEY, rt);
+        localStorage.removeItem(REFRESH_TOKEN_KEY); // cookie is the store now
         localStorage.setItem(ROLE_KEY, r);
         localStorage.setItem(EMAIL_KEY, e);
       }
@@ -177,16 +202,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     const rt = refreshToken;
     try {
-      if (rt) {
-        await fetch('/api/v1/auth/logout', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: rt }),
-          // Use keepalive so the request survives the page navigation that
-          // the caller is about to perform (logout → redirect to /login).
-          keepalive: true,
-        });
-      }
+      // BE-001: browser sessions carry the refresh token in the HttpOnly
+      // cookie — the endpoint revokes whichever source it finds. The call
+      // is made even when the in-memory token is absent (browser reload
+      // cleared state; the cookie still holds the live credential).
+      await fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: rt ? JSON.stringify({ refreshToken: rt }) : '{}',
+        // Use keepalive so the request survives the page navigation that
+        // the caller is about to perform (logout → redirect to /login).
+        keepalive: true,
+      });
     } catch {
       // Network failure / server down — proceed with clearAuth() anyway.
     } finally {
@@ -200,12 +227,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // ONCE with the new token. If refresh fails (or no refresh token), return
   // the 401 to the caller (the caller decides whether to clearAuth/redirect).
   const refreshTokens = useCallback(async (): Promise<string | null> => {
-    if (!refreshToken) return null;
+    // BE-001: two carriage modes. The Android companion (native storage)
+    // sends its stored token in the body. A BROWSER (no in-memory token
+    // after a reload) relies on the HttpOnly cookie the login/register
+    // response set — the same-origin POST carries it automatically, and
+    // the route prefers the cookie over the body. Either way the rotated
+    // refresh token is NEVER written to localStorage: the cookie (re-set
+    // by the route on rotation) is the browser's store.
+    const useBody = refreshToken != null;
+    if (!useBody && typeof window !== 'undefined' && window.NativeApp?.storage) {
+      return null; // native bridge present but no token — nothing to refresh
+    }
     try {
       const res = await fetch('/api/v1/auth/refresh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken }),
+        body: useBody ? JSON.stringify({ refreshToken }) : '{}',
       });
       if (!res.ok) return null;
       const json = (await res.json()) as {
@@ -215,12 +252,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const newAccess = json.data?.accessToken;
       const newRefresh = json.data?.refreshToken;
       if (!newAccess || !newRefresh) return null;
-      // Persist the refreshed tokens.
       setTokenState(newAccess);
       setRefreshToken(newRefresh);
       try {
         localStorage.setItem(TOKEN_KEY, newAccess);
-        localStorage.setItem(REFRESH_TOKEN_KEY, newRefresh);
+        localStorage.removeItem(REFRESH_TOKEN_KEY); // cookie is the store now
+        const native = typeof window !== 'undefined' ? window.NativeApp?.storage : undefined;
+        if (native) void native.set(REFRESH_TOKEN_KEY, newRefresh).catch(() => {});
       } catch {
         /* ignore */
       }

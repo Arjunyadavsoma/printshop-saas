@@ -5,6 +5,7 @@ import { withAuth } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
 import { toAppError, fail } from '@/lib/api/envelope';
 import { getShopCustomerUrl } from '@/lib/api/origin';
+import { fetchExternalImageBounded } from '@/lib/security/ssrf-guard';
 
 /**
  * GET /api/v1/shops/me/sticker — a printable A4 sheet with the shop's
@@ -150,8 +151,10 @@ export const GET = withAuth(async (req, _ctx, principal) => {
  *
  * Failure modes handled:
  *   - `logoUrl` is null / empty / not a string → null
- *   - URL is malformed (new URL() throws) → null
- *   - Fetch times out (4s AbortSignal) → null
+ *   - URL is malformed / not https / carries credentials → null
+ *   - Host resolves to a private/loopback/link-local address (SSRF) → null
+ *   - Response exceeds the 2 MB streaming cap → null (BE-016)
+ *   - Fetch times out (4s) or refuses to redirect → null
  *   - HTTP status non-OK → null
  *   - Content-Type isn't image/png or image/jpeg → null
  *   - `embedPng` / `embedJpg` throws on malformed bytes → null
@@ -166,43 +169,28 @@ async function embedShopLogo(doc: PDFDocument, logoUrl: string | null | undefine
   if (!logoUrl || typeof logoUrl !== 'string' || logoUrl.trim().length === 0) {
     return null;
   }
+  // ── BE-016 SSRF fix: the OLD path fetched the shopkeeper-supplied URL
+  // directly — http://169.254.169.254 (cloud metadata), http://localhost,
+  // and private-range hosts all worked, with an unbounded arrayBuffer()
+  // (a 50 MB "image" OOM-ed the instance). fetchExternalImageBounded
+  // enforces https-only, DNS-resolved private-range rejection, connection
+  // pinning to the validated IP, no redirects, and a 2 MB streaming cap —
+  // and collapses every rejection to "no logo" (text-only sticker).
+  const fetched = await fetchExternalImageBounded(logoUrl, { timeoutMs: 4000 });
+  if (!fetched) return null;
+  const { bytes: buf, contentType: ct } = fetched;
+  // pdf-lib requires the right embed call per format — `embedPng` for PNG,
+  // `embedJpg` for JPEG. Other formats (webp, gif, svg) aren't supported
+  // by pdf-lib at all; return null so the sticker renders text-only.
   try {
-    // Validate the URL early — a malformed string throws here, saving a
-    // wasted fetch attempt.
-    new URL(logoUrl);
-  } catch {
-    return null;
-  }
-  try {
-    const res = await fetch(logoUrl, {
-      signal: AbortSignal.timeout(4000),
-      // `cache: 'no-store'` so a shopkeeper who updates their logo sees the
-      // new one on the next sticker download (not a stale CDN cache).
-      cache: 'no-store',
-    });
-    if (!res.ok) return null;
-    const ct = (res.headers.get('content-type') ?? '').toLowerCase();
-    const buf = new Uint8Array(await res.arrayBuffer());
-    // pdf-lib requires the right embed call per format — `embedPng` for PNG,
-    // `embedJpg` for JPEG. Other formats (webp, gif, svg) aren't supported
-    // by pdf-lib at all; return null so the sticker renders text-only.
     if (ct.includes('png')) {
-      try {
-        return await doc.embedPng(buf);
-      } catch {
-        return null;
-      }
+      return await doc.embedPng(buf);
     }
     if (ct.includes('jpeg') || ct.includes('jpg')) {
-      try {
-        return await doc.embedJpg(buf);
-      } catch {
-        return null;
-      }
+      return await doc.embedJpg(buf);
     }
-    return null;
   } catch {
-    // Network error, timeout, CORS — all collapse to "no logo".
     return null;
   }
+  return null;
 }

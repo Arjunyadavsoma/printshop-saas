@@ -4,6 +4,7 @@ import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { rateLimit, rateKey } from '@/lib/api/rate-limit';
+import { readRefreshCookie, clearRefreshCookie } from '@/lib/auth/refresh-cookie';
 
 const LogoutSchema = z.object({
   refreshToken: z.string().min(1),
@@ -42,20 +43,26 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // legitimately log out from multiple tabs, but caps brute-force probing.
     await rateLimit(getContainer().cache, rateKey(req, 'logout'), 30, 60);
 
+    // BE-001: browser sessions carry the refresh token in the HttpOnly
+    // cookie — logout accepts it there (the JSON body keeps serving the
+    // Android companion + non-browser clients) and ALWAYS clears the
+    // cookie so the browser's next hydrate is clean.
+    const cookieToken = readRefreshCookie(req);
     const body = LogoutSchema.safeParse(await req.json().catch(() => ({})));
-    // If the body is malformed, treat it as "nothing to revoke" → success.
-    // This matches the idempotent semantics described above.
-    if (!body.success) {
-      return ok({ revoked: false, message: 'No refresh token provided — nothing to revoke.' });
+    const refreshToken = cookieToken ?? (body.success ? body.data.refreshToken : null);
+    // If neither source has a token, treat it as "nothing to revoke" →
+    // success (idempotent semantics), with the cookie cleared anyway.
+    if (!refreshToken) {
+      return clearRefreshCookie(ok({ revoked: false, message: 'No refresh token provided — nothing to revoke.' }));
     }
 
     const container = getContainer();
     // Side-effect-free verify: extract jti WITHOUT rotating.
-    const claims = await container.auth.verifyRefreshToken(body.data.refreshToken);
+    const claims = await container.auth.verifyRefreshToken(refreshToken);
     if (!claims) {
       // Token is malformed, expired, or has the wrong issuer/audience.
       // Idempotent: the session is already gone → success.
-      return ok({ revoked: false, message: 'Refresh token is already invalid or expired.' });
+      return clearRefreshCookie(ok({ revoked: false, message: 'Refresh token is already invalid or expired.' }));
     }
 
     // Revoke the jti — cache.del is a no-op if the key doesn't exist (e.g.
@@ -76,7 +83,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       })
       .catch(() => {});
 
-    return ok({ revoked: true });
+    return clearRefreshCookie(ok({ revoked: true }));
   } catch (cause) {
     return fail(toAppError(cause));
   }

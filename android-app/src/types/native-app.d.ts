@@ -60,7 +60,11 @@ export interface NativeAppBridge {
   };
 
   storage: {
-    /** Store a value securely (EncryptedSharedPreferences, hardware-backed). */
+    /** Store a value in app-private storage (Capacitor Preferences /
+     *  SharedPreferences — app-sandboxed, NOT hardware-encrypted; the
+     *  30-day refresh token now travels in the HttpOnly cookie instead
+     *  — CL-004). */
+    set(key: string, value: string): Promise<void>;
     set(key: string, value: string): Promise<void>;
     /** Retrieve a previously-stored value, or null if not found. */
     get(key: string): Promise<string | null>;

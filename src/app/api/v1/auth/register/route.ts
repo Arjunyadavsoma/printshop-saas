@@ -12,6 +12,8 @@ import {
 import { createDefaultPricingConfig } from '@platform/core/domain';
 import { UpiIdSchema, ShopSlugSchema, IndianPhoneSchema } from '@platform/utils';
 import { isUniqueConstraintError } from '@/lib/db/is-unique-constraint-error';
+import { validatePasswordStrength } from '@/lib/auth/password-policy';
+import { setRefreshCookie } from '@/lib/auth/refresh-cookie';
 
 /**
  * POST /api/v1/auth/register
@@ -60,7 +62,7 @@ const RegisterSchema = z
     // valid owner JWT, so there is nothing to register — only the shop
     // remains). The anonymous path re-validates their presence below.
     email: z.string().email().optional(),
-    password: z.string().min(8).max(200).optional(),
+    password: z.string().min(8).max(200).optional(), // BE-002: strength checked below (schema floor kept for legacy parsing)
     // Used in BOTH paths: the Google-created owner row has name=null and
     // phone='' (the Clerk exchange only carries email), so the finish
     // setup wizard collects them here and the route patches the user.
@@ -424,6 +426,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       throw new ValidationError('Email and password are required to register a new account.');
     }
 
+    // BE-002: server-side password policy (min 10 chars, 2 character
+    // classes, common/breached list) — `password123` and its friends are
+    // rejected at registration, not discovered after a takeover.
+    {
+      const policy = validatePasswordStrength(body.password);
+      if (!policy.ok) throw new ValidationError(policy.reason ?? 'Password does not meet the policy.');
+    }
+
     // H-2 fix: normalise the email to lowercase before any lookup or
     // insert. The user repository ALSO lowercases on create/findByEmail
     // (defense-in-depth), but lowercasing here ensures the audit log,
@@ -672,7 +682,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       role: 'owner',
     });
 
-    return ok({
+    return setRefreshCookie(ok({
       accessToken: access.token,
       refreshToken: refresh.token,
       expiresIn: access.claims.exp - access.claims.iat,
@@ -682,7 +692,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         name: shop.name,
         slug: shop.slug,
       },
-    });
+    }), refresh.token);
   } catch (cause) {
     // A server misconfiguration (e.g. a bad PAYMENT_ENCRYPTION_KEY) must
     // not surface as a generic "Internal server error" — tell the customer

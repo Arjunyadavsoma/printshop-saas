@@ -7,11 +7,14 @@
  * (withConsoleAuth). This module is the client half:
  *   - login(email, password) via the REAL platform endpoint
  *     POST /api/v1/auth/login (same credential store as the web app).
- *   - Tokens persisted in localStorage; access token attached to every
- *     console request by authFetch.
+ *   - BE-001: the refresh token is NO LONGER persisted to localStorage —
+ *     login/refresh responses carry it in the HttpOnly `printshop_refresh`
+ *     cookie (path /api/v1/auth) which JavaScript can never read. Only the
+ *     short-lived access token + user stay in localStorage.
  *   - Transparent single-retry refresh on 401 via POST /api/v1/auth/refresh
- *     (rotation: the new refresh token replaces the stored one).
- *   - logout() calls POST /api/v1/auth/logout then clears local state.
+ *     (the same-origin request carries the cookie; rotation re-sets it).
+ *   - logout() calls POST /api/v1/auth/logout (revokes whichever source it
+ *     finds + clears the cookie) then clears local state.
  *
  * The login/refresh/logout endpoints are the platform's existing,
  * production-authenticated routes — no console-specific auth exists.
@@ -32,10 +35,14 @@ export interface ConsoleUser {
 
 interface StoredSession {
   accessToken: string;
-  refreshToken: string;
   expiresAt: number; // epoch ms
   user: ConsoleUser;
 }
+
+/** In-memory refresh credential (BE-001): the cookie is the durable store;
+ *  this copy exists only to migrate legacy localStorage sessions and to
+ *  serve explicit logout revocation within the page session. */
+let memoryRefreshToken: string | null = null;
 
 export type AuthStatus = 'loading' | 'unauthenticated' | 'authenticated';
 
@@ -44,8 +51,17 @@ function loadSession(): StoredSession | null {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    const s = JSON.parse(raw) as StoredSession;
-    if (!s.accessToken || !s.refreshToken || !s.user) return null;
+    const s = JSON.parse(raw) as StoredSession & { refreshToken?: string };
+    if (!s.accessToken || !s.user) return null;
+    // BE-001 migration: a legacy stored refresh token moves into memory
+    // (the next 401-refresh rotates it into the HttpOnly cookie) and is
+    // scrubbed from localStorage immediately.
+    if (s.refreshToken) {
+      memoryRefreshToken = s.refreshToken;
+      const { refreshToken: _scrubbed, ...rest } = s;
+      void _scrubbed;
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(rest));
+    }
     return s;
   } catch {
     return null;
@@ -65,12 +81,15 @@ async function tryRefresh(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     const s = loadSession();
-    if (!s?.refreshToken) return false;
+    // BE-001: cookie carriage — the HttpOnly cookie travels with the
+    // same-origin POST; the body only carries the legacy in-memory token.
+    const bodyToken = memoryRefreshToken;
+    if (!s && !bodyToken) return false;
     try {
       const res = await fetch('/api/v1/auth/refresh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refreshToken: s.refreshToken }),
+        body: bodyToken ? JSON.stringify({ refreshToken: bodyToken }) : '{}',
       });
       const body = (await res.json()) as {
         success?: boolean;
@@ -81,11 +100,13 @@ async function tryRefresh(): Promise<boolean> {
         saveSession(null);
         return false;
       }
+      // Keep the rotated credential in memory only — the cookie (re-set by
+      // the rotation response) is the durable browser store.
+      memoryRefreshToken = body.data.refreshToken ?? null;
       saveSession({
         accessToken: body.data.accessToken,
-        refreshToken: body.data.refreshToken,
         expiresAt: Date.now() + (body.data.expiresIn ?? 900) * 1000,
-        user: s.user,
+        user: s?.user ?? ({ id: '', email: '', role: 'owner', shopId: null } as ConsoleUser),
       });
       return true;
     } catch {
@@ -174,9 +195,11 @@ export async function login(email: string, password: string): Promise<ConsoleUse
   if (!user.shopId || !['owner', 'operator', 'staff', 'admin'].includes(user.role)) {
     throw new Error('This account has no shop console access.');
   }
+  // BE-001: the refresh token stays in the HttpOnly cookie the server set
+  // on this response — never in localStorage.
+  memoryRefreshToken = body.data.refreshToken;
   saveSession({
     accessToken: body.data.accessToken,
-    refreshToken: body.data.refreshToken,
     expiresAt: Date.now() + (body.data.expiresIn ?? 900) * 1000,
     user,
   });
@@ -184,16 +207,16 @@ export async function login(email: string, password: string): Promise<ConsoleUse
 }
 
 export async function logout(): Promise<void> {
-  const s = loadSession();
   saveSession(null);
-  if (s?.refreshToken) {
-    // Best-effort server-side revocation; local state is already cleared.
-    await fetch('/api/v1/auth/logout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: s.refreshToken }),
-    }).catch(() => {});
-  }
+  // BE-001: always revoke server-side — the HttpOnly cookie (or the
+  // in-memory legacy token) carries the live credential; the endpoint
+  // clears the cookie and revokes whichever source it finds.
+  await fetch('/api/v1/auth/logout', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: memoryRefreshToken ? JSON.stringify({ refreshToken: memoryRefreshToken }) : '{}',
+  }).catch(() => {});
+  memoryRefreshToken = null;
 }
 
 // ─── React binding ─────────────────────────────────────────────────────
@@ -224,7 +247,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (s && s.expiresAt > Date.now() - 30_000) {
       setUser(s.user);
       setStatus('authenticated');
-    } else if (s?.refreshToken) {
+    } else if (s || memoryRefreshToken) {
       // Access token expired but refresh may still be live.
       void tryRefresh().then((ok) => {
         if (ok) {

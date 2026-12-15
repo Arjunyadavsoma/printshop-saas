@@ -26,6 +26,19 @@ import type { CapacitorConfig } from '@capacitor/cli';
  */
 const WEB_URL = process.env.PRINTSHOP_WEB_URL ?? 'https://printelyx.cc.cd';
 
+/** CL-003: the storefront host + its www twin — the ONLY origins the
+ *  WebView may navigate to (native bridges are injected here only;
+ *  every other host routes to the system browser). Derived from WEB_URL
+ *  so an env override keeps the allowlist coherent. */
+const WEB_HOST = (() => {
+  try {
+    const host = new URL(WEB_URL).hostname;
+    return host.startsWith('www.') ? [host, host.slice(4)] : [host, `www.${host}`];
+  } catch {
+    return ['printelyx.cc.cd', 'www.printelyx.cc.cd'];
+  }
+})();
+
 const config: CapacitorConfig = {
   appId: 'app.printshop.companion',
   appName: 'PrintShop Companion',
@@ -35,6 +48,12 @@ const config: CapacitorConfig = {
   // only local code, injected via the `inject-bridges.js` script.
   server: {
     url: WEB_URL,
+    // CL-003 fix: navigation allowlist — the WebView (and Capacitor's own
+    // plugin bridge) may ONLY navigate to the storefront hosts. Every
+    // other host routes to the system browser (MainActivity's
+    // shouldOverrideUrlLoading), so external pages never share an origin
+    // with the native bridges.
+    allowNavigation: WEB_HOST,
     // Allow the WebView to run native bridge calls without CORS issues
     // (the bridges are injected into the same WebView origin as the page).
     cleartext: false, // HTTPS only — no cleartext HTTP allowed

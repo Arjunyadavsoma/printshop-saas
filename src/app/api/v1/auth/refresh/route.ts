@@ -129,7 +129,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     const res = ok({ accessToken: outcome.access, refreshToken: outcome.refresh });
-    if (usedCookie) setRefreshCookie(res, outcome.refresh);
+    // BE-001: rotation ALWAYS (re-)establishes the HttpOnly cookie —
+    // including body-path rotations, which migrates legacy localStorage
+    // sessions to cookie carriage on their first refresh after this
+    // deploy. Native/non-browser clients ignore cookies harmlessly.
+    setRefreshCookie(res, outcome.refresh);
     return res;
   } catch (cause) {
     return fail(toAppError(cause));

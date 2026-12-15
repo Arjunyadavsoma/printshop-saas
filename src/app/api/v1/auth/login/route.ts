@@ -7,6 +7,8 @@ import { rateLimit, rateKey } from '@/lib/api/rate-limit';
 import { UnauthorizedError } from '@platform/core/errors';
 import { isAuthorizedAdminIdentifier } from '@/lib/admin-auth/identity';
 import { logAdminAuthEvent } from '@/lib/admin-auth/audit';
+import { withAccountLockout } from '@/lib/auth/account-lockout';
+import { setRefreshCookie } from '@/lib/auth/refresh-cookie';
 
 const LoginSchema = z.object({
   email: z.string().email(),
@@ -58,7 +60,32 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     }
 
     // Normal user login (shop owner or operator).
-    const user = await repos.users.verifyCredentials(body.email, body.password, container.auth);
+    // BE-003: per-ACCOUNT lockout (10 failures / 15 min → 15-min lock) +
+    // progressive delay — the IP rate limit alone could not stop stuffing
+    // across IPs. The lock trip is audited via the generic audit trail.
+    const user = await withAccountLockout(
+      container.cache,
+      'shop',
+      body.email,
+      () => repos.users.verifyCredentials(body.email, body.password, container.auth),
+    )
+      .catch(async (cause: unknown) => {
+        if ((cause as { __lockTripped?: boolean }).__lockTripped === true) {
+          try {
+            await repos.audit.log({
+              shopId: null,
+              userId: null,
+              action: 'auth.account_locked',
+              entityType: 'user',
+              entityId: body.email,
+              ip: req.headers.get('x-forwarded-for') ?? null,
+              metadata: { kind: 'shop', route: '/api/v1/auth/login' },
+            });
+          } catch { /* audit best-effort */ }
+        }
+        throw cause;
+      })
+      .then((outcome) => outcome.result);
     // Admin-flagged rows are never usable on the shared login — the admin
     // console requires the 2FA cookie session.
     if (user.isAdmin === true || user.role === 'admin') {
@@ -83,11 +110,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       ip: req.headers.get('x-forwarded-for') ?? null,
     });
 
-    return ok({
+    // BE-001: the refresh token ALSO travels in the HttpOnly cookie for
+    // browser sessions — JavaScript can never read it (the JSON body keeps
+    // it for the Android companion + non-browser clients).
+    return setRefreshCookie(ok({
       accessToken: access.token, refreshToken: refresh.token,
       expiresIn: access.claims.exp - access.claims.iat,
       user: { id: user.id, email: user.email, role: user.role, shopId: user.shopId },
-    });
+    }), refresh.token);
   } catch (cause) {
     return fail(toAppError(cause));
   }

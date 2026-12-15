@@ -7,10 +7,11 @@ import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { rateLimit, rateKey } from '@/lib/api/rate-limit';
 import { UnauthorizedError, ValidationError } from '@platform/core/errors';
 import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
+import { validatePasswordStrength } from '@/lib/auth/password-policy';
 
 const ResetPasswordSchema = z.object({
   token: z.string().min(1).max(200),
-  newPassword: z.string().min(8).max(200),
+  newPassword: z.string().min(8).max(200), // BE-002: strength checked below
 });
 
 function hashToken(plaintext: string): string {
@@ -97,6 +98,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     // Hash the new password (PBKDF2-SHA256, 600k iterations — see
     // JwtAuthAdapter.hashPassword).
+    // BE-002: the reset path is a credential-SETTING path — enforce the
+    // password policy before hashing (a reset must not lower the bar).
+    {
+      const policy = validatePasswordStrength(body.newPassword);
+      if (!policy.ok) throw new ValidationError(policy.reason ?? 'Password does not meet the policy.');
+    }
     const passwordHash = await container.auth.hashPassword(body.newPassword);
 
     // Atomically mark the token as used. The `usedAt: null` condition in
