@@ -10,7 +10,7 @@ web
 
 The print-shop owner ("shopkeeper") running a local print business in India: the person at the counter who takes orders, runs the printers, and collects payment. They work from a desktop or laptop at the shop for most of the day, with a phone (and sometimes a tablet) for monitoring away from the desk. [primary user user-pinned as shopkeeper-only scope; work situation inferred from repository evidence]
 
-This design context covers the shopkeeper only. The product also serves consumers (who upload documents and pay by UPI) and platform admins, but both are explicitly out of scope here. [user-pinned]
+This design context covers the shopkeeper only. The product also serves consumers (who upload documents and pay by UPI), but they are explicitly out of scope here. [user-pinned]
 
 ## Product Purpose
 

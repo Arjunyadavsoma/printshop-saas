@@ -69,7 +69,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // already rotated or revoked), which keeps logout idempotent.
     await container.auth.revokeRefreshToken(claims.jti);
 
-    // Best-effort audit log. The shopId may be null (admin or unscoped
+    // Best-effort audit log. The shopId may be null (unscoped
     // user); userId is the token's subject. Audit failures are swallowed
     // by the repo so this never breaks the logout flow.
     void repos.audit

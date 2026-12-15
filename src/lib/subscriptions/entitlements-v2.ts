@@ -29,7 +29,7 @@
  * The seeded catalogue mirrors PLAN_FEATURES exactly (the seed imports the
  * legacy map), so every shop on a current tier resolves to the same
  * features it had yesterday — whether via the catalogue or the fallback.
- * Divergence only happens when an admin PUBLISHES a diverging version,
+ * Divergence only happens when a new diverging version is PUBLISHED,
  * which is the point of the catalogue.
  *
  * ── Grandfathering seam (Phase G wires the subscriber side) ────────────
@@ -78,7 +78,7 @@ export async function isSubscriptionsCatalogueEnabled(): Promise<boolean> {
 }
 
 /**
- * Admin-route guard: throws 503 SUBSCRIPTIONS_DISABLED when the catalogue is
+ * Catalogue guard: throws 503 SUBSCRIPTIONS_DISABLED when the catalogue is
  * explicitly off. Entitlement RESOLUTION never calls this — it falls back to
  * the legacy map instead (nothing user-facing breaks when the flag is off;
  * only the catalogue management surface returns a clear error).
@@ -86,7 +86,7 @@ export async function isSubscriptionsCatalogueEnabled(): Promise<boolean> {
 export async function assertSubscriptionsCatalogueEnabled(): Promise<void> {
   if (!(await isSubscriptionsCatalogueEnabled())) {
     throw new AppError(
-      'The subscription catalogue is disabled (SUBSCRIPTIONS_ENABLED=false). Re-enable it in Admin → Settings to manage plans.',
+      'The subscription catalogue is disabled (SUBSCRIPTIONS_ENABLED=false). Contact support to re-enable this feature.',
       'SUBSCRIPTIONS_DISABLED',
       503,
     );

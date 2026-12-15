@@ -7,7 +7,7 @@ import { NotFoundError } from '@platform/core/errors';
  * A flat key→value store for platform-level configuration: feature flags
  * (SUBSCRIPTIONS_ENABLED — Phase E gates the catalogue on it), rollout
  * switches, operational knobs. NOT a secrets store (see the schema comment:
- * values render verbatim in the admin console). Every mutation is audited
+ * values render verbatim wherever they are shown). Every mutation is audited
  * by the route layer with before/after values; the repository itself stays
  * side-effect-free so tests can drive it directly.
  */
@@ -22,7 +22,7 @@ export class PlatformSettingRepository extends BaseRepository<PlatformSettingRow
     super('platformSetting');
   }
 
-  /** All settings ordered by key (stable rendering in the admin UI). */
+  /** All settings ordered by key (stable rendering). */
   async listAll(): Promise<PlatformSettingRow[]> {
     return this.findMany({}, { order: ['key', 'asc'] });
   }
@@ -55,8 +55,8 @@ export class PlatformSettingRepository extends BaseRepository<PlatformSettingRow
     return { row, existed: false };
   }
 
-  /** Delete one setting; throws NotFoundError when the key is absent (the
-   * admin UI should not offer deletion for keys that do not exist). */
+  /** Delete one setting; throws NotFoundError when the key is absent (do
+   *  not offer deletion for keys that do not exist). */
   async deleteByKey(key: string): Promise<void> {
     const deleted = await this.deleteWhere({ key });
     if (deleted === 0) throw new NotFoundError(`Platform setting '${key}' not found`);

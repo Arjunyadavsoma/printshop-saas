@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
  *
  * The customer's lookup credential is the (ticketRef, accessToken) pair —
  * email alone is NEVER sufficient to read a ticket (no cross-account
- * exposure). Admins work tickets through the withAdminAuth-guard routes.
+ * exposure). The support team works tickets directly from the ticket
+ * backlog.
  *
  * SECURITY: the accessToken is stored as a SHA-256 hash (never plaintext).
  * The raw token is returned ONCE at creation time (the customer must save
@@ -46,13 +47,12 @@ interface SupportTicketRow {
   subject: string;
   description: string;
   status: string;
-  internalNote: string | null;
   createdAt: Date;
   updatedAt: Date;
   resolvedAt: Date | null;
 }
 
-/** Customer-visible projection — never includes accessToken/internalNote. */
+/** Customer-visible projection — never includes accessToken. */
 export interface SupportTicketPublicView {
   ticketRef: string;
   name: string;
@@ -116,7 +116,6 @@ export class SupportTicketRepository extends BaseRepository<SupportTicketRow> {
       subject: input.subject,
       description: input.description,
       status: 'open',
-      internalNote: null,
       createdAt: new Date(),
       updatedAt: new Date(),
       resolvedAt: null,
@@ -154,23 +153,15 @@ export class SupportTicketRepository extends BaseRepository<SupportTicketRow> {
     return null;
   }
 
-  /** Admin list — newest first, optional status filter. */
-  async listAdmin(status?: string, limit = 100): Promise<SupportTicketRow[]> {
-    const filter = status ? { status } : {};
-    return this.findMany(filter, { limit, order: ['createdAt', 'desc'] });
-  }
-
   async updateStatus(
     ticketRef: string,
     status: SupportStatus,
-    internalNote?: string | null,
   ): Promise<SupportTicketRow | null> {
     const patch: Partial<SupportTicketRow> = {
       status,
       updatedAt: new Date(),
       resolvedAt: status === 'resolved' || status === 'closed' ? new Date() : null,
     };
-    if (internalNote !== undefined) patch.internalNote = internalNote;
     const rows = await this.updateWhere({ ticketRef }, patch);
     return rows[0] ?? null;
   }

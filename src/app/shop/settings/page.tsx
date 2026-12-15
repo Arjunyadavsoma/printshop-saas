@@ -271,8 +271,8 @@ export default function ShopSettingsPage() {
 
       {/* ── More (spec screen 34) — the mobile overflow menu, as a card.
           The bottom tab bar's "More" tab lands on this page, so the menu
-          lives here. Audit log has no shopkeeper API (only the admin
-          /api/v1/admin/audit exists), so it is honestly marked coming soon. */}
+          lives here. Audit log has no shopkeeper API yet, so it is honestly
+          marked coming soon. */}
       <Card className="bg-surface">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">

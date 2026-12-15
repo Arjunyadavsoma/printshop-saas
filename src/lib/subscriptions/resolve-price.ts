@@ -49,7 +49,7 @@ import type { BillingPeriod } from './plan-schemas';
  *
  * ── REGION SEMANTICS (v1) ───────────────────────────────────────────────
  * regionCode is derived from the shop's VERIFIED address (state, uppercased
- * — e.g. 'KARNATAKA'; admins seed PlanPrice/Coupon/campaign regionCode with
+ * — e.g. 'KARNATAKA'; seeded PlanPrice/Coupon/campaign regionCode follows
  * the same convention). Client-submitted location is never a billing input.
  * Null regionCode on a price/coupon/campaign = all regions. Price lookup
  * prefers an exact region match and falls back to the null-region row.

@@ -35,10 +35,10 @@ import { parseEntitlements, stringifyEntitlements, type EntitlementSet } from '.
  * version by design), so a plan's WORKING price set hangs off a lazily
  * created draft staging version (publishedAt=null). `publish` snapshots:
  *   - content from the Plan row (the working copy),
- *   - prices from the draft staging version if one exists (the admin set
- *     working prices), otherwise a COPY of the latest published version's
+ *   - prices from the draft staging version if one exists (working
+ *     prices were set), otherwise a COPY of the latest published version's
  *     active prices (price continuity — publishing a terms change keeps the
- *     price book unless the admin changed it).
+ *     price book unless the prices were changed).
  *
  * ── Grandfathering (Phase G will wire the subscriber side) ──────────────
  * Publishing v2 does not touch v1: subscribers pinned to a PlanVersion (the
@@ -107,7 +107,7 @@ export class PlanCatalogueRepository extends BaseRepository<PlanRow> {
 
   // ── Reads ───────────────────────────────────────────────────────────────
 
-  /** All plans, status-ordered then display-ordered (admin list view). */
+  /** All plans, status-ordered then display-ordered (list views). */
   async listPlans(): Promise<PlanRow[]> {
     return this.findMany({}, { order: ['sortOrder', 'asc'], limit: 500 });
   }
@@ -122,7 +122,7 @@ export class PlanCatalogueRepository extends BaseRepository<PlanRow> {
 
   /**
    * The plan's versions, newest first. Includes draft staging rows
-   * (publishedAt null) — the admin version history needs them labeled
+   * (publishedAt null) — version history needs them labeled
    * "draft", and publish needs to find one to stamp.
    */
   async listVersions(planId: string): Promise<PlanVersionRow[]> {
@@ -175,7 +175,7 @@ export class PlanCatalogueRepository extends BaseRepository<PlanRow> {
   }
 
   /** The plan's WORKING price set (the draft staging version's rows; empty
-   * when the admin never set working prices — publish then falls back to
+   * when no working prices were set — publish then falls back to
    * copying the latest published version's prices). */
   async listWorkingPrices(planId: string): Promise<PlanPriceRow[]> {
     const draft = await this.findDraftVersion(planId);
@@ -294,7 +294,7 @@ export class PlanCatalogueRepository extends BaseRepository<PlanRow> {
       if (draft) {
         // Stamp the staging row: content := the plan's current working copy.
         // (The staging row's content is a stale copy from creation time; the
-        // plan row is the live draft the admin edited.)
+        // plan row is the live working copy.)
         const [stamped] = await this.adapter.update<PlanVersionRow>(
           'planVersion',
           { id: draft.id },
@@ -585,7 +585,7 @@ export class PlanCatalogueRepository extends BaseRepository<PlanRow> {
   }
 
   /** Parsed entitlements of a version row (defensive — corrupt JSON grants
-   * nothing). Shared by the resolver + admin serialization. */
+   * nothing). Shared by the resolver + serialization. */
   entitlementsOf(row: { entitlementsJson: string }): EntitlementSet {
     return parseEntitlements(row.entitlementsJson);
   }

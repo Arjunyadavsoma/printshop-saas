@@ -164,13 +164,13 @@ describe('Registration — POST /api/v1/auth/register (server-side logic)', () =
     expect(ok).toBe(true);
   });
 
-  it('registration never grants admin role (user-supplied role is NOT trusted)', async () => {
+  it('registration hardcodes the role server-side (user-supplied role is NOT trusted)', async () => {
     // The registerUser helper hardcodes role='owner'. A real attacker can't
-    // pass role='admin' because the route's Zod schema doesn't accept a role
+    // pass a role because the route's Zod schema doesn't accept a role
     // field — it's hardcoded to 'owner' server-side.
     const r = await registerUser();
     expect(r.user?.role).toBe('owner');
-    expect(r.user?.role).not.toBe('admin');
+    expect(r.user?.role).not.toBe('staff');
   });
 
   it('registration does not leave orphaned records on duplicate (atomic-ish)', async () => {
@@ -189,7 +189,7 @@ describe('Login — POST /api/v1/auth/login (server-side logic)', () => {
   async function loginUser(email: string, password: string) {
     try {
       const user = await repos.users.verifyCredentials(email, password, auth);
-      if (!user.shopId && user.role !== 'admin') {
+      if (!user.shopId) {
         return { status: 401, message: 'No shop associated with this account' };
       }
       const access = await auth.issueAccessToken({ id: user.id, shopId: user.shopId, role: user.role });

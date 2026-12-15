@@ -19,8 +19,6 @@
  *   staff     — read-only + mark-notifications-read + own profile updates
  *   operator  — staff + operational actions (orders, jobs, printers, devices)
  *   owner     — operator + financial configuration (pricing, shop settings)
- *   admin     — platform admin; only with a shop scope (admin users whose
- *               shopId is null are rejected — they have no shop console)
  *
  * Error contract (mirrors the platform envelope used by with-auth):
  *   401 { ok:false, code:'UNAUTHORIZED' }   missing/invalid/expired token
@@ -44,10 +42,10 @@ export interface ConsolePrincipal {
 }
 
 /** Roles that may hold a console session at all. */
-export const CONSOLE_ROLES: readonly UserRole[] = ['owner', 'operator', 'staff', 'admin'] as const;
+export const CONSOLE_ROLES: readonly UserRole[] = ['owner', 'operator', 'staff'] as const;
 
 /** Role tiers — a caller's tier is the most permissive role they hold. */
-const TIER: Record<string, number> = { staff: 1, operator: 2, owner: 3, admin: 3 };
+const TIER: Record<string, number> = { staff: 1, operator: 2, owner: 3 };
 
 export function roleTier(role: UserRole): number {
   return TIER[role] ?? 0;

@@ -74,17 +74,9 @@ export const ENV_MANIFEST: readonly EnvVarSpec[] = [
   { name: 'APP_BASE_URL', scope: 'server', requiredInProduction: false, description: 'Absolute https base for presigned download URLs, email links, QR payloads. Strongly recommended — empty-string fallbacks are a DQ-020 bug class ( Sprint 2 gives it one helper + boot warning).', example: 'https://printelyx.cc.cd' },
   { name: 'NEXT_PUBLIC_APP_URL', scope: 'public', requiredInProduction: false, description: 'Client-visible absolute base URL (reset links etc.). Must match APP_BASE_URL.', example: 'https://printelyx.cc.cd' },
 
-  // ── Auth: admin / cron / clerk ──
+  // ── Auth: cron / setup / clerk ──
   { name: 'CRON_SECRET', scope: 'server', requiredInProduction: false, description: 'Shared secret for /api/v1/cron/* — MUST equal the GitHub Actions secret used by the scheduler workflows (cron endpoints fail closed 401 without it).', example: 'generate_with_openssl_rand_hex_32' },
   { name: 'SETUP_KEY', scope: 'server', requiredInProduction: false, description: 'One-time key gating first-run setup endpoints.', example: '' },
-  { name: 'ADMIN_ACCESS_KEY', scope: 'server', requiredInProduction: false, description: 'Bootstrap admin access key (legacy admin path).', example: '' },
-  { name: 'ADMIN_USERNAME', scope: 'server', requiredInProduction: false, description: 'Legacy admin login username (seeded admin).', example: 'admin' },
-  { name: 'ADMIN_EMAIL', scope: 'server', requiredInProduction: false, description: 'Admin account email for alerts/seed.', example: 'admin@printelyx.cc.cd' },
-  { name: 'ADMIN_PASSWORD', scope: 'server', requiredInProduction: false, description: 'Admin seed password (rotate after first login; ADMIN_NEW_PASSWORD is the change path).', example: 'change_me_immediately' },
-  { name: 'ADMIN_NEW_PASSWORD', scope: 'server', requiredInProduction: false, description: 'New password for the admin change-password endpoint.', example: '' },
-  { name: 'ADMIN_SESSION_SECRET', scope: 'server', requiredInProduction: false, description: 'Signing secret for the DB-backed admin 2FA session cookie (admin login fails without it; the app itself boots).', example: 'generate_with_openssl_rand_hex_32' },
-  { name: 'ADMIN_SESSION_TTL_HOURS', scope: 'server', requiredInProduction: false, description: 'Admin session cookie TTL in hours.', example: '8' },
-  { name: 'PRINTELYX_ADMIN_INITIAL_PASSWORD', scope: 'server', requiredInProduction: false, description: 'Initial password for the printelyx admin bootstrap script.', example: '' },
   { name: 'CLERK_SECRET_KEY', scope: 'server', requiredInProduction: false, description: 'Clerk secret (if Clerk auth is enabled).', example: 'sk_live_...' },
   { name: 'CLERK_WEBHOOK_SECRET', scope: 'server', requiredInProduction: false, description: 'Clerk webhook signing secret.', example: 'whsec_...' },
   { name: 'NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY', scope: 'public', requiredInProduction: false, description: 'Clerk publishable key for client auth.', example: 'pk_live_...' },

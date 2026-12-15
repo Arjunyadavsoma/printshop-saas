@@ -17,7 +17,7 @@ import { isUniqueConstraintError } from '@/lib/db/is-unique-constraint-error';
  *
  * AUTH — either identity system is accepted, whichever the app holds a JWT
  * for:
- *   - a shop-side JWT (owner/staff/admin, same principal resolution as
+ *   - a shop-side JWT (owner/staff, same principal resolution as
  *     withAuth on the /shops/me routes: user reload + stale-shop-scope
  *     rejection) — the shopkeeper app on login. Records shopId + role.
  *   - a customer JWT (role 'customer', minted by the customer exchange
@@ -83,7 +83,7 @@ async function resolvePrincipal(req: NextRequest): Promise<PushTokenPrincipal> {
     return { userId: customer.id, shopId: null, role: 'customer' };
   }
 
-  // Shop-side JWT (owner/staff/admin): reload the user (withAuth rule — the
+  // Shop-side JWT (owner/staff): reload the user (withAuth rule — the
   // JWT alone is never trusted) and reject a stale shop scope so a token
   // from before a shop reassignment cannot register against the old shop.
   const user = await repos.users.findById(claims.sub);

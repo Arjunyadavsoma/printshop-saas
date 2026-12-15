@@ -36,7 +36,7 @@ import { AppError, NotFoundError } from '@platform/core/errors';
  *
  * Staleness note (documented trade-off, same as the payments core): the cap
  * value used in step 2's guard is read moments earlier (resolver → persist
- * call window). An admin CHANGING maxRedemptions exactly while a redemption
+ * call window). CHANGING maxRedemptions exactly while a redemption
  * is in flight can be arbitraged by one redemption; the guard still prevents
  * every form of systematic cap bypass (repeat quoting, concurrent quoting).
  *
@@ -60,7 +60,7 @@ import { AppError, NotFoundError } from '@platform/core/errors';
  * Residual race: two CONCURRENT createContract calls for the same shop can
  * both pass the end-previous step (each sees the other's insert only after
  * commit) and leave two active rows — mitigated three ways: creation is
- * admin-only + step-up-gated (single trusted actor in practice), the
+ * platform-only (single trusted actor in practice), the
  * resolver deterministically picks the NEWEST active row when more than one
  * exists (createdAt desc), and a future phase may relax the Prisma schema
  * constraint set to add the partial index. Documented, not hidden.
@@ -406,8 +406,8 @@ export class PromotionsRepository extends BaseRepository<PriceQuoteSnapshotRow> 
   /**
    * Patch a coupon — status rules: active↔paused freely (pausing is the
    * instant-kill switch), →expired allowed (terminal), expired→anything
-   * refused. In-place edits of terms are allowed while NOT expired — an
-   * admin tightening a live coupon's caps is a legitimate commercial action
+   * refused. In-place edits of terms are allowed while NOT expired —
+   * tightening a live coupon's caps is a legitimate commercial action
    * and is audited by the route with before/after. redemptionsCount is NOT
    * patchable: the counter belongs to the redemption transaction + sweep.
    */

@@ -31,7 +31,7 @@ export function LoginView() {
     e.preventDefault();
     if (busy) return;
     // Same submit-time validation pattern as the other login screens
-    // (admin/customer): the button is always active and an empty submit
+    // (customer): the button is always active and an empty submit
     // shows an actionable banner instead of a pre-disabled button.
     if (!email.trim() || !password) {
       setError('Enter your email and password to continue.');

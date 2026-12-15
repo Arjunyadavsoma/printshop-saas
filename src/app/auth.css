@@ -1,13 +1,11 @@
 /*
  * Printelyx Unified Auth Design System — v2.
  *
- * ONE auth architecture for every login / signup / reset / register /
- * admin-2FA surface. Per-portal accent theming via `data-tone`:
+ * ONE auth architecture for every login / signup / reset / register
+ * surface. Per-portal accent theming via `data-tone`:
  *
  *   data-tone="consumer"  Customer app   — Sky Deep #1D4ED8 on white
  *   data-tone="shop"      Shopkeeper     — Violet #5B4BC4 on white
- *   data-tone="admin"     Admin console  — Steel #334E68, violet P mark,
- *                                          dark slate brand panel
  *
  * Geometry is identical everywhere: 52px inputs and buttons, 14px input
  * radius, 12px button radius, mobile centered column (max 420px), desktop
@@ -91,22 +89,6 @@
   --au-panel-ink-3: #64748B;
   --au-panel-chip: rgba(21, 128, 61, 0.10);
   --au-panel-chip-ink: #15803D;
-}
-
-/* ── Admin tone (steel UI, violet P mark, dark panel) ────────────────── */
-[data-auth][data-tone='admin'] {
-  --au-accent: #334E68;            /* 8.64:1 with white */
-  --au-accent-deep: #24364A;       /* 12.34:1 */
-  --au-accent-soft: #EEF2F6;
-  --au-accent-soft-hover: #DFE6EE;
-  --au-btn: #334E68;
-  --au-mark: #1D4ED8;              /* P0-6: one blue P lockup platform-wide */
-  --au-panel-grad: linear-gradient(160deg, #0F172A 0%, #1E293B 55%, #334E68 100%);
-  --au-panel-ink: #FFFFFF;
-  --au-panel-ink-2: #CBD5E1;       /* 5.82:1 on the darkest bottom stop */
-  --au-panel-ink-3: #CBD5E1;       /* nothing darker than this in the bottom 45% */
-  --au-panel-chip: rgba(255, 255, 255, 0.10);
-  --au-panel-chip-ink: #E2E8F0;
 }
 
 /* ── Screen container ───────────────────────────────────────────────
@@ -572,7 +554,7 @@
 .au-link:hover { text-decoration: underline; color: var(--au-accent-deep); }
 .au-link:disabled { color: var(--au-ink-3); cursor: not-allowed; text-decoration: none; }
 
-/* Back link under the card (admin screens) */
+/* Back link under the card */
 .au-back-link {
   display: inline-flex;
   width: 100%;

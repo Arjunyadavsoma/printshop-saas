@@ -458,7 +458,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // H10 fix: reject reserved slugs BEFORE any DB query — `admin`, `api`,
     // `shop`, `login`, etc. must never be registrable. The shopkeeper
     // would otherwise be able to create a shop at `/shops/admin` that
-    // shadows the platform's own admin routes.
+    // squats a reserved route namespace.
     if (isReservedSlug(body.slug)) {
       return NextResponse.json(
         {

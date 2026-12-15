@@ -192,7 +192,7 @@ export async function login(email: string, password: string): Promise<ConsoleUse
     throw new Error(msg);
   }
   const user = body.data.user;
-  if (!user.shopId || !['owner', 'operator', 'staff', 'admin'].includes(user.role)) {
+  if (!user.shopId || !['owner', 'operator', 'staff'].includes(user.role)) {
     throw new Error('This account has no shop console access.');
   }
   // BE-001: the refresh token stays in the HttpOnly cookie the server set

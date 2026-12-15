@@ -5,8 +5,6 @@ import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
 import { rateLimit, rateKey } from '@/lib/api/rate-limit';
 import { UnauthorizedError } from '@platform/core/errors';
-import { isAuthorizedAdminIdentifier } from '@/lib/admin-auth/identity';
-import { logAdminAuthEvent } from '@/lib/admin-auth/audit';
 import { withAccountLockout } from '@/lib/auth/account-lockout';
 import { setRefreshCookie } from '@/lib/auth/refresh-cookie';
 
@@ -39,25 +37,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // case-sensitive by default), so a user who registered as
     // `User@Example.com` could NOT log in as `user@example.com`. The user
     // repository ALSO lowercases on findByEmail/verifyCredentials
-    // (defense-in-depth), but lowercasing here keeps the admin-path
+    // (defense-in-depth), but lowercasing here keeps the lookup
     // comparison and the audit log consistent with the canonical form.
     body.email = body.email.toLowerCase();
-
-    // ── Admin identity rejection (2FA enforcement) ───────────────────
-    // Platform admins authenticate ONLY through the dedicated two-step
-    // flow (/api/v1/admin-auth/*): password + mandatory Microsoft
-    // Authenticator TOTP. The old password-only env-admin branch that
-    // issued an admin JWT from this route was REMOVED — password-only
-    // admin access is now impossible. Any admin identity attempting this
-    // endpoint (customer/shopkeeper login) gets the same GENERIC error as
-    // an unknown account: no existence oracle.
-    if (isAuthorizedAdminIdentifier(body.email)) {
-      await logAdminAuthEvent('admin_auth.legacy_rejected', {
-        ip: req.headers.get('x-forwarded-for') ?? null,
-        metadata: { route: '/api/v1/auth/login', stage: 'pre-lookup' },
-      });
-      throw new UnauthorizedError('Invalid email or password');
-    }
 
     // Normal user login (shop owner or operator).
     // BE-003: per-ACCOUNT lockout (10 failures / 15 min → 15-min lock) +
@@ -86,18 +68,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         throw cause;
       })
       .then((outcome) => outcome.result);
-    // Admin-flagged rows are never usable on the shared login — the admin
-    // console requires the 2FA cookie session.
-    if (user.isAdmin === true || user.role === 'admin') {
-      await logAdminAuthEvent('admin_auth.legacy_rejected', {
-        userId: user.id,
-        ip: req.headers.get('x-forwarded-for') ?? null,
-        metadata: { route: '/api/v1/auth/login', stage: 'post-verify' },
-      });
-      throw new UnauthorizedError('Invalid email or password');
-    }
-    // Admin rows were already rejected above — a surviving caller without a
-    // shop scope is a misconfigured account, not a login target.
+
+    // A caller without a shop scope is a misconfigured account, not a
+    // login target.
     if (!user.shopId) {
       throw new UnauthorizedError('No shop associated with this account');
     }

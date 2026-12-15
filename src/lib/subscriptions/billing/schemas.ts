@@ -2,12 +2,13 @@ import { z } from 'zod';
 
 /**
  * Shared zod schemas for the Phase-G billing routes (shopkeeper checkout /
- * cancel / resume / invoices / dev-simulate, admin confirm-payment).
+ * cancel / resume / invoices / dev-simulate + payment confirmation).
  * Mirrors plan-schemas.ts / promotions-schemas.ts: integer paise, strict
  * objects, one module so every route validates the SAME shapes.
  */
 
-/** Providers the CHECKOUT route accepts (manual is admin-created only). */
+/** Providers the CHECKOUT route accepts (prepaid/simulator are
+ *  platform-managed paths). */
 export const CHECKOUT_PROVIDERS = ['razorpay', 'prepaid', 'simulator'] as const;
 export type CheckoutProvider = (typeof CHECKOUT_PROVIDERS)[number];
 
@@ -34,7 +35,7 @@ export const SimulateSchema = z
   })
   .strict();
 
-/** POST /admin/subscriptions/:id/confirm-payment body. */
+/** Payment-confirmation body (manual confirmation of a prepaid term). */
 export const ConfirmPaymentSchema = z
   .object({
     /** How the money actually arrived (audit context for the manual

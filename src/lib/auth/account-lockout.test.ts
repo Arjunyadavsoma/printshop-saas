@@ -4,8 +4,8 @@ import { describe, expect, it, beforeEach } from 'vitest';
  * BE-003 tests — per-account brute-force lockout.
  *
  * Original defect: only the IP rate limit guarded the login paths —
- * credential stuffing ACROSS IPs was unimpeded (admin rows had
- * failedLoginCount/lockedUntil; shop + customer paths had nothing).
+ * credential stuffing ACROSS IPs was unimpeded (the shop + customer
+ * paths had no per-account lockout state).
  *
  * Acceptance (audit BE-003): 10 failures/account → delay/lock + audit
  * event. The tests inject a no-op sleep so the progressive delay (real

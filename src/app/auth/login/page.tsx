@@ -19,7 +19,7 @@ import { LogIn } from 'lucide-react';
  *   - identical request contract,
  *   - identical error surfacing (r.data.error.message),
  *   - identical token persistence via api.setAuth (access + refresh),
- *   - identical role-aware redirect (admin → /admin, owner → /shop/dashboard).
+ *   - identical role-aware redirect (owner → /shop/dashboard).
  *
  * Google sign-in: the project's EXISTING customer Google OAuth (Clerk,
  * `CustomerGoogleButton` pattern from /profile) is preserved and restyled
@@ -36,7 +36,10 @@ import { LogIn } from 'lucide-react';
 interface LoginResponse {
   accessToken?: string;
   refreshToken?: string;
-  user?: { id: string; email: string; role: 'owner' | 'staff' | 'admin' | 'customer'; shopId: string | null };
+  /** The customer endpoint returns the customer profile + a sibling
+   * `role: 'customer'` — there is never a shopkeeper role here. */
+  user?: { id: string; email: string; name?: string | null };
+  role?: string;
 }
 
 export default function AuthLoginPage() {
@@ -95,12 +98,11 @@ export default function AuthLoginPage() {
         setError(msg);
         return;
       }
-      const role = inner.user?.role ?? 'customer';
+      const role = inner.role ?? 'customer';
       api.setAuth(inner.accessToken, inner.refreshToken ?? '', role, inner.user?.email ?? email.trim());
 
       // Customers land on the consumer home. The consumer page NEVER
-      // redirects to /shop/dashboard or /admin — see the separation note
-      // above.
+      // redirects to /shop/dashboard — see the separation note above.
       router.replace(`/auth/success?email=${encodeURIComponent(inner.user?.email ?? email.trim())}&role=${role}&next=${encodeURIComponent('/')}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error — check your connection and try again.');
@@ -187,10 +189,6 @@ export default function AuthLoginPage() {
           />
         )}
 
-        {/* P0-9: the Admin login link is deliberately ABSENT from the public
-            customer surface — admin access is via the unlisted /admin route
-            only. Public pages never advertise the admin entry point. The
-            shopkeeper portal link stays (real audience, one line). */}
         <div className="au-portal-links" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexWrap: 'wrap', padding: '2px 0' }}>
           <span className="au-hint" style={{ padding: 0 }}>Run a print shop?</span>
           <Link href="/shop/login" className="au-link">Shopkeeper login</Link>
@@ -202,7 +200,7 @@ export default function AuthLoginPage() {
         <Link href="/auth/signup" className="au-link">Sign up</Link>
       </div>
 
-      {/* Same legal row every other auth surface carries (shop/admin). */}
+      {/* Same legal row every other auth surface carries. */}
       <AuthLegalLinks />
     </AuthShell>
   );

@@ -7,20 +7,20 @@ import { db } from '@/lib/db';
  * Diagnostic endpoint — checks if the database connection works + which
  * tables exist. Returns a JSON report.
  *
- * Security: requires admin JWT OR ?key= matching SETUP_KEY/ADMIN_ACCESS_KEY.
+ * Security: requires a Bearer key matching the SETUP_KEY env var.
  * Previously public (P1 finding FIND-011) — leaked env-var presence flags
  * + masked DATABASE_URL to unauthenticated callers.
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   // F-04 fix: Require Bearer header only. No query-string secrets.
-  // ADMIN_ACCESS_KEY is independent from SETUP_KEY and CRON_SECRET.
+  // SETUP_KEY is independent from CRON_SECRET.
   const authHeader = req.headers.get('authorization') ?? '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
-  const expectedKey = process.env.ADMIN_ACCESS_KEY ?? '';
-  // Fail-closed: if no ADMIN_ACCESS_KEY configured, reject in production.
+  const expectedKey = process.env.SETUP_KEY ?? '';
+  // Fail-closed: if no SETUP_KEY configured, reject in production.
   if (!expectedKey || token !== expectedKey) {
     return NextResponse.json(
-      { success: false, error: { code: 'UNAUTHORIZED', message: 'Admin authentication required.' } },
+      { success: false, error: { code: 'UNAUTHORIZED', message: 'Setup key authentication required.' } },
       { status: 401 },
     );
   }

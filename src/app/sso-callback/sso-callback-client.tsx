@@ -35,9 +35,19 @@ export function SsoCallbackClient() {
   const clerk = useClerk();
   const { isSignedIn, isLoaded } = useUser();
   const [error, setError] = useState<string | null>(null);
-  const [afterOAuth, setAfterOAuth] = useState(SHOPKEEPER_AFTER_OAUTH);
+  // Initialise from the URL ONCE (lazy state initializer — runs on the
+  // first client render only) so the customer flow never paints the
+  // shopkeeper destination for a frame. window access is guarded for SSR.
+  const [afterOAuth, setAfterOAuth] = useState(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('for') === 'customer'
+      ? CUSTOMER_AFTER_OAUTH
+      : SHOPKEEPER_AFTER_OAUTH,
+  );
 
   useEffect(() => {
+    // Re-read on mount too (covers client-side navigations where the
+    // lazy initializer already ran against a different URL).
     if (new URLSearchParams(window.location.search).get('for') === 'customer') {
       setAfterOAuth(CUSTOMER_AFTER_OAUTH);
     }
@@ -101,7 +111,7 @@ export function SsoCallbackClient() {
       >
         <AuthHeader
           icon={<AlertCircle />}
-          title="Google sign-in didn&rsquo;t finish"
+          title="Google sign-in didn't finish"
           subtitle={error}
         />
         <div className="au-form">

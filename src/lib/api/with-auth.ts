@@ -6,7 +6,6 @@ import { ok, fail, toAppError, requestId, logRequest } from './envelope';
 import { rateLimit, rateKey } from './rate-limit';
 import { AppError, ForbiddenError, UnauthorizedError } from '@platform/core/errors';
 import type { UserRole, User, CustomerAccount, PrintAgent } from '@platform/core/domain';
-import { resolveAdminSession } from '@/lib/admin-auth/session';
 
 /** Time + log a handler call, set the X-Request-Id response header. */
 async function timed<P>(
@@ -43,7 +42,7 @@ export interface Principal {
  * exists"). This guard is deliberately separate: it only accepts JWTs
  * minted by the customer exchange route (`role: 'customer'`,
  * `shopId: null`) and loads the customer from `repos.customerAccounts`. A
- * shopkeeper JWT (role `owner`/`admin`/…) is rejected here, and a
+ * shopkeeper JWT (role `owner`/…) is rejected here, and a
  * customer JWT is rejected by `withAuth` — the two identities never
  * cross. */
 export interface CustomerPrincipal {
@@ -113,12 +112,6 @@ type AuthHandler<P extends RouteParams> = (
  * Wrap a route handler with JWT auth + optional role enforcement. The
  * resolved principal's `shopId` is the tenant scope — every downstream
  * query MUST filter by it. If the role isn't allowed, 403.
- *
- * ADMIN SESSION FALLBACK (2FA flow): when the route allows the 'admin'
- * role and no valid Bearer credential is present, the request may
- * authenticate via the signed, DB-backed admin session cookie issued by
- * /api/v1/admin-auth/* (password + TOTP verified). The cookie path grants
- * ONLY the admin role — a shopkeeper route never accepts it.
  */
 export function withAuth<P extends RouteParams = RouteParams>(
   handler: AuthHandler<P>,
@@ -158,22 +151,6 @@ export function withAuth<P extends RouteParams = RouteParams>(
               }
             }
           }
-        }
-      }
-
-      if (!principal && (!allowedRoles || allowedRoles.includes('admin'))) {
-        // Admin session cookie fallback — the 2FA-authenticated admin
-        // (signed HTTP-only cookie + DB-backed revocation + CSRF origin
-        // check for mutations). Grants ONLY the admin role.
-        const admin = await resolveAdminSession(req);
-        if (admin) {
-          principal = {
-            userId: admin.user.id,
-            shopId: admin.user.shopId,
-            role: admin.user.role,
-            email: admin.user.email,
-            user: admin.user,
-          };
         }
       }
 

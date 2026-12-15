@@ -98,11 +98,10 @@ export class InMemoryDatabaseAdapter implements DatabaseAdapter {
             ? haystack.toLowerCase().includes(needle.toLowerCase())
             : haystack.includes(needle);
         }
-        // Prisma-style prefix match (Phase D — admin audit action-prefix
-        // filtering). Same mode semantics as `contains`. Kept in parity with
-        // Prisma's `startsWith` operator so repositories can use one filter
-        // shape on BOTH providers (the audit route filters by action prefix,
-        // e.g. 'admin.' or 'auth.').
+        // Prisma-style prefix match. Same mode semantics as `contains`.
+        // Kept in parity with Prisma's `startsWith` operator so repositories
+        // can use one filter shape on BOTH providers (e.g. audit-log
+        // action-prefix filtering like 'auth.').
         if ('startsWith' in op) {
           const rv = row[k];
           if (rv === undefined || rv === null) return false;

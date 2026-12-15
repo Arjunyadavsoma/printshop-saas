@@ -14,12 +14,6 @@ interface UserRow {
   role: string;
   shopId: string | null;
   clerkId: string | null;
-  // ── Platform-admin permission model (Phase D.1, additive) ──
-  // Optional: pre-migration rows and the in-memory dev provider may omit
-  // them; toDomain normalises to false / null (never trusts undefined).
-  isAdmin?: boolean | null;
-  adminPermissions?: string | null;
-  isSuperAdmin?: boolean | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,11 +30,6 @@ function toDomain(row: UserRow): User {
     role: row.role as UserRole,
     shopId: row.shopId,
     clerkId: row.clerkId ?? null,
-    // Admin permission model — undefined/null read as false/none (fail
-    // closed downstream: hasPermission treats absent as no powers).
-    isAdmin: row.isAdmin === true,
-    adminPermissions: row.adminPermissions ?? null,
-    isSuperAdmin: row.isSuperAdmin === true,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -84,11 +73,6 @@ export class UserRepository extends BaseRepository<UserRow> {
     shopId: string | null;
     /** Clerk user id to link at creation (Clerk sign-up path). */
     clerkId?: string | null;
-    /** Platform-admin flags (Phase D.1) — set only by the env-credential
-     * bootstrap path in /api/v1/auth/login. Default: not an admin. */
-    isAdmin?: boolean;
-    isSuperAdmin?: boolean;
-    adminPermissions?: string | null;
   }, auth: AuthAdapter): Promise<User> {
     const passwordHash = await auth.hashPassword(input.password);
     const row = await this.insertOne({
@@ -103,11 +87,6 @@ export class UserRepository extends BaseRepository<UserRow> {
       role: input.role,
       shopId: input.shopId,
       clerkId: input.clerkId ?? null,
-      // Phase D.1 admin flags — explicit false keeps in-memory rows
-      // consistent with the DB column default.
-      isAdmin: input.isAdmin ?? false,
-      isSuperAdmin: input.isSuperAdmin ?? false,
-      adminPermissions: input.adminPermissions ?? null,
       createdAt: new Date(),
       updatedAt: new Date(),
     } as UserRow);
@@ -139,8 +118,7 @@ export class UserRepository extends BaseRepository<UserRow> {
     await this.deleteWhere({ id });
   }
 
-  /** List users for the admin Users & Roles view (Phase D.3), with
-   * case-insensitive email search + page pagination.
+  /** List users with case-insensitive email search + page pagination.
    *
    * The filter shape ({ email: { contains, mode: 'insensitive' } }) is
    * Prisma syntax that BOTH adapters understand (the in-memory adapter
@@ -162,7 +140,7 @@ export class UserRepository extends BaseRepository<UserRow> {
     return { users: rows.map(toDomain), total };
   }
 
-  /** Count all users (admin overview metric). */
+  /** Count all users. */
   async countAll(): Promise<number> {
     return this.countWhere({});
   }

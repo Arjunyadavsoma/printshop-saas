@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { BOOLEAN_FEATURE_KEYS, type BooleanFeatureKey } from './features';
 
 /**
- * Shared zod schemas for the admin plan-catalogue routes (Phase E.4).
+ * Shared zod schemas for the plan-catalogue routes (Phase E.4).
  *
  * One module because every route validates the SAME shapes (entitlements,
  * prices, plan identity) — duplicating zod definitions across six route
@@ -107,7 +107,7 @@ export function priceIdentity(p: { billingPeriod: string; regionCode?: string | 
  * The roadmap's free-plan rule: a publishable price book must contain an
  * ACTIVE default-region (regionCode null) MONTHLY row — free plans publish
  * monthly at 0. Enforced on every working-set mutation AND at publish (the
- * repo's final backstop), so an admin can never save the catalogue into an
+ * repo's final backstop), so the catalogue can never be saved into an
  * unpublishable state by accident.
  */
 export function hasActiveDefaultMonthly(

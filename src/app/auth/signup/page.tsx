@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { AuthShell, AuthHeader, AuthPanelPreviewMobile, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider, AuthLegalLinks } from '@/components/auth/auth-ui';
+import { AuthShell, AuthHeader, AuthPanelPreviewMobile, AuthTextField, PasswordField, PrimaryAuthButton, AuthBanner, AuthDivider, AuthLegalLinks, AuthPasswordChecklist } from '@/components/auth/auth-ui';
 import { CustomerGoogleButton } from '@/app/profile/clerk-customer-signin';
 import { UserPlus } from 'lucide-react';
 import { useApiClient } from '@/components/portal/use-api-client';
@@ -35,7 +35,15 @@ function validate(email: string, phone: string, password: string, name: string) 
   if (!phone.trim()) e.phone = 'Phone number is required';
   else if (!/^(\+91)?[6-9]\d{9}$/.test(phone.replace(/[\s-]/g, ''))) e.phone = 'Enter a valid Indian mobile (e.g. 98765 43210)';
   if (!password) e.password = 'Password is required';
-  else if (password.length < 8) e.password = 'Password must be at least 8 characters';
+  else if (password.length < 10) e.password = 'Password must be at least 10 characters';
+  else {
+    const classes =
+      (/[a-z]/.test(password) ? 1 : 0) +
+      (/[A-Z]/.test(password) ? 1 : 0) +
+      (/[0-9]/.test(password) ? 1 : 0) +
+      (/[^A-Za-z0-9]/.test(password) ? 1 : 0);
+    if (classes < 2) e.password = 'Password must mix letters with numbers or symbols';
+  }
   return e;
 }
 
@@ -148,6 +156,7 @@ export default function AuthSignupPage() {
           icon="user"
           autoComplete="name"
           placeholder="Your name"
+          maxLength={80}
           value={name}
           onChange={(e) => setName(e.target.value)}
           error={showErrors ? errors.name ?? null : null}
@@ -181,11 +190,12 @@ export default function AuthSignupPage() {
         <PasswordField
           label="Password"
           autoComplete="new-password"
-          placeholder="At least 8 characters"
+          placeholder="At least 10 characters, with numbers or symbols"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           error={showErrors ? errors.password ?? null : null}
         />
+        {password.length > 0 && <AuthPasswordChecklist password={password} />}
 
         <label className="au-check">
           <input
@@ -226,7 +236,7 @@ export default function AuthSignupPage() {
         <Link href="/" className="au-link" style={{ fontSize: 13 }}>Continue without an account</Link>
       </div>
 
-      {/* Same legal row every other auth surface carries (shop/admin). */}
+      {/* Same legal row every other auth surface carries. */}
       <AuthLegalLinks />
     </AuthShell>
   );

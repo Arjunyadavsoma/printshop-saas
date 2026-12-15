@@ -7,8 +7,8 @@
  */
 
 /** Roles a user account may hold. */
-export type UserRole = 'owner' | 'operator' | 'staff' | 'admin' | 'customer';
-export const USER_ROLES: readonly UserRole[] = ['owner', 'operator', 'staff', 'admin', 'customer'] as const;
+export type UserRole = 'owner' | 'operator' | 'staff' | 'customer';
+export const USER_ROLES: readonly UserRole[] = ['owner', 'operator', 'staff', 'customer'] as const;
 // NOTE on 'customer': no `User` row ever carries this role. Customers live
 // in their own `Customer` table (see prisma/schema.prisma) so the same
 // Google account can be both a shopkeeper and a customer. 'customer' exists

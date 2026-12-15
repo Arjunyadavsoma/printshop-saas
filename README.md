@@ -33,7 +33,7 @@ This phase ships:
 
 The interactive `/` route is the product landing page. The app's main
 surfaces are the customer order flow (`/s/{shopSlug}`), the shopkeeper
-portal (`/shop`), the admin console (`/admin`), order tracking (`/track`)
+portal (`/shop`), the operator console (`/console`), order tracking (`/track`)
 and the print-agent device flow (`/o/{token}`).
 
 ---
@@ -101,7 +101,7 @@ k6 run load-test.js --env BASE_URL=http://localhost:81
 The main surfaces of the app:
 - **Customer order flow** — `/s/{shopSlug}`: upload → configure → pay → track;
 - **Shopkeeper portal** — `/shop`: dashboard, orders, devices, staff, settings;
-- **Admin console** — `/admin`: shops, users, subscriptions, analytics;
+- **Operator console** — `/console`: queue, jobs, devices, printers, reports;
 - **Order tracking** — `/track` and customer order links `/o/{token}`;
 - **Architecture**: `packages/core` domain + adapter interfaces, `packages/adapters`
   concrete providers, selected by env vars (see the swap guide below).

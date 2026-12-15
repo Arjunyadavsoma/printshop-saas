@@ -399,7 +399,7 @@ describe('Subscription State Tests', () => {
 
     // Simulate suspension by checking with a custom approach
     // (the system doesn't have a 'suspended' field on Shop — it uses tier + expiry)
-    // A suspended shop would have its tier set to 'free' by an admin
+    // A suspended shop has its tier set to 'free' by the platform team
     await repos.shops.update(shopId, { subscriptionTier: 'free' } as any);
 
     const { isEntitled } = await import('@/lib/api/entitlements');

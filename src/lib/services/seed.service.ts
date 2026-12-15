@@ -3,23 +3,22 @@ import { repos } from '@/lib/repositories';
 import { createDefaultPricingConfig, type ShopPricingConfig } from '@platform/core/domain';
 
 /**
- * Idempotent demo-data seeder. Creates multiple demo shops, an admin user,
- * and demo orders in various states. Called by the /api/v1/dev/seed route
+ * Idempotent demo-data seeder. Creates multiple demo shops and demo
+ * owners in various states. Called by the /api/v1/dev/seed route
  * and safe to run multiple times.
  *
  * H17 fix: the API response from the seed route NO LONGER includes the
  * demo password. The route is already gated by `requireDev()` so this only
  * runs in development, but returning the password in the response body
  * meant anyone who could trigger the seed route (or read its logs) would
- * see the shared demo password. The response now returns only the admin
- * email — the password is documented in the login page's "Demo accounts"
- * panel (dev-only) and in the README, not in the API response.
+ * see the shared demo password. The password is documented in the login
+ * page's "Demo accounts" panel (dev-only) and in the README, not in the
+ * API response.
  *
  * Demo accounts (password documented in README + login page, NOT here):
  *   - owner@quickprint.demo  (shop owner — QuickPrint Demo Shop)
  *   - owner@copycenter.demo  (shop owner — CopyCenter)
  *   - owner@prinithub.demo   (shop owner — PrintHub Express)
- *   - admin@printshop.demo   (platform admin — sees all shops/orders)
  *
  * IMPORTANT: demo accounts should only exist in dev mode. The /api/v1/dev/seed
  * route is gated by requireDev() which throws 404 in production, so this code
@@ -28,19 +27,9 @@ import { createDefaultPricingConfig, type ShopPricingConfig } from '@platform/co
  */
 export async function seedDemoData(): Promise<{
   shops: { id: string; name: string; slug: string; ownerEmail: string }[];
-  admin: { email: string };
   seeded: boolean;
 }> {
   const container = getContainer();
-
-  // ── Ensure the admin user exists ──
-  let admin = await repos.users.findByEmail('admin@printshop.demo');
-  if (!admin) {
-    admin = await repos.users.create(
-      { email: 'admin@printshop.demo', phone: '+919999999999', password: 'demo1234', role: 'admin', shopId: null },
-      container.auth,
-    );
-  }
 
   // ── Demo shops to seed ──
   const demoShops = [
@@ -118,7 +107,6 @@ export async function seedDemoData(): Promise<{
 
   return {
     shops: result,
-    admin: { email: 'admin@printshop.demo' },
     seeded: anySeeded,
   };
 }

@@ -40,6 +40,11 @@ import { ShopShell } from '@/components/clear/shop-shell';
  * auth gate) — every other page expects an authenticated owner.
  */
 
+/** The shop portal serves owner + staff (mirrors the shop-side API role
+ * unions, e.g. withAuth(..., ['owner','staff'])). A customer bounces to
+ * the customer login; operator is the /console surface. */
+const SHOP_PORTAL_ROLES = new Set(['owner', 'staff']);
+
 export default function ShopLayout({ children }: { children: React.ReactNode }) {
   const api = useApiClient();
   const pathname = usePathname();
@@ -63,7 +68,7 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
   useEffect(() => {
     if (!api.ready) return;
     if (isLoginPage) return;
-    if (!api.token || api.role !== 'owner') {
+    if (!api.token || api.role === null || !SHOP_PORTAL_ROLES.has(api.role)) {
       router.replace('/shop/login');
       return;
     }
@@ -87,7 +92,7 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
   // order rows on every navigation — the old client-side counting was
   // heavy AND silently capped at the newest 200 rows on busy shops.
   useEffect(() => {
-    if (!api.ready || !api.token || api.role !== 'owner' || isLoginPage) return;
+    if (!api.ready || !api.token || api.role === null || !SHOP_PORTAL_ROLES.has(api.role) || isLoginPage) return;
     void (async () => {
       try {
         const r = await api.request<{ data?: { awaitingPayment?: number; pendingAction?: number } }>(
@@ -113,7 +118,7 @@ export default function ShopLayout({ children }: { children: React.ReactNode }) 
   }
 
   // While we wait for the auth state to settle, show a minimal spinner.
-  if (!api.ready || !api.token || api.role !== 'owner') {
+  if (!api.ready || !api.token || api.role === null || !SHOP_PORTAL_ROLES.has(api.role)) {
     return (
       <div className="shop-surface flex min-h-screen items-center justify-center bg-[var(--shop-bg)]">
         <div className="flex flex-col items-center gap-2 text-[var(--shop-ink-2)]">

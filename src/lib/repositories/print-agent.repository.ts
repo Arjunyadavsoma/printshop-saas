@@ -125,12 +125,6 @@ export class PrintAgentRepository extends BaseRepository<PrintAgentRow> {
     return rows[0] ? toDomain(rows[0]) : null;
   }
 
-  /** List ALL agents (admin only). */
-  async listAll(limit = 200): Promise<PrintAgent[]> {
-    const rows = await this.findMany({}, { limit, order: ['createdAt', 'desc'] });
-    return rows.map(toDomain);
-  }
-
   async create(input: {
     shopId: string;
     name: string;

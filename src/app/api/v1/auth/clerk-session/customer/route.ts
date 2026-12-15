@@ -23,7 +23,7 @@ import { rateLimit, rateKey } from '@/lib/api/rate-limit';
  * owner account, link a Clerk id onto an owner row, or change an
  * owner's role. The minted JWT carries `role: 'customer'`,
  * `shopId: null`, and is only accepted by the customer routes guarded
- * by `withCustomerAuth` — never by the shopkeeper/admin routes.
+ * by `withCustomerAuth` — never by the shopkeeper routes.
  *
  * Request:  {} (Clerk `__session` cookie)
  * Response: { "success": true, "data": { "accessToken", "refreshToken", "role": "customer", "email", "name" } }

@@ -107,7 +107,7 @@ export const POST = withRateLimit('agent-register', 10, 3600, async (req, ctx) =
     // for more). The quota surface carries the SAME legacy semantics —
     // legacy fallback: maxDevices 1 without multi_device, null with it;
     // seeded catalogue: 1/2/10/100 — so current plans behave identically,
-    // and an admin-published quota is now enforced as a NUMBER. Denial is
+    // and a published quota is now enforced as a NUMBER. Denial is
     // 402 QUOTA_EXCEEDED with the structured upsell payload (quota, limit,
     // current, planKey, effectiveTier, renewal route) in error.details so
     // PrintEXE can render the renewal route from the existing error

@@ -904,7 +904,7 @@ export default function FindAShopPage() {
   // ── Render ──────────────────────────────────────────────────────────────
   return (
     <AppScreen
-      title="Shops"
+      title="Find a print shop"
       titleTrailing={
         <CircularIconButton
           label={`Filters${activeCount > 0 ? ` (${activeCount} active)` : ''}`}

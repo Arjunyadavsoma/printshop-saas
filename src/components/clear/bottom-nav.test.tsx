@@ -70,7 +70,6 @@ describe('activeShopBottomTab', () => {
 
   it('returns null outside the shop portal', () => {
     expect(activeShopBottomTab('/')).toBeNull();
-    expect(activeShopBottomTab('/admin')).toBeNull();
     expect(activeShopBottomTab('/profile')).toBeNull();
   });
 });

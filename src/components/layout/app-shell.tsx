@@ -25,7 +25,7 @@ export interface AppShellProps {
   footerHref?: string;
   footerLabel?: string;
   /** Extra classes for the shell root (e.g. a token-scope class such as
-   * `admin-surface` — applied to the root AND the portaled mobile drawer so
+   * `shop-surface` — applied to the root AND the portaled mobile drawer so
    * CSS custom properties reach both). */
   className?: string;
   children: ReactNode;

@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { AuthShell, AuthHeader, AuthIllustration, PrimaryAuthButton } from '@/components/auth/auth-ui';
+import { AuthShell, AuthHeader, AuthPanelPreviewMobile, PrimaryAuthButton } from '@/components/auth/auth-ui';
 import { CheckCircle2 } from 'lucide-react';
 
 /**
@@ -11,15 +11,15 @@ import { CheckCircle2 } from 'lucide-react';
  *
  * Shown ONLY after a backend-confirmed authentication success (the login
  * screen forwards the REAL user email + role from the API response after
- * setAuth succeeded). Displays the actual identity, then performs the
- * same role-aware redirect the existing login uses (admin → /admin,
- * owner → /shop/dashboard). There is no fabricated success state — no
+ * setAuth succeeded). Displays the actual identity, then redirects to
+ * the `next` destination the caller passed (customer flows pass `/`).
+ * There is no fabricated success state — no
  * token means this screen bounces to /auth/login.
  *
  * v3: renders the platform's UNIFIED auth system (AuthShell, tone=consumer
  * + customer brand panel) — the same shell, geometry and component family
  * as every other authentication screen. All logic (no-email bounce,
- * countdown, role-aware redirect) is unchanged.
+ * countdown, destination redirect) is unchanged.
  */
 
 function SuccessInner() {
@@ -30,7 +30,9 @@ function SuccessInner() {
   const next = params.get('next');
   const [count, setCount] = useState(3);
 
-  const destination = next ?? (role === 'admin' ? '/admin' : '/shop/dashboard');
+  // Consumer surface: the default destination is the customer home —
+  // NEVER the shopkeeper portal (this page is tone=consumer).
+  const destination = next ?? '/';
 
   useEffect(() => {
     // No confirmed identity → this screen was reached directly; do not
@@ -39,7 +41,7 @@ function SuccessInner() {
       router.replace('/auth/login');
       return;
     }
-    const tick = setInterval(() => setCount(c => c - 1), 1000);
+    const tick = setInterval(() => setCount(c => Math.max(0, c - 1)), 1000);
     const go = setTimeout(() => { router.replace(destination); }, 3000);
     return () => { clearInterval(tick); clearTimeout(go); };
   }, [email, destination, router]);
@@ -52,12 +54,11 @@ function SuccessInner() {
       portal="Customer app"
       panel={{
         eyebrow: 'Customer app',
-        illustration: '/auth/success-hero.png',
-        illustrationAlt: 'A happy character holding up a freshly printed document',
+        preview: 'order-tracking',
         copyright: 'Print anything, pick it up nearby',
       }}
     >
-      <AuthIllustration src="/auth/success-hero.png" alt="A happy character holding up a freshly printed document" hideOnDesktop />
+      <AuthPanelPreviewMobile kind="order-tracking" />
       <AuthHeader
         icon={<CheckCircle2 />}
         title="Welcome to Printelyx"

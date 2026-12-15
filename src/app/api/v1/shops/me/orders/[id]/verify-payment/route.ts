@@ -20,7 +20,7 @@ const VerifyPaymentSchema = z.object({
  * `paid`) or rejects (stays `awaiting_payment`, with a note for the audit
  * trail so a future reconcile can see why).
  *
- * Only `owner` role can call this — staff/admins use other paths.
+ * Only `owner` role can call this — staff use other paths.
  *
  * RACE-SAFE (ARCH-001 + DB-004 fix):
  *   - Deterministic txnId: `manual-${order.id}` (was `manual-${random UUID}`).

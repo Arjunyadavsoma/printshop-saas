@@ -15,7 +15,6 @@
 --
 -- This script NEVER deletes data. Un-flag with
 --   UPDATE "Shop" SET "isTest" = false WHERE "slug" = '<slug>';
--- or the admin PATCH /api/v1/admin/shops/:id endpoint.
 
 -- ── 1. Preview (safe, read-only) ─────────────────────────────────────
 SELECT "id", "slug", "name", "isActive", "createdAt"

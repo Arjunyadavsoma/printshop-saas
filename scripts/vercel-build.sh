@@ -153,14 +153,14 @@ echo "  ✓ Prisma client generated"
 
 # ── 1.5 AUTH-CRITICAL SCHEMA ENSURE (2026-12-05 incident) ──
 # Runs BEFORE the flaky migration steps and before everything else: this is
-# the minimum schema the login path needs (User admin columns + RefreshToken
-# rotation store). On 2026-12-04/05 every Phase B–J deploy shipped a Prisma
-# client that SELECTs User.isAdmin/isSuperAdmin/adminPermissions while both
-# schema-sync steps below failed silently — every login in production
-# returned 500 INTERNAL_ERROR (Prisma P2022) until this gate existed.
+# the minimum schema the login path needs (the RefreshToken rotation store).
+# On 2026-12-04/05 every Phase B–J deploy shipped a Prisma client whose
+# model columns did not match the database while both schema-sync steps
+# below failed silently — every login in production returned 500
+# INTERNAL_ERROR (Prisma P2022) until this gate existed.
 # Either URL suffices: run-sql-file.mjs resolves DIRECT_DATABASE_URL first.
 if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
-  echo "→ Ensuring AUTH-CRITICAL schema (User admin columns + RefreshToken)..."
+  echo "→ Ensuring AUTH-CRITICAL schema (RefreshToken)..."
   AUTH_SQL_OK=0
   AUTH_SQL_UNREACHABLE=0
   for ATTEMPT in 1 2 3; do

@@ -1,14 +1,14 @@
 # Deliverable 10 — Implementation Roadmap
 
-**Reality-adjusted.** The Master Prompt's Phase A–J is the skeleton; this roadmap re-baselines it against the audited state (device ecosystem largely shipped; subscription platform greenfield). **Nothing here is executed in Stage 1.** Sequencing principle: fix what is broken first (they are all small, surgical fixes), build the admin foundation before the catalogue, billing before UX polish, entitlement enforcement before analytics.
+**Reality-adjusted.** The Master Prompt's Phase A–J is the skeleton; this roadmap re-baselines it against the audited state (device ecosystem largely shipped; subscription platform greenfield). **Nothing here is executed in Stage 1.** Sequencing principle: fix what is broken first (they are all small, surgical fixes), catalogue before billing, billing before UX polish, entitlement enforcement before analytics.
 
 ---
 
 ## Phase 0 — Pre-flight repairs (small, surgical, unblock everything)
 
 **Objective:** restore CI truthfulness and close known defects.
-**Items:** (0.1) fix `branches: ain]` corruption in `site-audit.yml`, `migration-integrity.yml`, `build-android.yml`; (0.2) PrintEXE: null-omitting serializer on `agents/register` + null-strict fake assertion; (0.3) PrintEXE: resolve credential dual-format collision (separate bundle file or bundle-aware restore) + runtime restart-restore verification on a real Windows box; (0.4) PrintEXE: tag & release v1.0.3 (CI green since `41a11b5`; updater asset discipline); (0.5) SaaS: password reset revokes the user's refresh tokens (`RefreshToken` enumeration — table now exists); (0.6) SaaS: `admin/access-check` constant-time compare.
-**Files:** 3 workflow yamls; PrintEXE `HttpShopBackend.cs`, `LocalStorageLayout.cs`, `DeviceTokenStore.cs`; SaaS `auth/reset-password`, `me/password`, `admin/access-check`.
+**Items:** (0.1) fix `branches: ain]` corruption in `site-audit.yml`, `migration-integrity.yml`, `build-android.yml`; (0.2) PrintEXE: null-omitting serializer on `agents/register` + null-strict fake assertion; (0.3) PrintEXE: resolve credential dual-format collision (separate bundle file or bundle-aware restore) + runtime restart-restore verification on a real Windows box; (0.4) PrintEXE: tag & release v1.0.3 (CI green since `41a11b5`; updater asset discipline); (0.5) SaaS: password reset revokes the user's refresh tokens (`RefreshToken` enumeration — table now exists).
+**Files:** 3 workflow yamls; PrintEXE `HttpShopBackend.cs`, `LocalStorageLayout.cs`, `DeviceTokenStore.cs`; SaaS `auth/reset-password`, `me/password`.
 **DB:** none. **API:** none. **Security:** all hardening. **Tests:** existing suites must stay green; add restart-restore e2e (PrintEXE test project), null-strict fake assertion, refresh-revocation test.
 **Acceptance:** all five workflows fire on main; v1.0.3 install → link → restart → restore verified on Windows; reset-password test proves jti revocation.
 **Rollback:** each item independent, revert per commit.
@@ -39,28 +39,33 @@ Remaining delta (folded into Phase 0 + Phase B): the four explicit Phase-A objec
 
 ## Phase D — Admin console foundation
 
-**Objective:** permission model + admin mutation capability + fleet views.
-**Work:** admin permission flags (+ super-admin), step-up re-auth endpoint, Users & Roles, Devices & Printers fleet views (reuse audited admin analytics plumbing), audit extension, platform settings stub.
-**Files:** `src/app/admin/*`, `src/app/api/v1/admin/*` (new routes), `withAuth` (permission helper), `admin-types.ts`.
-**DB:** User permission columns / PlatformRole. **Security:** the §5 matrix of Deliverable 6, server-enforced.
+> Historical note: this phase delivered the platform admin console, which has
+> since been REMOVED from the product (see CHANGELOG). The platform now ships
+> with the shopkeeper portal, the operator console and the customer app only;
+> platform-team operations run against the database directly.
+
+**Objective (as originally planned):** permission model + admin mutation capability + fleet views.
+**Work:** admin permission flags (+ super-admin), step-up re-auth endpoint, Users & Roles, Devices & Printers fleet views (reuse audited analytics plumbing), audit extension, platform settings stub.
+**Files (as originally planned):** `src/app/admin/*`, `src/app/api/v1/admin/*` (new routes), `withAuth` (permission helper), `admin-types.ts`.
+**DB:** User permission columns / PlatformRole. **Security:** the §5 matrix of the security threat model, server-enforced.
 **Tests:** permission matrix unit tests (every route × role × flag); re-auth window tests; route-inventory test extension.
-**Acceptance:** non-permissioned admin cannot mutate (403 with audit); fleet views show honest presence.
-**Rollback:** admin routes additive; feature-flag the nav.
+**Acceptance:** non-permissioned actor cannot mutate (403 with audit); fleet views show honest presence.
+**Rollback:** routes additive; feature-flag the nav.
 
 ## Phase E — Subscription catalogue
 
 **Objective:** models + plan editor + versioned publishing.
 **Work:** Deliverable 8 §2 models (catalogue portion) + migrations + seed (4 plans incl. free@0); FeatureDefinition registry; plan editor UX (draft/duplicate/publish/archive/diff/cohort preview); drop orphaned Subscription (deferred destructive step to end of E after zero-dep verification); entitlement resolution service v2 (plan + overrides → effective set) behind the existing `entitlements.ts` call sites.
-**Files:** `prisma/schema.prisma` + migration; `src/lib/subscriptions/*` (resolver, catalogue repo); admin plans API + UI.
+**Files:** `prisma/schema.prisma` + migration; `src/lib/subscriptions/*` (resolver, catalogue repo); plans management API + UI.
 **Security:** publish = high-risk (re-auth + audit); version immutability enforced in repo layer (no update path for published rows).
 **Tests:** version immutability (attempt-update → rejection); grandfather default; entitlement resolution property tests; migration replay on disposable PG (CI tier).
-**Acceptance:** admin publishes Pro v2 while Pro v1 subscribers keep v1 terms (verified by test); free plan maps installed base with zero behavior change.
+**Acceptance:** publishing Pro v2 while Pro v1 subscribers keep v1 terms (verified by test); free plan maps installed base with zero behavior change.
 **Rollback:** additive tables; code flag `SUBSCRIPTIONS_ENABLED` gates all new routes.
 
 ## Phase F — Pricing & promotions
 
 **Objective:** price book + coupons + campaigns + regional + shop contracts + the deterministic resolver.
-**Work:** PlanPrice region scoping; PromotionCampaign/rules/coupons; ShopContract; `resolvePrice` (Deliverable 5 §5) with persisted snapshots; quote API; admin coupon/campaign/regional/shop-offer UX.
+**Work:** PlanPrice region scoping; PromotionCampaign/rules/coupons; ShopContract; `resolvePrice` (Deliverable 5 §5) with persisted snapshots; quote API; coupon/campaign/regional/shop-offer management UX.
 **Security:** Deliverable 9 §2 mitigations (enumeration, eligibility server-side, unique redemptions).
 **Tests:** the resolver matrix (table-driven: contract>campaign>coupon precedence, caps, floors, region matching, new-vs-existing); concurrency (double-redemption race — follow the checkout-race flake-check pattern); tax hook stub.
 **Acceptance:** E2E (test env): admin creates sale price + regional coupon → targeted shop sees exact server price; untargeted shop does not.

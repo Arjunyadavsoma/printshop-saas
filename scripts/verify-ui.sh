@@ -59,24 +59,19 @@ agent-browser screenshot /home/z/my-project/screenshots/05-shop-register.png 2>&
 agent-browser errors 2>&1 | head -10
 agent-browser errors --clear 2>&1 | tail -1
 
-echo "=== TEST 6: admin login ==="
-agent-browser open http://127.0.0.1:3000/admin/login 2>&1 | tail -1
-sleep 3
-agent-browser screenshot /home/z/my-project/screenshots/06-admin-login.png 2>&1 | tail -1
-
-echo "=== TEST 7: shop storefront (shops/slug) ==="
+echo "=== TEST 6: shop storefront (shops/slug) ==="
 agent-browser open http://127.0.0.1:3000/shops/demo-shop 2>&1 | tail -1
 sleep 4
 agent-browser wait --load networkidle 2>&1 | tail -1
-agent-browser screenshot /home/z/my-project/screenshots/07-shop-storefront.png 2>&1 | tail -1
+agent-browser screenshot /home/z/my-project/screenshots/06-shop-storefront.png 2>&1 | tail -1
 agent-browser errors 2>&1 | head -10
 agent-browser errors --clear 2>&1 | tail -1
 
-echo "=== TEST 8: tablet viewport (768px) home ==="
+echo "=== TEST 7: tablet viewport (768px) home ==="
 agent-browser set viewport 768 1024 2>&1 | tail -1
 agent-browser open http://127.0.0.1:3000/ 2>&1 | tail -1
 sleep 3
-agent-browser screenshot /home/z/my-project/screenshots/08-home-tablet.png 2>&1 | tail -1
+agent-browser screenshot /home/z/my-project/screenshots/07-home-tablet.png 2>&1 | tail -1
 
 echo "=== DONE — killing dev server ==="
 kill $DEV_PID 2>/dev/null || true

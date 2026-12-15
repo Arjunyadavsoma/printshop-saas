@@ -47,7 +47,7 @@ function CustomerResetPasswordInner() {
   // Password strength — visual guidance only (the server enforces min 8).
   const strength = (() => {
     let score = 0;
-    if (newPassword.length >= 8) score++;
+    if (newPassword.length >= 10) score++;
     if (newPassword.length >= 12) score++;
     if (/[a-z]/.test(newPassword) && /[A-Z]/.test(newPassword)) score++;
     if (/\d/.test(newPassword)) score++;
@@ -64,8 +64,18 @@ function CustomerResetPasswordInner() {
       setError("The passwords don't match.");
       return;
     }
-    if (newPassword.length < 8) {
-      setError('Password must be at least 8 characters.');
+    // Mirrors the server policy (BE-002): 10+ chars, 2+ character classes.
+    if (newPassword.length < 10) {
+      setError('Password must be at least 10 characters.');
+      return;
+    }
+    const classes =
+      (/[a-z]/.test(newPassword) ? 1 : 0) +
+      (/[A-Z]/.test(newPassword) ? 1 : 0) +
+      (/[0-9]/.test(newPassword) ? 1 : 0) +
+      (/[^A-Za-z0-9]/.test(newPassword) ? 1 : 0);
+    if (classes < 2) {
+      setError('Password must mix letters with numbers or symbols.');
       return;
     }
 
@@ -96,8 +106,7 @@ function CustomerResetPasswordInner() {
       portal="Customer app"
       panel={{
         eyebrow: 'Customer app',
-        illustration: '/auth/login-hero.png',
-        illustrationAlt: 'A smartphone surrounded by floating documents and location pins',
+        preview: 'order-tracking',
         copyright: 'Print anything, pick it up nearby',
       }}
     >
@@ -133,7 +142,7 @@ function CustomerResetPasswordInner() {
             <PasswordField
               label="New password"
               autoComplete="new-password"
-              placeholder="At least 8 characters"
+              placeholder="At least 10 characters, with numbers or symbols"
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
               required

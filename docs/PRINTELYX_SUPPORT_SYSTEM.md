@@ -30,12 +30,9 @@ two env values in the Vercel project to publish the channels.
     honeypot rejects bots.
   - `GET  /api/v1/support/tickets?ref&token` — 20 per 5 min; **generic
     404** on any mismatch (no existence disclosure; enumeration-resistant).
-  - `GET  /api/v1/admin/support/tickets?status` — withAdminAuth.
-  - `PATCH /api/v1/admin/support/tickets/[ref]` — status + internal note,
-    audit-logged (`support.ticket.status_changed`).
-- **Admin inbox** `/admin/support` (Operations → Support Tickets): filter
-  by status, advance lifecycle, contact info + order ref visible; the
-  customer access token is never returned to admins.
+- **Backlog**: the support team triages tickets directly from the
+  `SupportTicket` backlog; status updates are audit-logged
+  (`support.ticket.status_changed`).
 - **Statuses**: open → in_progress → waiting_customer → resolved → closed.
 
 ## 3. Production deployment
@@ -47,8 +44,8 @@ deploy — same pattern as every other ensure-* table script.
 ## 4. Deliberate limitations (honest)
 
 - **No email notifications yet** — no provider is configured. The success
-  card says an operator will still see the ticket; this stays true because
-  the admin inbox reads the database directly.
+  card says the support team will still see the ticket; this stays true
+  because the team reads the ticket backlog directly from the database.
 - **No attachments** — secure attachment handling (type/size limits,
   malware scanning, private storage) is future work; the form accepts text
   only by design.
@@ -58,5 +55,4 @@ deploy — same pattern as every other ensure-* table script.
 ## 5. Verified this session [BR]
 
 Create/lookup/honeypot/validation via API; full browser form flow
-("Ticket received" card with ref + one-time code); admin page compiles and
-loads (2FA-gated live data, code-verified).
+("Ticket received" card with ref + one-time code).

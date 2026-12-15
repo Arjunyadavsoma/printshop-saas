@@ -17,7 +17,7 @@ import { CheckoutSchema } from '@/lib/subscriptions/billing/schemas';
  * Response is PENDING SEMANTICS by design (the quality bar: no
  * client-trusted activation): 201 with subscription.status 'paused' — the
  * subscription only becomes 'active' when the PROVIDER confirms (webhook /
- * simulator / admin prepaid confirm through processSubscriptionEvent).
+ * simulator / manual prepaid confirm through processSubscriptionEvent).
  * Razorpay returns { keyId, subscriptionId } for Razorpay Checkout;
  * prepaid returns manual instructions; the simulator (dev only) returns
  * the dev simulate URL.

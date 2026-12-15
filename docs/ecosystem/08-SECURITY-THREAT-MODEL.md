@@ -24,17 +24,17 @@
 
 | Threat | Vector | Mitigation (design) |
 |---|---|---|
-| Coupon enumeration | Guessing codes | High-entropy admin-generated codes; generic `COUPON_INVALID` for unknown/expired/exhausted (indistinguishable); rate limit quote endpoint 20/min/shop |
+| Coupon enumeration | Guessing codes | High-entropy generated codes; generic `COUPON_INVALID` for unknown/expired/exhausted (indistinguishable); rate limit quote endpoint 20/min/shop |
 | Coupon abuse / self-assigned discounts | Shopkeeper applies discounts not meant for them | Eligibility resolved **server-side** from shop identity + verified address + DB campaign rules; `CouponRedemption @@unique(campaign, shop)` per-shop guard; global cap via conditional-update counters; private campaigns by explicit shop allowlist |
 | Price tampering | Client submits a final amount | Client never submits amounts — quote API computes; checkout uses the **server snapshot**; provider amount must equal snapshot or checkout fails closed |
 | Shop ID manipulation | Acting on another shop's subscription | Shop resolved from the JWT server-side (existing pattern); subscription routes tenant-scoped; cross-tenant reads 404 |
 | Region spoofing | Forging location for regional offers | Region matched against the **verified shop address** (server data); client-submitted location fields never used for eligibility; GPS never used for billing |
 | Duplicate redemption | Concurrent checkouts with one coupon | Unique constraint + conditional counter updates inside the checkout transaction (same pattern as rev allocation) |
 | Payment replay / forged webhooks | Fake or replayed provider events | Raw-body signature verification (timing-safe); `SubscriptionWebhookEvent @@unique(provider, eventId)`; state-machine conditional transitions reject stale/out-of-order; **no activation from redirects or client-reported status** |
-| Subscription privilege escalation | Free shop granting itself pro features | Entitlements resolved server-side from ShopSubscription + overrides; enforcement fail-closed at chokepoints; overrides admin-only with reason + audit |
+| Subscription privilege escalation | Free shop granting itself pro features | Entitlements resolved server-side from ShopSubscription + overrides; enforcement fail-closed at chokepoints; overrides restricted to the platform team with reason + audit |
 | Entitlement bypass via devices | PrintEXE using cached entitlements after downgrade | Snapshot is advisory; every mutation/gated read re-verifies server-side; `entitlementsRev` bump forces refresh; expiry restricts features, never deletes data (so bypass attempts have low blast radius and high audit visibility) |
-| Unauthorized custom pricing | Admin-less actor setting ShopContract | Permission flag `set_shop_prices` + mandatory reason + re-auth for high-risk + before/after audit |
-| Admin account compromise | Full commercial control | Env-credential bootstrap with constant-time compare + unusable stored password; step-up re-auth on publish/refund/suspend; append-only audit; super-admin role separation (Open Decision #6) |
+| Unauthorized custom pricing | Unauthorised actor setting ShopContract | Permission flag `set_shop_prices` + mandatory reason + re-auth for high-risk + before/after audit |
+| Platform-team credential compromise | Full commercial control | Secrets hygiene + restricted access; step-up re-auth on publish/refund/suspend; append-only audit (see Open Decision #6 for the historical admin RBAC design) |
 | Refund abuse | Double refunds / refunding uncollected money | Reuse `Refund @@unique(provider, providerRefundId)`; refunds tied to paid `SubscriptionPayment`; permission + re-auth |
 | Invoice tampering | Editing issued invoices | Invoices immutable after issue (void + reissue only); snapshots drive amounts |
 | Trial abuse | Re-trialing repeatedly | Trial eligibility from subscription history (newSubscribersOnly + per-shop first-subscription record); server-computed |
@@ -46,15 +46,15 @@
 | Quote/plans/checkout | ✅ | ✅ (JWT exp) | ✅ (server-resolved) | owner (staff read) | — | — | — |
 | Device register/rotate/revoke | ✅ | ✅ | ✅ | owner (register); owner (revoke via dashboard) | — | ✅ (device-auth paths) | device-limit gate |
 | Commands | ✅/device | ✅ | ✅ | operator/owner (console tiers) | — | ✅ | — |
-| Admin commercial mutations | ✅ admin | ✅ | — | — | ✅ per-action flag (+re-auth high-risk) | — | — |
+| Commercial mutations (platform team) | ✅ platform team | ✅ | — | — | ✅ per-action flag (+re-auth high-risk) | — | — |
 | Entitlement-gated reads | ✅ | ✅ | ✅ | any | — | — | ✅ fail-closed |
 | Webhook processing | — (signature) | — | — | — | — | — | — |
 
 Least privilege throughout: staff role read-only in console (existing); staff cannot manage subscriptions (owner-only); devices never mint or manage commerce.
 
-## 4. Audit requirements (append-only from normal admin interfaces)
+## 4. Audit requirements (append-only from normal interfaces)
 
-Actions to audit (existing `AuditLog` shape, extended): device registered/revoked/rotated/disabled/stale-offline (✅ existing); printer config desired/acknowledged/failed (new); command lifecycle (✅ existing — extend to new types); plan published/archived/version-scheduled; price changed; coupon created/modified/disabled; campaign created/paused/revoked; shop offer granted (shop, reason, before, after, window); entitlement override granted/expired; subscription suspended/resumed/cancelled/extended (admin actor); refund initiated/completed; admin role/permission changes. Every commercial record carries `before/after` values in metadata (JSON, no secrets). Sensitive audit rows are never editable through any app route (no update path exists — keep it that way).
+Actions to audit (existing `AuditLog` shape, extended): device registered/revoked/rotated/disabled/stale-offline (✅ existing); printer config desired/acknowledged/failed (new); command lifecycle (✅ existing — extend to new types); plan published/archived/version-scheduled; price changed; coupon created/modified/disabled; campaign created/paused/revoked; shop offer granted (shop, reason, before, after, window); entitlement override granted/expired; subscription suspended/resumed/cancelled/extended (platform-team actor); refund initiated/completed; role/permission changes. Every commercial record carries `before/after` values in metadata (JSON, no secrets). Sensitive audit rows are never editable through any app route (no update path exists — keep it that way).
 
 ## 5. Residual risks (accepted, documented)
 

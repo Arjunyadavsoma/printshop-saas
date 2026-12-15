@@ -16,8 +16,8 @@ import { BrandMark } from '@/components/clear/brand-mark';
  *
  * This is chrome, not a shell: public routes render it below their page
  * content. It is deliberately NOT rendered by the root layout — the
- * shopkeeper portal (`/shop/*`) and admin have their own shells and must
- * not get the public footer.
+ * shopkeeper portal (`/shop/*`) and the operator console have their own
+ * shells and must not get the public footer.
  */
 
 const LINK_GROUPS: { heading: string; links: { href: string; label: string }[] }[] = [
@@ -110,7 +110,7 @@ export function SiteFooter({ className = '' }: SiteFooterProps) {
         </div>
 
         <p className="mt-10 border-t border-[var(--hairline)] pt-4 text-[13px] text-[var(--label-3)]">
-          © 2026 Printelyx · Your files are deleted 24 hours after pickup.
+          © {new Date().getFullYear()} Printelyx · Your files are deleted 24 hours after pickup.
         </p>
       </div>
     </footer>

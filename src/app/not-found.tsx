@@ -13,7 +13,7 @@ export const metadata = {
  */
 export default function NotFound() {
   const rows = [
-    { href: '/', label: 'Find a shop' },
+    { href: '/find-a-shop', label: 'Find a shop' },
     { href: '/orders', label: 'My orders' },
     { href: '/help', label: 'Help' },
   ];
@@ -41,9 +41,6 @@ export default function NotFound() {
         ))}
       </div>
 
-      <p className="mt-6 text-[14px] leading-[1.5] text-[var(--label-2)]">
-        Reference 7F3A21. Share it if you ask for help.
-      </p>
     </InfoShell>
   );
 }

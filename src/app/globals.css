@@ -5,14 +5,14 @@
 
 /* ════════════════════════════════════════════════════════════════════
    PRINTSHOP "CLEAR" DESIGN SYSTEM v3 — SKYLEARn EDITION
-   Single source of truth for all tokens (customer + shopkeeper + admin).
+   Single source of truth for all tokens (customer + shopkeeper).
    Visual language: the Skylearn design system — a friendly sky blue
    anchors the brand, sun yellow is reserved for achievement/reward
    highlights, leaf green marks success and progress, coral signals
    gentle errors. Surfaces are generous; corners are softly rounded;
    body type is Atkinson Hyperlegible (dyslexia-friendly) with Nunito
    display. Professional density preserved per role (consumer 16px+,
-   merchant/admin denser tables allowed per the role-aware hierarchy).
+   merchant denser tables allowed per the role-aware hierarchy).
    ════════════════════════════════════════════════════════════════════ */
 
 @theme inline {
@@ -125,7 +125,7 @@
   --color-kanban-fill: var(--kanban-fill);
 
   /* ── Backward-compat: map Clear tokens to legacy Square UI names ── */
-  /* Shopkeeper/admin components use these — no per-file changes needed. */
+  /* Shopkeeper components use these — no per-file changes needed. */
   --color-background: var(--ground);
   --color-foreground: var(--label);
   --color-card: var(--surface);
@@ -410,7 +410,7 @@
    utility classes (bg-card, bg-surface, text-foreground,
    text-muted-foreground, bg-brand …) and the *:focus-visible ring all
    resolve to the steel-blue + violet identity without touching the
-   consumer storefront or admin console. Cards render as WHITE content
+   consumer storefront. Cards render as WHITE content
    surfaces (--shop-surface) on the light steel ground — the canonical
    shopkeeper look — for both page vocabularies at once. The cascade
    resolves these on the wrapper, so dark-mode :root values do not leak
@@ -434,43 +434,6 @@
   --surface-elevated: #ffffff;      /* dialogs, popovers stay white */
   --sunken: #F1F5F9;                /* inset wells stay sunk */
   --fill: #F1F5F9;                  /* fill-style inputs read as wells */
-}
-
-/* ════════════════════════════════════════════════════════════════════
-   ADMIN PORTAL SURFACE SCOPE
-   Applied on the /admin console wrapper (admin/layout.tsx → AppShell).
-   The admin identity is the steel foundation + CONTROLLED violet
-   accents (P-mark, active nav, links, focus rings — per
-   PRINTELYX_DESIGN_SYSTEM.md §1). Without this scope the shared
-   Square-UI utilities (bg-brand, text-brand, bg-brand-soft, ring) would
-   resolve to the CONSUMER sky accent (#1D4ED8) — leaking the
-   marketplace voice into the control plane. Remaps the accent family to
-   violet and the neutrals/ground to the steel family (same tokens the
-   shopkeeper portal uses; the admin portal is the denser sibling).
-   Cards render as white content surfaces on the light steel ground.
-   Like .shop-surface, the cascade pins these on the wrapper so dark-mode
-   :root values do not leak into admin surfaces (portal tables are
-   light-first by design — audit A4). Never apply outside /admin.
-   ════════════════════════════════════════════════════════════════════ */
-.admin-surface {
-  /* Accent family — controlled violet */
-  --accent: var(--shop-accent);
-  --accent-press: var(--shop-accent-press);
-  --accent-tint: var(--shop-accent-soft);
-  --accent-tint-text: var(--shop-accent);
-  --on-accent: #ffffff;
-
-  /* Neutral family — steel foundation */
-  --label: var(--shop-ink);
-  --label-2: var(--shop-ink-2);
-  --label-3: var(--shop-ink-3);
-  --hairline: var(--shop-border);
-  --track: var(--shop-border);
-  --surface: var(--shop-surface);   /* cards & panels → white */
-  --surface-elevated: #ffffff;      /* dialogs, popovers stay white */
-  --sunken: #F1F5F9;                /* inset wells stay sunk */
-  --fill: #F1F5F9;                  /* fill-style inputs read as wells */
-  --ground: var(--shop-bg);         /* page ground → light steel */
 }
 
 /* ════════════════════════════════════════════════════════════════════
@@ -759,7 +722,7 @@
   /* ── Shared consumer type scale — SKYLEARn edition. Display face for
      headlines (Nunito), body face everywhere else. Sizes preserved from
      the role-aware hierarchy: consumer 16px+ body, dense metadata 14px
-     permitted on merchant/admin surfaces only. ── */
+     permitted on merchant surfaces only. ── */
   .type-hero {
     font-family: var(--font-display), "Nunito", "Quicksand", var(--font-body), system-ui, sans-serif;
     font-size: 34px;

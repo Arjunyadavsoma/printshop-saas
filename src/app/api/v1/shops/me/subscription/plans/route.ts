@@ -15,9 +15,9 @@ import { subscriptionPaymentProviders } from '@/lib/subscriptions/billing/provid
  * surface — the same audience as /offers and /invoices; QUOTING and
  * CHECKOUT stay owner-only).
  *
- * Deliberately NOT the admin route: /api/v1/admin/plans is permission-
- * gated and returns the full version history + working prices + cohort
- * counts (admin-editor data). Shopkeepers must never call it. This route
+ * Deliberately NOT a catalogue-management route: that surface is
+ * permission-gated and returns the full version history + working prices +
+ * cohort counts (editor data). Shopkeepers must never call it. This route
  * returns ONLY what a buyer needs to choose a plan:
  *
  *   - PUBLISHED plans (draft/archived plans are not sellable), ordered by

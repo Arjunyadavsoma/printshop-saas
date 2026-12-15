@@ -18,10 +18,10 @@
  *     ₹4,999/yr).
  *   - SUBSCRIPTIONS_ENABLED=true is seeded so the catalogue surface starts
  *     in the documented default state (absent also means true; seeding it
- *     makes the flag VISIBLE in Admin → Settings from day one).
+ *     makes the flag visible from day one).
  *
  * Idempotent: a plan that already exists (by key) is left untouched —
- * re-running never bumps versions, never overwrites an admin's edits and
+ * re-running never bumps versions, never overwrites manual edits and
  * never re-publishes. The seed only creates what is missing.
  *
  * SAFETY: same guards as seed.ts / console-seed.ts — refuses to run against
@@ -171,7 +171,7 @@ export async function seedSubscriptionCatalogue(db: PrismaClient): Promise<{
   for (const spec of SUBSCRIPTION_PLAN_SEED) {
     const existing = await db.plan.findUnique({ where: { key: spec.key } });
     if (existing) {
-      // Never touch an existing plan: the admin may have edited the working
+      // Never touch an existing plan: someone may have edited the working
       // copy or published further versions since — a re-run of a seed must
       // not rewrite commercial history.
       skipped.push(spec.key);
@@ -201,7 +201,7 @@ export async function seedSubscriptionCatalogue(db: PrismaClient): Promise<{
 
     // Publish as immutable version 1 with the price book attached.
     // publishedByUserId is null: the seed bootstraps the catalogue before
-    // any admin exists — the AuditLog-style provenance for seeded rows is
+    // any operator exists — the AuditLog-style provenance for seeded rows is
     // "the migration/seed", not a person.
     const version = await db.planVersion.create({
       data: {
@@ -239,8 +239,8 @@ export async function seedSubscriptionCatalogue(db: PrismaClient): Promise<{
   }
 
   // SUBSCRIPTIONS_ENABLED=true (Phase E.6): absent already means true, but
-  // seeding the row makes the flag visible + flippable in Admin → Settings
-  // from day one. Upsert so an admin's explicit 'false' survives a re-run —
+  // seeding the row makes the flag visible + flippable from day one.
+  // Upsert so an explicit 'false' survives a re-run —
   // wait, no: an explicit 'false' means the operator disabled the catalogue
   // on purpose; a demo seed re-run must NOT silently re-enable it. Only
   // create when absent.

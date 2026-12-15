@@ -10,7 +10,7 @@
 
 // ─── Auth ────────────────────────────────────────────────────────────────
 
-export type Role = 'owner' | 'operator' | 'customer' | 'admin';
+export type Role = 'owner' | 'operator' | 'customer';
 
 export interface AuthSession {
   accessToken: string;

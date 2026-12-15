@@ -7,7 +7,7 @@ import { db } from '@/lib/db';
  * One-time database initialization. Creates all tables if they don't exist.
  * Visit this URL after deploying to set up the database without SQL Editor.
  *
- * Security: requires ?key= matching SETUP_KEY or ADMIN_ACCESS_KEY env var.
+ * Security: requires ?key= matching the SETUP_KEY env var.
  */
 export async function POST(req: NextRequest): Promise<NextResponse> {
   // F-05 fix: This route is DISABLED in production. Database schema must be
@@ -20,7 +20,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
   const url = new URL(req.url);
   const providedKey = url.searchParams.get('key');
-  const expectedKey = process.env.SETUP_KEY ?? process.env.ADMIN_ACCESS_KEY ?? '';
+  const expectedKey = process.env.SETUP_KEY ?? '';
   if (!expectedKey || providedKey !== expectedKey) {
     return NextResponse.json(
       { success: false, error: { code: 'UNAUTHORIZED', message: 'Missing or invalid ?key= param.' } },

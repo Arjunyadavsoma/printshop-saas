@@ -91,17 +91,10 @@ export class AuditLogRepository extends BaseRepository<AuditLogRow> {
     }));
   }
 
-  /** List recent audit entries across ALL shops (admin only). */
-  async listRecent(limit = 50): Promise<AuditLog[]> {
-    const rows = await this.findMany({}, { limit, order: ['createdAt', 'desc'] });
-    return rows.map((r) => this.toEntry(r));
-  }
-
   /**
-   * Paged audit listing for the admin Audit Logs view (Phase D.4), with an
-   * ACTION-PREFIX filter (e.g. `admin.` matches admin.permission.denied and
-   * admin.reauth.*; `auth.` matches logins) plus the total matching count
-   * for honest pagination.
+   * Paged audit listing with an ACTION-PREFIX filter (e.g. `auth.`
+   * matches logins; `subscription.` matches billing lifecycle events) plus
+   * the total matching count for honest pagination.
    *
    * The filter shape ({ action: { startsWith } }) is Prisma syntax that the
    * in-memory adapter mirrors for provider parity. Prefix semantics are

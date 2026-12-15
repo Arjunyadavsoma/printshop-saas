@@ -116,7 +116,8 @@ are non-negotiable.
   Never accept `shopId` from the request body or query string in a
   shopkeeper route.
 - **Preserve role-based access.** `withAuth(handler, ['owner'])` for
-  shopkeeper-only routes, `withAuth(handler, ['admin'])` for admin routes,
+  shopkeeper-only routes, `withConsoleAuth(handler)` for operator-console
+  routes,
   `withOrderAccess(handler)` for customer order routes. **Defense-in-depth
   gap to close:** the 21 `/shops/me/*` routes call `withAuth` without
   `['owner']` — they accept any authenticated role. Add `['owner']`.
@@ -148,7 +149,7 @@ are non-negotiable.
 - **Business logic in `packages/core`.** Never import a concrete adapter
   (`@platform/adapters`) from business logic (`packages/core`).
 - **Routes in `src/app`.** API routes in `src/app/api/v1/*`. Page routes
-  in `src/app/{shops,orders,shop,admin}/*`.
+  in `src/app/{shops,orders,shop,console}/*`.
 - **Shared UI in `src/components/ui`** (shadcn primitives) **and
   `src/components/portal`** (PrintShop-specific shared components). Do not
   inline a `StatusBadge` or `PaymentBadge` in a page — import the shared one.

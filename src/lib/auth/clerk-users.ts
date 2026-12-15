@@ -19,10 +19,10 @@ import { repos } from '@/lib/repositories';
  *
  * Safety rules:
  * - The role is NEVER taken from Clerk. A newly created user is always
- *   `owner`; an existing user's role is never changed here — an admin
- *   stays an admin, and a Clerk account can never escalate itself.
+ *   `owner`; an existing user's role is never changed here, and a Clerk
+ *   account can never escalate itself.
  * - The created user gets a random, unusable password (same pattern as
- *   the env-var admin in the login route): password login for that row
+ *   the env-var bootstrap users): password login for that row
  *   is effectively disabled until the owner sets one via reset.
  * - Email is lowercased before lookup, matching `UserRepository`.
  */

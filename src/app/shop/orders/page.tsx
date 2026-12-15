@@ -168,8 +168,9 @@ export default function ShopOrdersPage() {
           return;
         }
         all.push(...r.data.data);
-        // The envelope reports the true total count alongside the page.
-        const pagination = (r.data as { data?: { pagination?: { total?: number } } }).data?.pagination;
+        // The envelope reports the true total count in `meta.pagination`
+        // (ok(data, { pagination }) → { success, data, meta: { pagination } }).
+        const pagination = (r.data as { meta?: { pagination?: { total?: number } } }).meta?.pagination;
         total = typeof pagination?.total === 'number' ? pagination.total : all.length;
         offset += PAGE;
         if (r.data.data.length < PAGE) break; // last page — no more rows

@@ -97,8 +97,8 @@ export function ClerkSessionSync() {
           return;
         }
         api.setAuth(inner.accessToken, inner.refreshToken ?? '', inner.role ?? 'owner', inner.email ?? '');
-        // Route by role: admins go to the platform admin portal, customers
-        // to the consumer app, shopkeepers stay on the shop dashboard.
+        // Route by role: customers go to the consumer app, shopkeepers
+        // stay on the shop dashboard.
         //
         // Google-sign-in UX fix (2026-12-05): a shopkeeper whose Google
         // account has NO shop yet (first-time Google sign-in — the exchange
@@ -107,9 +107,7 @@ export function ClerkSessionSync() {
         // already signed in), NOT to /shop/dashboard. The dashboard calls
         // GET /shops/me which 404s for a shopless owner and used to render
         // a broken "Could not load orders (404)" screen.
-        if (inner.role === 'admin') {
-          window.location.href = '/admin';
-        } else if (inner.role === 'customer') {
+        if (inner.role === 'customer') {
           window.location.href = '/';
         } else if (inner.hasShop === false) {
           window.location.href = '/shop/register?mode=finish';

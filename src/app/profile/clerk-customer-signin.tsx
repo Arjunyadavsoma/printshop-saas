@@ -60,6 +60,7 @@ export function CustomerGoogleButton({
   label?: string;
 }) {
   const { signIn } = useSignIn();
+  const { isLoaded } = useUser();
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const start = async () => {
@@ -88,6 +89,10 @@ export function CustomerGoogleButton({
       setError('Google sign-in failed. Try again.');
     }
   };
+  // isLoaded true but signIn still undefined → the SDK initialised without
+  // a usable sign-in object (e.g. its scripts were blocked). Instead of a
+  // silently-disabled button, say so and point at the email path.
+  const sdkBroken = isLoaded && !signIn;
   return (
     <>
       <button
@@ -100,6 +105,11 @@ export function CustomerGoogleButton({
         <GoogleMark />
         {starting ? 'Connecting to Google…' : label}
       </button>
+      {sdkBroken && (
+        <div role="status" className={alertClassName ?? ALERT_CLASS}>
+          Google sign-in is unavailable right now — use the email sign-in below instead.
+        </div>
+      )}
       {error && (
         <div role="alert" className={alertClassName ?? ALERT_CLASS}>
           {error}

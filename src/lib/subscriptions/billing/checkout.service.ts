@@ -22,11 +22,11 @@ import type { CheckoutProvider } from './schemas';
  *      occupying row is ended (canceled, superseded) inside the same
  *      transaction that inserts the new one. The legacy mirror is NOT
  *      touched here — the shop keeps its paid entitlements until the new
- *      subscription actually ACTIVATES (a webhook / admin confirm), so an
+ *      subscription actually ACTIVATES (a webhook / manual confirm), so an
  *      abandoned checkout can never downgrade a paying shop.
  *   3. NO CLIENT-TRUSTED ACTIVATION: the new row is created 'paused'
  *      (pre-activation). Only processSubscriptionEvent (webhook /
- *      simulator / admin confirm) can flip it to 'active'. The route
+ *      simulator / manual confirm) can flip it to 'active'. The route
  *      returns 201 with PENDING semantics.
  *   4. Idempotency: SubscriptionPayment.idempotencyKey = snapshotId+shopId
  *      (UNIQUE). A double-click checkout re-reads the existing pending

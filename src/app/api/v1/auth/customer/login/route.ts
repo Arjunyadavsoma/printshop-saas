@@ -81,7 +81,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       .then((outcome) => outcome.result);
 
     // Customer JWTs: role 'customer', shopId null — accepted only by
-    // withCustomerAuth routes, never by shopkeeper/admin routes.
+    // withCustomerAuth routes, never by shopkeeper routes.
     const access = await container.auth.issueAccessToken({
       id: customer.id,
       shopId: null,

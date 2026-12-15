@@ -60,7 +60,7 @@ Three auth schemes, each with its own header:
 
 | Scheme | Header | Used by | Resolves to |
 |---|---|---|---|
-| JWT | `Authorization: Bearer <accessToken>` | Shopkeeper web, Admin web | `Principal{userId, shopId, role}` |
+| JWT | `Authorization: Bearer <accessToken>` | Shopkeeper web | `Principal{userId, shopId, role}` |
 | Device token | `Authorization: Bearer <deviceToken>` | Print agents, PrintEXE | `AgentPrincipal{agent, shopId}` |
 | Order token | `X-Order-Token: <customerToken>` or `?t=<token>` | Customer order flow | `Order` row |
 
@@ -102,8 +102,6 @@ Rate-limited (20/min). Returns access + refresh tokens.
 { "accessToken": "...", "refreshToken": "...", "expiresIn": 900,
   "user": { "id": "...", "email": "...", "role": "owner", "shopId": "..." } }
 ```
-Admin login uses `ADMIN_EMAIL` / `ADMIN_PASSWORD` env (constant-time compare).
-
 ### POST /api/v1/auth/register
 Rate-limited (5/min). Creates User + Shop in one transaction.
 ```json
@@ -383,34 +381,6 @@ DEV ONLY. Signs real PhonePe webhook + feeds through processWebhook.
 
 ### POST /api/v1/payments/dev/paytm/simulate
 DEV ONLY. Signs real Paytm callback.
-
----
-
-## 8. Admin domain (JWT auth, role: admin)
-
-### GET /api/v1/admin/access-check?key=
-Public (constant-time key compare). Defense-in-depth for admin login page.
-
-### GET /api/v1/admin/orders?status=&shopId=&limit=&offset=
-Admin. Cross-shop order list.
-
-### GET /api/v1/admin/orders/{id}
-Admin. Full order detail + files + print jobs.
-
-### GET /api/v1/admin/shops?limit=&offset=
-Admin. All shops with aggregates.
-
-### GET /api/v1/admin/shops/{id}
-Admin. Shop detail + orders + agents.
-
-### GET /api/v1/admin/analytics?date=
-Admin. Platform-wide metrics.
-
-### GET /api/v1/admin/audit?limit=
-Admin. Recent audit log entries.
-
-### GET /api/v1/admin/metrics
-Admin. Throughput + payments + revenue + printing + agents.
 
 ---
 

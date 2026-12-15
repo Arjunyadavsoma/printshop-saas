@@ -312,9 +312,14 @@ model SubscriptionWebhookEvent {            // mirrors PaymentEvent discipline
 
 Error codes (stable, following the existing envelope): `PLAN_NOT_FOUND`, `PLAN_NOT_PUBLISHED`, `PRICE_NOT_AVAILABLE` (frequency/region), `COUPON_INVALID`, `COUPON_EXPIRED`, `COUPON_LIMIT_REACHED`, `COUPON_NOT_ELIGIBLE`, `ALREADY_SUBSCRIBED`, `SUBSCRIPTION_STATE_CONFLICT`, `PROVIDER_ERROR`, `ENTITLEMENT_REQUIRED` (existing).
 
-### 4.2 Admin API (admin JWT + permission flag; re-auth header for high-risk)
+### 4.2 Management API (platform team; re-auth header for high-risk)
 
-`/api/v1/admin/subscription/*`: plans CRUD + `publish`/`archive`/`duplicate`; coupons CRUD + `disable`; campaigns CRUD; regional-rules CRUD; `shops/[id]/offers` GET/POST (grant shop offer — reason mandatory); `subscribers` GET + `[id]/{suspend,resume,cancel,extend}`; `payments` GET; `invoices` GET; `refunds` POST; `price-history` GET; audit actions on every mutation with before/after.
+> Historical note: the `/api/v1/admin/subscription/*` management surface was
+> built as designed below and has since been REMOVED together with the admin
+> panel (see CHANGELOG). Catalogue/promotions management now runs as direct
+> platform-team operations against the database.
+
+As originally designed — plans CRUD + `publish`/`archive`/`duplicate`; coupons CRUD + `disable`; campaigns CRUD; regional-rules CRUD; `shops/[id]/offers` GET/POST (grant shop offer — reason mandatory); `subscribers` GET + `[id]/{suspend,resume,cancel,extend}`; `payments` GET; `invoices` GET; `refunds` POST; `price-history` GET; audit actions on every mutation with before/after.
 
 ### 4.3 Device API additions (device token, `withDeviceAuth`)
 

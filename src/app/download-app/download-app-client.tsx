@@ -73,7 +73,7 @@ const GITHUB_REPO = 'printshop-saas';
 const RELEASE_PAGE_URL = `https://github.com/${GITHUB_OWNER}/${GITHUB_REPO}/releases/latest`;
 
 export function DownloadAppClient() {
-  const releasePageUrl = RELEASE_PAGE_URL;
+  const releasePageUrl = RELEASE_PAGE_URL; // stable releases/latest URL (navigation, no fetch)
   // The QR code encodes the stable releases/latest URL so a phone camera
   // lands on the newest APK. It is a pre-generated static asset
   // (public/download-qr.png) — the previous api.qrserver.com image failed

@@ -133,7 +133,7 @@ export class OrderRepository extends BaseRepository<OrderRow> {
     return rows.map(toDomain);
   }
 
-  /** List ALL orders across all shops (admin only). */
+  /** List ALL orders across all shops (no tenant scope). */
   async listAll(opts: { status?: string; limit?: number; offset?: number } = {}): Promise<Order[]> {
     const filter: Record<string, unknown> = {};
     if (opts.status) filter.status = opts.status;
@@ -155,13 +155,6 @@ export class OrderRepository extends BaseRepository<OrderRow> {
   async findByTokenNumber(shopId: string, tokenNumber: string): Promise<Order | null> {
     const row = await this.findOne({ shopId, tokenNumber });
     return row ? toDomain(row) : null;
-  }
-
-  /** Count ALL orders (admin only). */
-  async countAll(status?: string): Promise<number> {
-    const filter: Record<string, unknown> = {};
-    if (status) filter.status = status;
-    return this.countWhere(filter);
   }
 
   async create(input: {

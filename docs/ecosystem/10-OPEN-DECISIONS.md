@@ -30,9 +30,9 @@ Decisions that cannot responsibly be finalized without additional evidence or bu
    Owner: engineering + provider support (test in Phase G test mode). Default: support half-yearly in the catalogue; map to monthly×6 at the provider; fall back to card/eMandate for that frequency if UPI mandates fail in testing.
 
 6. **Admin RBAC granularity.**
-   Known: today a single env-credential admin; the Master Prompt demands permission-tiered admins with high-risk re-auth.
-   Unknown: how many human admins will exist and whether role separation (commercials vs devices vs support) is organizationally real.
-   Owner: business. Default: permission flags on the admin User row + super-admin (env bootstrap); multiple named admins supported; no complex role hierarchy until a second real admin exists.
+   Known: the Master Prompt demanded permission-tiered admins with high-risk re-auth; the admin panel that implemented this has since been REMOVED from the product (see CHANGELOG), making the decision moot for the current surface.
+   Unknown: whether a permission-tiered management surface will return in another form, and whether role separation (commercials vs devices vs support) is organizationally real.
+   Owner: business. Default: platform-team operations run directly against the database; reintroduce a permission-tiered surface only when more than one operator needs distinct scopes.
 
 7. **Persistent realtime hosting.**
    Known: production Vercel runs `REALTIME_PROVIDER=memory` (no cross-instance fan-out; devices poll); the Render config's loopback emit URL is dead; the realtime mini-service exists and works on self-hosted/Caddy topologies.

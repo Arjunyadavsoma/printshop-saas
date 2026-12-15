@@ -19,9 +19,8 @@ import type {
  * Activation discipline (the quality bar: no client-trusted activation):
  * checkout creates the subscription in the 'paused' pre-activation state +
  * a SubscriptionPayment('created'). The subscription only becomes 'active'
- * when an ADMIN with billing.write + step-up confirms the money arrived
- * (POST /api/v1/admin/subscriptions/:id/confirm-payment — the same
- * lifecycle entry point as the webhooks). A UPI-intent verification path
+ * when the platform team confirms the money arrived through the same
+ * lifecycle entry point as the webhooks. A UPI-intent verification path
  * can later call the same transition with source 'webhook'.
  */
 export class PrepaidSubscriptionAdapter implements SubscriptionPaymentProvider {
@@ -41,8 +40,7 @@ export class PrepaidSubscriptionAdapter implements SubscriptionPaymentProvider {
         kind: 'prepaid',
         instructions:
           'Pay the quoted amount by UPI/bank transfer as instructed by the platform. ' +
-          'Your subscription activates when our team confirms the payment ' +
-          '(Admin → Subscriptions → Confirm payment).',
+          'Your subscription activates when our team confirms the payment.',
       },
     };
   }

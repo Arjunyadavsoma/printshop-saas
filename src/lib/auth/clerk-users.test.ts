@@ -67,13 +67,13 @@ describe('linkOrCreateClerkUser', () => {
 
   it('links an existing email account and preserves its role', async () => {
     const existing = await repos.users.create(
-      { email: 'owner@example.com', phone: '9000000000', password: 'pw123456', role: 'admin', shopId: null },
+      { email: 'owner@example.com', phone: '9000000000', password: 'pw123456', role: 'owner', shopId: null },
       container.auth,
     );
     const linked = await linkOrCreateClerkUser('user_clerk2', 'OWNER@example.com', container.auth);
     expect(linked.id).toBe(existing.id);
     expect(linked.clerkId).toBe('user_clerk2');
-    expect(linked.role).toBe('admin');
+    expect(linked.role).toBe('owner');
     // Password login still works for the linked account.
     expect(await container.auth.verifyPassword('pw123456', linked.passwordHash)).toBe(true);
   });

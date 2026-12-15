@@ -44,7 +44,7 @@ export const FAQ_ITEMS: { q: string; a: string }[] = [
   },
   {
     q: 'How can a print shop join Printelyx?',
-    a: 'Register your shop with "Explore Printelyx for shops" — a short wizard sets up your account, shop profile, services and pricing. There is no commission: customers pay you directly by UPI.',
+    a: 'Tap "I run a print shop" on the home page — a short wizard sets up your account, shop profile, services and pricing. There is no commission: customers pay you directly by UPI.',
   },
   {
     q: 'What is PrintEXE?',

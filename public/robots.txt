@@ -1,7 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /shop/
-Disallow: /admin/
 Disallow: /api/
 Disallow: /orders/
 Sitemap: /sitemap.xml

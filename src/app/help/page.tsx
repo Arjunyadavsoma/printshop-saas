@@ -185,14 +185,14 @@ export default function HelpPage() {
         />
       </div>
 
-      {/* Category nav chips */}
-      <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Help topics">
+      {/* Category nav chips — a filter-button group (no tab panels), so
+          toggle-button semantics apply, not tablist. */}
+      <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Help topics">
         {CATEGORIES.map((c) => (
           <button
             key={c.key}
             type="button"
-            role="tab"
-            aria-selected={cat === c.key}
+            aria-pressed={cat === c.key}
             onClick={() => setCat(c.key)}
             className={[
               'inline-flex min-h-[36px] items-center rounded-full px-4 text-[13px] font-semibold transition-colors',
@@ -210,7 +210,9 @@ export default function HelpPage() {
       <div className="mt-4 overflow-hidden rounded-[14px] bg-[var(--surface)]" aria-live="polite">
         {visible.length === 0 ? (
           <div className="px-4 py-8 text-center">
-            <p className="text-[15px] font-bold text-[var(--label)]">No articles matched &quot;{query.trim()}&quot;</p>
+            <p className="text-[15px] font-bold text-[var(--label)]">
+              {query.trim() === '' ? 'No articles in this category yet' : <>No articles matched &quot;{query.trim()}&quot;</>}
+            </p>
             <p className="mx-auto mt-1 max-w-[320px] text-[13px] leading-relaxed text-[var(--label-2)]">
               Try a different word, clear the search, or contact us below — we reply fast.
             </p>
@@ -233,7 +235,10 @@ export default function HelpPage() {
         <div className="border-b border-border px-4 py-4">
           <p className="text-[16px] font-semibold text-[var(--label)]">Still need help?</p>
           <p className="mt-0.5 text-[15px] leading-[1.5] text-[var(--label-2)]">
-            Real people, Indian hours. Email us and we usually reply within one working day.
+            Real people, Indian hours.{' '}
+            {hasSupportEmail()
+              ? 'Email us and we usually reply within one working day.'
+              : 'Reach us on WhatsApp and we usually reply within one working day.'}
           </p>
         </div>
         {hasSupportEmail() && (

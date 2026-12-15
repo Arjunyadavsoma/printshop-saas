@@ -22,7 +22,7 @@
  * ── Honesty bars ────────────────────────────────────────────────────────
  *   - Activation is NEVER trusted from the client: after checkout the page
  *     shows "processing" and POLLS the status endpoint until the provider
- *     event (webhook / simulator / admin confirm) lands — up to 2 minutes.
+ *     event (webhook / simulator / manual confirm) lands — up to 2 minutes.
  *   - Invalid coupons surface the server's own (enumeration-safe) message.
  *   - Empty states are real (no invoices = "no invoices", not fake rows).
  *   - A provider that is not configured is not offered.

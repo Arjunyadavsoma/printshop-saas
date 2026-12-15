@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Send, Search, CheckCircle2, Loader2 } from 'lucide-react';
 
 /**
@@ -63,6 +63,15 @@ export function SupportTicketPanel() {
   const [result, setResult] = useState<SubmitResult | null>(null);
 
   const [lookup, setLookup] = useState({ ref: '', token: '' });
+
+  // Prefill the status-lookup reference from ?ref=… — the ticket submit
+  // response's statusUrl points back here with that param, so returning
+  // users don't have to re-type it.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const ref = new URLSearchParams(window.location.search).get('ref');
+    if (ref) setLookup((l) => (l.ref ? l : { ...l, ref }));
+  }, []);
   const [looking, setLooking] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [ticket, setTicket] = useState<LookupResult | null>(null);
@@ -132,8 +141,8 @@ export function SupportTicketPanel() {
           </p>
         </div>
         <p className="mt-3 text-[14px] text-[var(--label-2)]">
-          We reply by email. If email delivery is not configured on this deployment yet, an
-          operator will still see and work your ticket from the admin inbox.
+          We reply by email. If email delivery is not configured on this deployment yet, our
+          support team will review and work on your ticket.
         </p>
       </div>
     );
@@ -141,7 +150,7 @@ export function SupportTicketPanel() {
 
   return (
     <div className="space-y-6">
-      <form onSubmit={submit} className="space-y-3" noValidate>
+      <form onSubmit={submit} className="space-y-3">
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="block">
             <span className="mb-1 block text-[13px] font-semibold text-[var(--label-2)]">Name</span>

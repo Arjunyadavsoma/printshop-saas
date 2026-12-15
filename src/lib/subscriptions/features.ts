@@ -7,9 +7,9 @@
  * roadmap's Phase E calls it a REGISTRY: feature keys are load-bearing API
  * contract (the 4 enforced chokepoints match on 'analytics'/'multi_device'/…)
  * and enforcement semantics (boolean vs numeric quota) are code behavior, not
- * admin-editable data. A table would let a stray INSERT invent a feature
+ * editable data. A table would let a stray INSERT invent a feature
  * nothing enforces — the registry keeps the set closed and type-checked.
- * Admins grant FROM this registry (plan editor checkboxes + quota inputs);
+ * Plan editors grant FROM this registry (checkboxes + quota inputs);
  * they cannot extend it. Adding a feature = a code change here + the
  * enforcement chokepoint (Phase H pattern).
  *
@@ -46,7 +46,7 @@ export type FeatureKind = 'boolean' | 'numeric';
 export interface FeatureDefinition {
   /** Registry key — the exact string stored in entitlementsJson. */
   key: BooleanFeatureKey | QuotaKey;
-  /** Human label for the admin plan editor. */
+  /** Human label for the plan editor. */
   label: string;
   /** What granting it does, for tooltips. */
   description: string;

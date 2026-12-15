@@ -56,8 +56,8 @@ export const GET = withAuth(async (req: NextRequest, _ctx, principal) => {
   }
 
   // Region: the shop's VERIFIED state, uppercased (the v1 regionCode
-  // convention — admins seed PlanPrice/coupon/campaign regionCode the same
-  // way). No state on file → null = default-region pricing only.
+  // convention — seeded PlanPrice/coupon/campaign regionCode follows the
+  // same rule). No state on file → null = default-region pricing only.
   const regionCode = shop.state?.trim() ? shop.state.trim().toUpperCase() : null;
 
   // Prior-subscription derivation (Phase-G seam): a shop on a non-free tier

@@ -112,22 +112,6 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       throw refreshFailureToAppError(outcome.reason);
     }
 
-    // ── Admin refresh refusal (2FA enforcement) ──────────────────────
-    // Admins authenticate ONLY through the dedicated two-step flow and
-    // hold a revocable, HTTP-only cookie session — never a long-lived
-    // refresh chain. Any legacy admin refresh token (minted by the removed
-    // password-only env-admin login branch) stops working here, so a
-    // stolen refresh token cannot outlive the 2FA cutover.
-    const claims = await auth.verifyAccessToken(outcome.access);
-    if (claims?.role === 'admin') {
-      if (usedCookie) clearRefreshCookie(new NextResponse());
-      throw new AppError(
-        'Refresh token is invalid, expired, or already used',
-        'DEVICE_REFRESH_INVALID',
-        401,
-      );
-    }
-
     const res = ok({ accessToken: outcome.access, refreshToken: outcome.refresh });
     // BE-001: rotation ALWAYS (re-)establishes the HttpOnly cookie —
     // including body-path rotations, which migrates legacy localStorage

@@ -58,6 +58,7 @@ interface OrderRow {
   tokenNumber?: string | null;
   status:
     | 'awaiting_payment'
+    | 'payment_submitted'
     | 'paid'
     | 'printing'
     | 'ready'
@@ -74,7 +75,7 @@ interface OrderRow {
 type PayStatus = 'pending' | 'verified' | 'failed' | 'refunded';
 
 function paymentStatus(o: OrderRow): PayStatus {
-  if (o.status === 'awaiting_payment') return 'pending';
+  if (o.status === 'awaiting_payment' || o.status === 'payment_submitted') return 'pending';
   if (o.status === 'cancelled') return 'failed';
   if (o.status === 'refunded') return 'refunded';
   return 'verified';

@@ -462,8 +462,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 {bootstrap?.shop.name ?? 'PRINTELYX'} · Operator Console
               </span>
               <span className="flex items-center gap-3">
-                <span>Preview environment</span>
-                <span className="px-num">v1.0</span>
+                <span>PRINTELYX · v1.0</span>
               </span>
             </div>
           </footer>

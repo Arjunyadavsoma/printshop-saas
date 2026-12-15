@@ -3,9 +3,9 @@
  *
  * Previously only the IP rate limit stood between a credential stuffer
  * and the password check — and stuffing across IPs (the exact scenario
- * the audit flags) was completely unimpeded: admin rows have
- * failedLoginCount/lockedUntil, but the shop + customer login paths had
- * nothing. This module adds the per-ACCOUNT counter both paths share:
+ * the audit flags) was completely unimpeded: neither the shop nor the
+ * customer login paths had per-account lockout state. This module adds
+ * the per-ACCOUNT counter both paths share:
  *
  *   - every failed login for an account increments a sliding-window
  *     counter (container cache — Upstash in production, so the counter is

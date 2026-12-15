@@ -1287,7 +1287,6 @@ export default function TrackOrderPage() {
               <QrCode className="size-3.5" aria-hidden="true" />
               Scan to reopen this order on another device
             </p>
-            { }
             <img
               src={qrDataUrl}
               alt={`QR code linking to order ${orderNumber}`}

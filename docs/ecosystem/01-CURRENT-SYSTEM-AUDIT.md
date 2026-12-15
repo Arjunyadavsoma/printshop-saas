@@ -11,7 +11,7 @@
 - **Local clone:** `/home/z/my-project`, branch `main` @ `1eaddf7` ("docs(homepage): record push result in implementation report"), working tree clean (one untracked research artifact), in sync with `origin/main`.
 - **Stack (VERIFIED, `package.json`):** Next.js 16 (App Router), React 19, TypeScript 5, Prisma 6.11 + `@prisma/adapter-pg`, PostgreSQL (Supabase prod — `schema.prisma` datasource `postgresql` with an explicit warning that committing `sqlite` took down production once, commit `f963026`), Tailwind 4 + shadcn/ui, Zustand, TanStack Query, socket.io 4.8, zod 4, Clerk 7, Upstash Redis, z-ai-web-dev-sdk (dev tooling). Monorepo: `packages/{core,adapters,utils}` — the "load-bearing wall" (`docs/ARCHITECTURE.md`): business logic imports only `@platform/core/interfaces`.
 - **Branches:** ~80 remote branches (feature/phase history); tags `companion-v7…v12`.
-- **App surface (VERIFIED):** 158 API route files under `src/app/api`; pages: `/` (marketing homepage), `/console` (operator workspace), `/shop/*` (shopkeeper portal, 15+ pages), `/admin/*` (platform admin), `/find-a-shop`, `/s/[slug]` (shop storefront), `/o/[token]` (order tracking), `/track`, `/onboarding`, `/auth`, `/sso-callback`, legal pages.
+- **App surface (VERIFIED):** 158 API route files under `src/app/api`; pages: `/` (marketing homepage), `/console` (operator workspace), `/shop/*` (shopkeeper portal, 15+ pages), `/find-a-shop`, `/s/[slug]` (shop storefront), `/o/[token]` (order tracking), `/track`, `/onboarding`, `/auth`, `/sso-callback`, legal pages. (A platform-admin `/admin/*` surface also existed at audit time; it has since been removed from the product.)
 - **Android:** `android-app/` is a **Capacitor 6 consumer companion** (camera, UPI intent, secure storage, local notifications wrapping the web consumer app) — **not** a shopkeeper app. Built by `build-android.yml` on pushes touching `android-app/**`.
 
 ### 1.2 PrintEXE (Windows companion — audited remotely at `main` @ `54b4f30`)
@@ -23,7 +23,7 @@
 
 ## 2. Authentication architecture (SaaS) — VERIFIED
 
-- **`POST /api/v1/auth/login`:** zod-validated, 20/min/IP rate limit; env-var admin path (constant-time compare, admin row auto-created with random unusable password) and normal path (PBKDF2-SHA256 600k iterations). Returns `{accessToken, refreshToken, expiresIn, user}` in the body — Bearer headers, no cookies.
+- **`POST /api/v1/auth/login`:** zod-validated, 20/min/IP rate limit; normal path (PBKDF2-SHA256 600k iterations). Returns `{accessToken, refreshToken, expiresIn, user}` in the body — Bearer headers, no cookies.
 - **JWT:** hand-rolled HS256 (Web Crypto) in `src/lib/auth/jwt-auth.adapter.ts`; access TTL 900 s, refresh TTL 30 days with `jti`; secrets boot-fatal if missing/dev-default.
 - **Refresh rotation:** `RefreshToken` table + `DbRefreshTokenStore` (atomic winner-take-all consume: `rotated|replayed|expired|unknown`) — the serverless fix for the 2026-12-01 incident (RC1) where the per-instance memory cache rejected valid rotations. Logout revokes the jti; daily cron sweeps expired rows.
 - **Device auth (separate space):** 256-bit CSPRNG token; server stores `v2:` + HMAC-SHA256(`DEVICE_TOKEN_PEPPER`, token) (legacy unsalted format still honored until all rows rotate); `withDeviceAuth` resolves agent by hash, honors `prevTokenHash` for a 10-minute **read-only** rotation grace (`TOKEN_OVERLAP_READ_ONLY` for mutating paths), rejects disabled devices (`DEVICE_DISABLED`), unknown tokens → indistinguishable 401 `DEVICE_TOKEN_INVALID` (no enumeration oracle), 150 req/min per-agent rate limit, presence refresh on every call.
@@ -61,20 +61,19 @@ Lease-based claiming on `PrintJob` (status queued→dispatched→printing→comp
 
 - Five adapters behind `PaymentAdapter` (`createPaymentIntent`, `verifyPayment`, `handleWebhook`, `refund` — **no subscription methods**): PhonePe v1/v2, Paytm, Razorpay, UPI deep-link (zero-onboarding, manual verification), ToroPay (external UPI payment-link platform; platform-global env credentials — tenancy inconsistency; not activatable via the shopkeeper UI schema).
 - **Hardened core:** raw-body-signature verification (timing-safe), `PaymentEvent @@unique(provider,eventId)` idempotency inside the transition transaction, amount+tenant checks, `WebhookInbox` for callbacks beating checkout persistence (404-retry strategy), stale-attempt reconciliation cron (*/10 via GitHub Actions), refunds with `Refund @@unique(provider,providerRefundId)`, Gmail evidence reconciliation (AEM-encrypted refresh tokens), payment state machine (`src/lib/payments/payment-state-machine.ts`).
-- **Zero platform revenue model:** admin analytics hardcodes `platformRevenuePaise: 0`; money flows shopkeeper-direct.
+- **Zero platform revenue model:** platform analytics hardcodes `platformRevenuePaise: 0`; money flows shopkeeper-direct.
 
 ## 9. Subscription reality — VERIFIED (the gap this initiative fills)
 
 - `Subscription` Prisma model: **orphaned** (zero call sites repo-wide).
 - Live state: `Shop.subscriptionTier` ('free'|'starter'|'pro'|'enterprise') + `subscriptionExpiresAt`; `entitlements.ts` maps tiers → features (`analytics`, `reports`, `multi_device`, `delivery_tracking`, `advanced_pricing`), fail-closed, with 7-day grace; enforced at exactly 4 chokepoints (shops/me/analytics, shops/me/reports/daily, companion/shop-snapshot analytics gate, device-count at register/pair).
-- `/shop/billing`: read-only (tier, expiry, "Monthly fee — Not published", honest empty invoice list). `/admin/shops` shows tier read-only; **all 6 admin routes are GET-only**; no route accepts tier mutations; `PATCH /shops/me` and console settings whitelists exclude it.
+- `/shop/billing`: read-only (tier, expiry, "Monthly fee — Not published", honest empty invoice list). No route accepts tier mutations; `PATCH /shops/me` and console settings whitelists exclude it.
 - `register` plants `subscriptionExpiresAt = now+30d` with tier 'free' (inert marker — latent trap if free-tier semantics change).
 - No recurring rails, no invoices, no coupons, no proration, no dunning, no checkout for plans.
 
-## 10. Admin & console — VERIFIED
+## 10. Console — VERIFIED
 
-- Admin: 3-layer auth (route `withAuth(['admin'])` + login obscurity gate + env-credential bootstrap); read-only analytics (platform totals, shop breakdown, service health, operations counters), orders, shops, audit. Client-side gate in `src/app/admin/layout.tsx`.
-- Console (`/console`): single-page workspace, 12 views, `withConsoleAuth` (JWT → user → shop scope required → role tier staff<operator<owner; per-user rate limits 240/60 per min; previously unauthenticated fixed-demo-shop — remediated Phase 2 P0). 14 route files: bootstrap, orders+actions (server-side state machine), queue, jobs (retry/hold/release/cancel — `outcome_unknown` retry refused), devices (rename/enable/disable + 4-command allowlist), commands history, printers, pricing (owner-gated transactional full-replace), reports (IST daily), audit, notifications, account, customers, settings.
+- Console (`/console`): single-page workspace, 12 views, `withConsoleAuth` (JWT → user → shop scope required → role tier staff<operator<owner; per-user rate limits 240/60 per min; previously unauthenticated fixed-demo-shop — remediated Phase 2 P0). 14 route files: bootstrap, orders+actions (server-side state machine), queue, jobs (retry/hold/release/cancel — `outcome_unknown` retry refused), devices (rename/enable/disable + 4-command allowlist), commands history, printers, pricing (owner-gated transactional full-replace), reports (IST daily), audit, notifications, account, customers, settings. (A platform-admin console also existed at audit time; it has since been removed from the product.)
 
 ## 11. Shopkeeper dashboard — VERIFIED
 
@@ -113,8 +112,7 @@ Lease-based claiming on `PrintJob` (status queued→dispatched→printing→comp
 7. **Presence threshold drift** (15/30/45/90 s) across five files.
 8. **Two sync cursor generations** both live.
 9. **Orphaned `Subscription` model** + tier-column duplication (schema drift risk).
-10. **`admin/access-check` uses non-constant-time `Buffer.equals`** contrary to its comment (defense-in-depth layer only).
-11. **Register 30-day expiry marker** — inert trap under current free semantics.
+10. **Register 30-day expiry marker** — inert trap under current free semantics.
 
 ## 15. Reusable components inventory (what implementation Stage 2 builds on)
 
@@ -122,10 +120,10 @@ Lease-based claiming on `PrintJob` (status queued→dispatched→printing→comp
 - Payment webhook discipline (PaymentEvent/WebhookInbox/applyPaymentTransition) — the subscription webhook handler should follow the same pattern.
 - `entitlements.ts` fail-closed gate — extend, don't replace (call sites already stable).
 - Adapter seam (`packages/adapters`) + registry — add a `SubscriptionPaymentProvider` interface next to `PaymentAdapter`.
-- `withAuth`/`withDeviceAuth`/`withConsoleAuth` wrappers + rate-limit primitives — reuse for all new admin/subscription routes.
+- `withAuth`/`withDeviceAuth`/`withConsoleAuth` wrappers + rate-limit primitives — reuse for all new subscription routes.
 - AuditLog pattern (and its append-only discipline) — extend with subscription audit actions.
 - SyncEvent outbox — reuse for subscription-state fan-out to devices (`shop.updated` kind already exists).
-- Square-UI AppShell + admin/console table patterns — extend with commercial sections.
+- Square-UI AppShell + console table patterns — extend with commercial sections.
 - CI templates: real-Postgres tier + flake checks — reuse for subscription billing race tests.
 
 ## 16. Missing components (what does not exist at all)

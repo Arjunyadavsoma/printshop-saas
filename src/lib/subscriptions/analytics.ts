@@ -5,10 +5,10 @@ import type { CouponRow } from './promotions.repository';
 
 /**
  * Subscription analytics service (Phase J.1) — REAL-ROWS-ONLY metric
- * derivations for the admin analytics surface
- * (GET /api/v1/admin/analytics/subscriptions, permission `analytics.read`).
+ * derivations for the subscription analytics report
+ * (computeSubscriptionAnalytics).
  *
- * ── THE CONTRACT (docs/ecosystem/05-ADMIN-UX-SPEC §2 + §3) ───────────────
+ * ── THE CONTRACT ─────────────────────────────────────────────────────
  *   1. ZERO FABRICATED DATA. Every number is derived from persisted rows
  *      (ShopSubscription / SubscriptionPayment / Coupon / CouponRedemption
  *      / PriceQuoteSnapshot / AuditLog). When the input rows do not exist,
@@ -225,8 +225,8 @@ export async function computeSubscriptionAnalytics(
   //                hold subscriber slots right now).
   //   byStatus   : ALL rows grouped by status — the honest full
   //                distribution including paused (pre-activation
-  //                checkouts) and terminal canceled/expired, so the admin
-  //                sees churn residue too.
+  //                checkouts) and terminal canceled/expired, so churn
+  //                residue is visible too.
   //   trialing   : occupying rows with status='trialing'.
   const byPlanMap = new Map<string, number>();
   for (const s of occupying) byPlanMap.set(s.planKey, (byPlanMap.get(s.planKey) ?? 0) + 1);

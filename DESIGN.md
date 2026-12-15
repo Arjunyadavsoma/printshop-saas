@@ -107,7 +107,7 @@ components:
 
 The shopkeeper console is a calm operating counter in steel and paper: one deep steel-blue surface (the sidebar) carries the brand and the wayfinding; everything the shopkeeper works in — orders, payments, printers — happens on white surfaces laid on a soft grey ground. Blue-violet is reserved for interaction: it marks the active destination, the primary action, the focus ring, and nothing else. [user-pinned direction, implemented as the --shop-* token set]
 
-This system governs the shopkeeper portal only — every route under /shop/* including login and register. The customer storefront and admin console use the consumer Clear system and its own tokens; shopkeeper work never restyles them, and consumer blue (#2563EB) never appears on shopkeeper surfaces. [user-pinned scope]
+This system governs the shopkeeper portal only — every route under /shop/* including login and register. The customer storefront uses the consumer Clear system and its own tokens; shopkeeper work never restyles it, and consumer blue (#2563EB) never appears on shopkeeper surfaces. [user-pinned scope]
 
 Density is a feature, not a compromise: 36px navigation rows, compact tables, a 64px topbar. The premium enterprise feel comes from precision — one shell, consistent tokens, tabular numerals, real data — not from decoration or generous empty margins. [user-pinned: premium enterprise]
 
@@ -235,7 +235,7 @@ Real zeros with honest one-line explanations (for example, the "open for orders"
 - **Don't** use consumer blue (#2563EB), Clear accent tokens, or any color outside the --shop-* set on shopkeeper surfaces.
 - **Don't** fill content surfaces with steel or violet; white is where data lives.
 - **Don't** convey status by color alone; every pill carries its label.
-- **Don't** restyle the customer storefront or admin console from shopkeeper work.
+- **Don't** restyle the customer storefront from shopkeeper work.
 - **Don't** remove functionality on mobile to simplify layout.
 - **Don't** stretch a mobile layout to desktop — the desktop console is the primary experience.
 
@@ -245,4 +245,4 @@ Real zeros with honest one-line explanations (for example, the "open for orders"
 - Shell: `src/components/clear/shop-shell.tsx` (ShopSidebar, ShopTopBar, ShopBottomTabBar; single-mount contract).
 - Status language: `src/components/clear/status-pill.tsx`, payment badges, order status labels in `src/app/shop/**`.
 - Canonical written spec: `docs/PRINTELYX-SHOPKEEPER-VISUAL-IDENTITY.md` (note: its section 2 hex table predates the Feature 6.7 palette tune; the values in globals.css are normative).
-- Consumer and admin surfaces use the separate Clear system (`docs/PRINTELYX-CONSUMER-DESIGN-SYSTEM.md`) — out of scope here.
+- Consumer surfaces use the separate Clear system (`docs/PRINTELYX-CONSUMER-DESIGN-SYSTEM.md`) — out of scope here.

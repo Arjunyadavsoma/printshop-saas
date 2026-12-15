@@ -90,7 +90,7 @@ export interface Shop {
    * P0-1 (Premium UI plan): true for test/diagnostic tenants. Test shops
    * never appear on public discovery surfaces (directory, nearby, /s/
    * landing, sitemap) regardless of isActive — the guard lives in the
-   * repository layer. Admin sees and can toggle the flag.
+   * repository layer. The platform team can toggle the flag.
    */
   isTest?: boolean;
   /** Whether the shop is currently accepting new orders (toggle on dashboard). */

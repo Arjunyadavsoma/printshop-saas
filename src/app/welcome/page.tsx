@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
  * Full-screen coral splash with balloon SVGs, wordmark + tagline, and a
  * bottom spinner. Once stored auth resolves it waits out a minimum splash
  * time (1.2 s) plus the exit animation (380 ms) and routes by role:
- *   admin → /admin · customer → / · owner/staff → /shop/dashboard
+ *   customer → / · owner/staff → /shop/dashboard
  *   guest already onboarded → / · brand-new visitor → /onboarding
  *
  * No buttons, no API — the routing decision is made purely from stored
@@ -43,8 +43,7 @@ export default function WelcomePage() {
 
     let target = '/';
     if (hasToken && role) {
-      if (role === 'admin') target = '/admin';
-      else if (role === 'customer') target = '/';
+      if (role === 'customer') target = '/';
       else if (role === 'owner' || role === 'staff') target = '/shop/dashboard';
       else target = '/';
     } else {

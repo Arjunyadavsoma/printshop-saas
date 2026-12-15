@@ -7,8 +7,8 @@ export function cn(...inputs: ClassValue[]) {
 
 /**
  * Truncate a string to `n` chars, appending an ellipsis.
- * Default length is 8 chars — the existing admin pages used 8 (with one
- * outlier at 10). Consolidated here so every caller agrees.
+ * Default length is 8 chars (with one historic outlier at 10).
+ * Consolidated here so every caller agrees.
  */
 export function truncate(input: string, n = 8): string {
   const s = String(input ?? "");

@@ -5,7 +5,7 @@ import type {
 } from './promotions.repository';
 
 /**
- * Admin-API serializers for the Phase-F promotions surface. Paise pass
+ * Serializers for the Phase-F promotions surface. Paise pass
  * through verbatim (never formatted, never floated); JSON eligibility
  * columns are parsed defensively (corrupt storage surfaces as null = all,
  * never as a 500); Date fields ride as ISO strings.

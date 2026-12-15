@@ -56,7 +56,7 @@ export interface RefreshTokenStore {
    *   'unknown'  — no row: never issued, revoked, or consumed earlier.
    */
   consume(jti: string): Promise<RefreshConsumeOutcome>;
-  /** Revoke (logout / admin kill). Idempotent. */
+  /** Revoke (logout / manual kill). Idempotent. */
   revoke(jti: string): Promise<void>;
   /**
    * Revoke EVERY live refresh token for a user (password reset / password

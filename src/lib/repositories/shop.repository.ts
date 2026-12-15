@@ -179,7 +179,7 @@ export class ShopRepository extends BaseRepository<ShopRow> {
   }
 
   /**
-   * Batch fetch shops by id (ARCH-004 fix — admin orders list was doing
+   * Batch fetch shops by id (ARCH-004 fix — a flat orders list was doing
    * N+1 sequential findById calls to enrich each order row with its shop
    * name; this does a single WHERE id IN (...) query + returns a Map
    * for easy per-order lookup).
@@ -271,7 +271,8 @@ export class ShopRepository extends BaseRepository<ShopRow> {
     });
   }
 
-  /** List ALL shops (admin only). Includes inactive. */
+  /** List ALL shops including inactive ones (unscoped — not for public
+   *  surfaces). */
   async listAll(limit = 100, offset = 0): Promise<Shop[]> {
     const rows = await this.findMany(
       {},

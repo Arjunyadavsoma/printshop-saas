@@ -66,7 +66,7 @@ bash scripts/pg-migrate-prod.sh
 ```bash
 # Only if NODE_ENV != production:
 curl -X POST http://localhost:3000/api/v1/dev/seed
-# Creates: 3 demo shops + admin@printshop.demo user.
+# Creates: 3 demo shops + demo shop owners.
 # In production (NODE_ENV=production), this route returns 404.
 ```
 
@@ -126,7 +126,7 @@ Click **Deploy**. Vercel runs:
 BASE_URL=https://your-app.vercel.app bash scripts/smoke-test.sh
 ```
 
-The smoke test checks: health, ready, dev routes blocked, shops list, auth login, shopkeeper orders, admin shops.
+The smoke test checks: health, ready, dev routes blocked, shops list, auth login, shopkeeper orders.
 
 ---
 

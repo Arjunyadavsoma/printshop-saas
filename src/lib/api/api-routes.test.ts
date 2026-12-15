@@ -259,11 +259,11 @@ describe('db-health endpoint auth — src/app/api/v1/db-health/route.ts', () => 
   });
 
   it('returns 200 + a health report when the caller supplies the correct Bearer token', async () => {
-    process.env.ADMIN_ACCESS_KEY = 'test-admin-key';
+    process.env.SETUP_KEY = 'test-setup-key';
     // F-04 fix: auth is now via Bearer header (not ?key= query string)
     const req = new NextRequest(
       'http://localhost:3000/api/v1/db-health',
-      { headers: { authorization: 'Bearer test-admin-key' } },
+      { headers: { authorization: 'Bearer test-setup-key' } },
     );
     const res = await dbHealthGet(req);
     expect(res.status).toBe(200);

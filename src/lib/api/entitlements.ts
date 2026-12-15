@@ -19,7 +19,7 @@ import {
  *   active     — subscription is current, all plan features available
  *   grace      — subscription expired but within 7-day grace period, features still work
  *   expired    — grace period elapsed, downgraded to free
- *   suspended  — manually suspended by admin, all non-free features blocked
+ *   suspended  — manually suspended, all non-free features blocked
  *   canceled   — subscription canceled, downgraded to free
  *
  * Plans (legacy map — the fallback; the Phase-E catalogue is the primary

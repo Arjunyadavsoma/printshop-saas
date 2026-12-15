@@ -11,19 +11,18 @@ import { AuthPanelPreview, type AuthPreviewKind } from '@/components/auth/auth-p
  * Printelyx unified auth UI kit — v2.
  *
  * ONE component family for every authentication surface (customer,
- * shopkeeper, admin). Presentation only — every interactive screen wires
+ * shopkeeper). Presentation only — every interactive screen wires
  * these components to the EXISTING API clients, no new auth backend.
  *
  * The shell is themed per portal via `tone`:
  *   consumer — Sky Deep #1D4ED8 (customer app)
  *   shop     — Violet #5B4BC4 (shopkeeper portal)
- *   admin    — Steel #334E68 + violet P mark (admin console)
  *
  * Layout: mobile centered column with a compact brand header; desktop
  * (≥1024px) split screen — form pane left, brand panel right.
  */
 
-export type AuthTone = 'consumer' | 'shop' | 'admin';
+export type AuthTone = 'consumer' | 'shop';
 
 /* ── Brand panel configuration ─────────────────────────────────────── */
 
@@ -35,9 +34,9 @@ export interface AuthPanelHighlight {
 export interface AuthPanelConfig {
   /** Small uppercase label under the wordmark (e.g. "For print shops"). */
   eyebrow: string;
-  /** Panel headline (shop / admin panels). */
+  /** Panel headline (shop panels). */
   headline?: string;
-  /** Highlight rows under the headline (shop / admin panels). */
+  /** Highlight rows under the headline (shop panels). */
   highlights?: AuthPanelHighlight[];
   /** Sprint 3 (plan §5.6): render a REAL product surface (HTML mock from
    *  the live class vocabulary) instead of an AI-3D illustration PNG —
@@ -65,7 +64,7 @@ function BrandPanel({ config }: { config: AuthPanelConfig }) {
         <div className="au-panel-mid">
           {/* Identity v2: a panel may pair the 3D illustration with compact
               highlights below it (shopkeeper pages) — consumer panels keep
-              the illustration alone, admin keeps headline + rows.
+              the illustration alone.
               Sprint 3 (plan §5.6 "real over rendered"): the `preview` HTML
               mock of the actual product surface REPLACES the AI-3D PNG —
               zero image payload, no pop-in, always on-brand. */}
@@ -116,10 +115,10 @@ interface AuthShellProps {
   wide?: boolean;
   /** Wide centered column on mobile (register wizard). */
   colWide?: boolean;
-  /** Under-card back link (admin screens). */
+  /** Under-card back link. */
   backHref?: string;
   backLabel?: string;
-  /** Content pinned to the bottom of the form pane (admin audit line). */
+  /** Content pinned to the bottom of the form pane. */
   bottom?: ReactNode;
 }
 
@@ -627,11 +626,17 @@ export function AuthLegalLinks({ className }: { className?: string }) {
  * types. Plain Indian English per the design system voice.
  */
 export function AuthPasswordChecklist({ password }: { password: string }) {
+  // Mirrors the server policy (src/lib/auth/password-policy.ts, BE-002):
+  // at least 10 characters and at least two character classes. Keeping the
+  // client list in sync prevents the "passes client, fails server" trap.
+  const classes =
+    (/[a-z]/.test(password) ? 1 : 0) +
+    (/[A-Z]/.test(password) ? 1 : 0) +
+    (/[0-9]/.test(password) ? 1 : 0) +
+    (/[^A-Za-z0-9]/.test(password) ? 1 : 0);
   const checks: Array<{ label: string; met: boolean }> = [
-    { label: 'At least 8 characters', met: password.length >= 8 },
-    { label: 'An uppercase and a lowercase letter', met: /[A-Z]/.test(password) && /[a-z]/.test(password) },
-    { label: 'A number', met: /[0-9]/.test(password) },
-    { label: 'A symbol (like @ or !)', met: /[^a-zA-Z0-9]/.test(password) },
+    { label: 'At least 10 characters', met: password.length >= 10 },
+    { label: 'Two of: uppercase, lowercase, numbers, symbols', met: classes >= 2 },
   ];
   return (
     <ul className="au-pass-rules" aria-label="Password requirements">

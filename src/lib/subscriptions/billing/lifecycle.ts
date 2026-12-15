@@ -3,8 +3,8 @@
  *
  * ── One entry point, every source ──────────────────────────────────────
  * `processSubscriptionEvent` is the ONLY way a subscription's billing
- * state ever changes. The Razorpay webhook route, the DEV simulator route,
- * the admin prepaid-confirm route and the reconciliation cron all funnel
+ * state ever changes. The Razorpay webhook route, the DEV simulator route
+ * and the reconciliation cron all funnel
  * through it — so what the simulator tests is exactly what production
  * runs (no client-trusted activation, anywhere).
  *
@@ -101,7 +101,6 @@ export type SubscriptionLifecycleEvent =
 export type SubscriptionEventSource =
   | 'webhook'
   | 'simulator'
-  | 'admin'
   | 'reconciliation';
 
 export type SubscriptionStatus =
@@ -149,14 +148,14 @@ export interface SubscriptionEventInput {
   /** ShopSubscription.provider value of the subscription's provider. */
   provider: string;
   /** Dedup key (webhook: provider event id; simulator: deterministic;
-   *  admin: `admin:<paymentId>`; reconciliation: `recon:<...>`). */
+   *  reconciliation: `recon:<...>`). */
   eventId: string;
   eventType: SubscriptionLifecycleEvent;
   /** OUR ShopSubscription id. */
   subscriptionId: string;
   /** Charged amount in paise — REQUIRED for webhook charged events
    *  (fail-closed amount match); null defers to the subscription's own
-   *  amount (admin confirm / reconciliation — see header). */
+   *  amount (reconciliation — see header). */
   amountPaise: number | null;
   providerPaymentId?: string | null;
   providerInvoiceId?: string | null;
@@ -181,7 +180,7 @@ export interface SubscriptionEventResult {
 // ── The entry point ──────────────────────────────────────────────────────
 
 /**
- * Process ONE provider/simulator/admin event: dedup-wall insert + guarded
+ * Process ONE provider/simulator/reconciliation event: dedup-wall insert + guarded
  * transition + payment/invoice writes + legacy mirror + audit — all in a
  * single database transaction (the PaymentEvent discipline; see header).
  */
@@ -217,7 +216,7 @@ export async function processSubscriptionEvent(
         provider: input.provider,
         eventId: input.eventId,
         eventType: input.eventType,
-        signatureValid: true, // the CALLER verified (webhook route) or is trusted (admin/dev)
+        signatureValid: true, // the CALLER verified (webhook route) or is trusted (dev)
         processedAt: null,
         processingError: null,
         payloadJson: JSON.stringify(
@@ -300,7 +299,7 @@ export async function processSubscriptionEvent(
           );
         }
         if (amountPaise === null) {
-          // Admin confirm / reconciliation: the amount of record IS the
+          // Reconciliation: the amount of record IS the
           // subscription's own snapshot amount (the mandate contract).
           amountPaise = sub.amountPaise;
         }
@@ -942,7 +941,7 @@ export async function reconcileProviderSubscriptions(
 
 // ── Serialization (routes) ───────────────────────────────────────────────
 
-/** The wire shape of a subscription for the shopkeeper/admin surfaces. */
+/** The wire shape of a subscription for the shopkeeper surfaces. */
 export function serializeSubscription(
   sub: ShopSubscriptionRow,
   paymentCounts?: { total: number; captured: number },

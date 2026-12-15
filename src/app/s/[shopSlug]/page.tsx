@@ -1,5 +1,4 @@
 import { notFound } from 'next/navigation';
-import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import {
   shopOpenStatus,
@@ -342,14 +341,16 @@ function formatHhMm12h(value: string): string {
   return `${h12}:${m[2]} ${period}`;
 }
 
-/** Render the opening hours JSON or fallback string as a one-line summary. */
-function formatOpeningHours(hours: unknown): string {
+/** Render the opening hours JSON as a one-line summary.
+ * UI-022: unknown/unparseable hours return null (the Hours row is omitted
+ * rather than showing an invented value). */
+function formatOpeningHours(hours: unknown): string | null {
   if (typeof hours === 'string' && hours.trim().length > 0) return hours;
   if (hours && typeof hours === 'object') {
     // Common shape: { mon: "9:00-21:00", ... } or { ranges: [...] }.
     const obj = hours as Record<string, unknown>;
-    if (typeof obj.summary === 'string') return obj.summary;
-    if (typeof obj.text === 'string') return obj.text;
+    if (typeof obj.summary === 'string' && obj.summary.trim()) return obj.summary;
+    if (typeof obj.text === 'string' && obj.text.trim()) return obj.text;
     if (Array.isArray(obj.ranges) && obj.ranges.length > 0) {
       return obj.ranges.map((r) =>
         typeof r === 'string' ? r : `${(r as { day?: string }).day ?? ''} ${(r as { hours?: string }).hours ?? ''}`.trim(),
@@ -358,5 +359,5 @@ function formatOpeningHours(hours: unknown): string {
     const entries = Object.entries(obj).filter(([, v]) => typeof v === 'string');
     if (entries.length > 0) return entries.map(([k, v]) => `${k} ${v}`).join(', ');
   }
-  return 'Mon–Sat 9:00–21:00, Sun closed';
+  return null;
 }

@@ -159,7 +159,7 @@ export class SubscriptionBillingRepository extends BaseRepository<ShopSubscripti
     return (await this.countWhere({ priceSnapshotId })) > 0;
   }
 
-  /** Admin list: newest first, bounded. */
+  /** Platform-wide list: newest first, bounded. */
   async listAll(limit = 200): Promise<ShopSubscriptionRow[]> {
     return this.findMany({}, { order: ['createdAt', 'desc'], limit });
   }
@@ -320,7 +320,7 @@ export class SubscriptionBillingRepository extends BaseRepository<ShopSubscripti
     await this.adapter.update('subscriptionPayment', { id }, patch as unknown as Record<string, unknown>);
   }
 
-  /** Count payments per status for a subscription (admin list). */
+  /** Count payments per status for a subscription (list views). */
   async countPaymentsBySubscription(subscriptionId: string): Promise<{
     total: number;
     captured: number;

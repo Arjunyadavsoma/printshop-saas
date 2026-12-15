@@ -34,13 +34,20 @@ export default function CustomerForgotPasswordPage() {
     setError(null);
     setSubmitting(true);
     try {
-      // The endpoint always returns 200 (anti-enumeration). We don't need
-      // to branch on the response — the success UI is shown unconditionally.
-      await fetch('/api/v1/auth/customer/forgot-password', {
+      // The endpoint always returns 200 (anti-enumeration) for 4xx-class
+      // outcomes, so the success UI is shown unconditionally for those.
+      // Transport/server (5xx) failures are NOT a "sent" state — show the
+      // error banner instead so a broken backend can't masquerade as
+      // "check your inbox".
+      const res = await fetch('/api/v1/auth/customer/forgot-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email }),
       });
+      if (res.status >= 500) {
+        setError('We could not process the request right now. Please try again in a moment.');
+        return;
+      }
       setSubmitted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error — please try again.');
@@ -55,8 +62,7 @@ export default function CustomerForgotPasswordPage() {
       portal="Customer app"
       panel={{
         eyebrow: 'Customer app',
-        illustration: '/auth/login-hero.png',
-        illustrationAlt: 'A smartphone surrounded by floating documents and location pins',
+        preview: 'order-tracking',
         copyright: 'Print anything, pick it up nearby',
       }}
     >
@@ -79,7 +85,7 @@ export default function CustomerForgotPasswordPage() {
           </Link>
         </div>
       ) : (
-        <form onSubmit={submit} className="au-form" noValidate={false}>
+        <form onSubmit={submit} className="au-form" >
           {error && <AuthBanner kind="error">{error}</AuthBanner>}
 
           <AuthTextField

@@ -11,7 +11,7 @@
 3. **Adapter pattern is sacred:** `packages/core` imports interfaces only — never `@platform/adapters`.
 4. **Money is integer paise.** No floats. `formatINRFromPaise` from `@platform/utils`.
 5. **Multi-tenant isolation:** every query filters by `shopId` from the JWT.
-6. **Auth layers:** `withAuth(['owner'])` for shopkeeper routes, `withAuth(['admin'])` for admin, `withOrderAccess` for customer order routes.
+6. **Auth layers:** `withAuth(['owner'])` for shopkeeper routes, `withConsoleAuth` for operator-console routes, `withOrderAccess` for customer order routes.
 7. **No mock data in production paths.** No hardcoded dashboard stats. No fake payment success.
 8. **Verify before claiming done:** `npx tsc --noEmit` + `bun run lint` + `bunx vitest run` + agent-browser screenshot of every changed route.
 9. **Never fabricate results.** If a check didn't run, say so.

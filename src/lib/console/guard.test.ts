@@ -29,7 +29,7 @@ import { withConsoleAuth, TIER_STAFF, TIER_OPERATOR, TIER_OWNER } from '@/lib/co
  *   - invalid/garbage token → 401
  *   - valid token but user deleted → 401
  *   - stale shop scope (JWT shopId ≠ current membership) → 401
- *   - authenticated user with NO shop (admin/global) → 403
+ *   - authenticated user with NO shop → 403
  *   - role below the route's tier → 403
  *   - valid owner/operator/staff on permitted tiers → 200 + correct principal
  */
@@ -44,7 +44,6 @@ let operatorToken: string;
 let staffId: string;
 let staffToken: string;
 let shopId: string;
-let adminNoShopToken: string;
 let customerToken: string;
 
 beforeEach(async () => {
@@ -97,13 +96,6 @@ beforeEach(async () => {
   const staff = await mkUser('staff@guard.test', 'staff');
   staffId = staff.id;
   staffToken = (await auth.issueAccessToken({ id: staff.id, shopId, role: 'staff' })).token;
-
-  // Platform admin with NO shop scope — must be refused (403), not 500.
-  const admin = await repos.users.create(
-    { email: 'admin@guard.test', phone: '5550000000', password: 'Passw0rd!', role: 'admin' as never, shopId: null },
-    auth,
-  );
-  adminNoShopToken = (await auth.issueAccessToken({ id: admin.id, shopId: null, role: 'admin' })).token;
 
   // A customer-role token (customer tokens never carry a shop scope).
   customerToken = (await auth.issueAccessToken({ id: 'cust-1', shopId: null, role: 'customer' })).token;
@@ -159,13 +151,6 @@ describe('withConsoleAuth — authentication', () => {
     // token always fails the user lookup — it can never reach a handler.
     const res = await echo(req(customerToken), { params: Promise.resolve({}) } as never);
     expect([401, 403]).toContain(res.status);
-  });
-
-  it('rejects an admin with no shop scope (403, not 500)', async () => {
-    const res = await echo(req(adminNoShopToken), { params: Promise.resolve({}) } as never);
-    expect(res.status).toBe(403);
-    const body = await res.json();
-    expect(body.code).toBe('FORBIDDEN');
   });
 });
 

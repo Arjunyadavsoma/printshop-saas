@@ -39,19 +39,6 @@ const DEFAULT_ROUTE_LABELS: Record<string, string> = {
   '/shop/devices': 'Devices',
   '/shop/reports': 'Reports',
   '/shop/settings': 'Settings',
-  '/admin': 'Overview',
-  '/admin/analytics': 'Analytics',
-  '/admin/analytics/subscriptions': 'Subscription Analytics',
-  '/admin/audit': 'Audit Logs',
-  '/admin/fleet': 'Devices & Printers',
-  '/admin/monitoring': 'Monitoring',
-  '/admin/orders': 'Orders',
-  '/admin/plans': 'Plans',
-  '/admin/promotions': 'Promotions',
-  '/admin/settings': 'Settings',
-  '/admin/shops': 'Shops',
-  '/admin/subscriptions': 'Subscribers',
-  '/admin/users': 'Users & Roles',
 };
 
 function deriveTitle(pathname: string): string {

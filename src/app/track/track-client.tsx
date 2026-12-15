@@ -14,7 +14,7 @@ import { AppCard, ChevronRow, IconTile } from '@/components/clear/app-ui';
  *
  * Defect-11 fix (Feature 6): the copy always claimed "or your order
  * number", but the handler only accepted /o/<token> URLs and 32+ hex
- * tokens — a pasted 4-digit order number was rejected with "That does
+ * tokens — a pasted short order number was rejected with "That does
  * not look like a valid tracking link." Now:
  *
  *   - Tracking link (https://…/o/<token>) → navigate directly.
@@ -95,7 +95,7 @@ export function TrackPageClient() {
     const bareToken = extractOrderToken(trimmed);
     if (bareToken) { router.push(`/o/${bareToken}`); return; }
 
-    setError('That does not look like a tracking link or order number. Paste the link from your receipt, or type your 4-digit order number.');
+    setError('That does not look like a tracking link or order number. Paste the link from your receipt, or type your 3–6 digit order number.');
   };
 
   return (

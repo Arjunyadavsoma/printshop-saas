@@ -13,14 +13,13 @@ import { Store, Mail, UserPlus, ArrowRight, ShieldCheck } from 'lucide-react';
 interface LoginResponse {
   accessToken?: string;
   refreshToken?: string;
-  user?: { id: string; email: string; role: 'owner' | 'staff' | 'admin'; shopId: string | null };
+  user?: { id: string; email: string; role: 'owner' | 'operator' | 'staff'; shopId: string | null };
 }
 
 const DEMO_ACCOUNTS: { email: string; label: string }[] = process.env.NODE_ENV === 'production' ? [] : [
   { email: 'owner@quickprint.demo', label: 'QuickPrint Demo Shop' },
   { email: 'owner@copycenter.demo', label: 'CopyCenter' },
   { email: 'owner@prinithub.demo', label: 'PrintHub Express' },
-  { email: 'admin@printshop.demo', label: 'Platform Admin' },
 ];
 
 /**
@@ -28,7 +27,7 @@ const DEMO_ACCOUNTS: { email: string; label: string }[] = process.env.NODE_ENV =
  *
  * v2: renders the platform's UNIFIED auth system (AuthShell, tone=shop)
  * — the same shell, inputs, buttons and split layout as the customer
- * and admin auth pages. The shopkeeper identity is kept through the
+ * auth pages. The shopkeeper identity is kept through the
  * violet accent (#5B4BC4) and the shopkeeper brand panel.
  *
  * Logic is unchanged: Google (real Clerk OAuth when configured, else an
@@ -69,12 +68,9 @@ export default function ShopLoginPage() {
       const emailVal = inner.user?.email ?? email;
       api.setAuth(accessToken, refreshToken, role, emailVal);
 
-      // Route by role: admins go to the platform admin portal; owners stay here.
-      if (role === 'admin') {
-        window.location.href = '/admin';
-      } else {
-        window.location.href = '/shop/dashboard';
-      }
+      // Role-aware landing: owner + staff use the shop portal; an
+      // operator's sanctioned surface is the console.
+      window.location.href = role === 'operator' ? '/console' : '/shop/dashboard';
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Network error');
     } finally {
@@ -241,9 +237,6 @@ export default function ShopLoginPage() {
       <div className="au-footer">
         Customer?{' '}
         <Link href="/" className="au-link">Open the customer app</Link>
-        {/* P0-9: the public "Platform admin? Admin login" entry point is
-            removed — admin access is via the unlisted /admin route only.
-            Public pages never advertise the admin entry. */}
         <AuthLegalLinks className="au-legal-footer" />
       </div>
     </AuthShell>

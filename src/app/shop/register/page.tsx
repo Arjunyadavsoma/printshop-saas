@@ -696,7 +696,7 @@ export default function ShopRegisterPage() {
                   <label htmlFor="slug" className="au-label">Shop URL slug</label>
                   <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
                     <code style={{ display: 'inline-flex', alignItems: 'center', flex: 'none', borderRadius: 'var(--au-r-input)', background: 'var(--au-input-bg)', padding: '0 12px', font: '500 12px ui-monospace, SFMono-Regular, Menlo, monospace', color: 'var(--au-ink-3)' }}>
-                      /shops/
+                      /s/
                     </code>
                     <div className="au-input-wrap" style={{ flex: 1 }}>
                       <input
@@ -741,7 +741,7 @@ export default function ShopRegisterPage() {
                   )}
                   {state.business.slug && slugStatus !== 'invalid' && (
                     <span className="au-hint" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                      Preview: /shops/{state.business.slug}
+                      Preview: /s/{state.business.slug}
                     </span>
                   )}
                 </div>
@@ -972,7 +972,7 @@ export default function ShopRegisterPage() {
               </ReviewBlock>
               <ReviewBlock title="Business">
                 <ReviewRow label="Shop name" value={state.business.shopName} />
-                <ReviewRow label="URL" value={`/shops/${state.business.slug}`} />
+                <ReviewRow label="URL" value={`/s/${state.business.slug}`} />
                 <ReviewRow label="UPI ID" value={state.business.upiId} />
                 {state.business.address && <ReviewRow label="Address" value={state.business.address} />}
                 {state.business.city && <ReviewRow label="City" value={state.business.city} />}

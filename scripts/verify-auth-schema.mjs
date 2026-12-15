@@ -7,27 +7,19 @@
  *
  * WHY THIS EXISTS: on Dec 4–5 the production deploys looked green while
  * every login returned 500 INTERNAL_ERROR — the shipped Prisma client
- * SELECTs User.isAdmin / User.adminPermissions / User.isSuperAdmin, but
+ * did not match the database schema, and
  * the schema-sync steps (prisma migrate deploy on the empty
  * _prisma_migrations chain; prisma db push refusing on the
  * Order.[shopId, customerToken] drift) failed silently on every build.
  * "Build succeeded" must never again mean "auth is broken in production".
  *
  * What is checked (the minimum for login + session refresh + logout +
- * admin MFA + support ticketing + the consumer identity space):
- *   1. User."isAdmin", User."adminPermissions", User."isSuperAdmin" columns
- *      — queried by EVERY login (SELECT of all model columns) and by
- *        withAuth on every authenticated request.
- *   2. The "RefreshToken" table — written by every successful login
+ * support ticketing + the consumer identity space):
+ *   1. The "RefreshToken" table — written by every successful login
  *      (issueRefreshToken) and consumed by /auth/refresh rotation.
- *   3. The four admin-auth tables — AdminMfa, AdminBackupCode,
- *      AdminAuthChallenge, AdminSession — required by the admin login
- *      pipeline (TOTP enrollment/verification, backup-code redemption,
- *      challenge tracking, server-side session revocation). Without them
- *      every admin login 500s (Prisma P2021).
- *   4. The "SupportTicket" table — written by every /contact submission
+ *   2. The "SupportTicket" table — written by every /contact submission
  *      and read by the status-check endpoint.
- *   5. (2026-12-12 recovery) CustomerAccount."passwordHash" + the
+ *   3. (2026-12-12 recovery) CustomerAccount."passwordHash" + the
  *      "CustomerAccount" and "CustomerResetToken" tables — the consumer
  *      email+password and forgot/reset paths. The 3b0537f deployment
  *      shipped AUTH-1 with CustomerResetToken silently missing: the
@@ -88,19 +80,7 @@ try {
 }
 
 try {
-  // 1. The three Phase-D admin-permission columns on "User".
-  const columns = await client.query(`
-    SELECT column_name
-    FROM information_schema.columns
-    WHERE table_schema = 'public' AND table_name = 'User'
-      AND column_name IN ('isAdmin', 'adminPermissions', 'isSuperAdmin')
-  `);
-  const present = new Set(columns.rows.map((r) => r.column_name));
-  for (const col of ['isAdmin', 'adminPermissions', 'isSuperAdmin']) {
-    if (!present.has(col)) missing.push(`User."${col}"`);
-  }
-
-  // 1b. CustomerAccount.passwordHash (2026-12-12 recovery): the customer
+  // 1. CustomerAccount.passwordHash (2026-12-12 recovery): the customer
   //     email+password sign-in path SELECTs/UPDATEs this column on every
   //     login and password reset — migration 20261207180000 had no ensure
   //     coverage; this gate now proves the column exists.
@@ -113,9 +93,9 @@ try {
   const custPresent = new Set(custColumns.rows.map((r) => r.column_name));
   if (!custPresent.has('passwordHash')) missing.push('CustomerAccount."passwordHash"');
 
-  // 2. The RefreshToken rotation table + the four admin-auth tables +
-  //    SupportTicket — all required by the login + admin MFA + support
-  //    submission paths. A missing table means Prisma P2021 at runtime.
+  // 2. The RefreshToken rotation table + SupportTicket — all required by
+  //    the login + support submission paths. A missing table means Prisma
+  //    P2021 at runtime.
   //    CustomerAccount backs the consumer identity space (email+password and
   //    Google/Clerk sign-in); CustomerResetToken backs the customer
   //    forgot/reset flow (AUTH-1) — its absence made the production
@@ -126,7 +106,6 @@ try {
     FROM information_schema.tables
     WHERE table_schema = 'public' AND table_name IN (
       'RefreshToken',
-      'AdminMfa', 'AdminBackupCode', 'AdminAuthChallenge', 'AdminSession',
       'SupportTicket',
       'CustomerAccount', 'CustomerResetToken'
     )
@@ -134,7 +113,6 @@ try {
   const presentTables = new Set(tables.rows.map((r) => r.table_name));
   for (const t of [
     'RefreshToken',
-    'AdminMfa', 'AdminBackupCode', 'AdminAuthChallenge', 'AdminSession',
     'SupportTicket',
     'CustomerAccount', 'CustomerResetToken',
   ]) {
@@ -162,5 +140,5 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-console.log('  ✓ verify-auth-schema: auth-path schema verified (User admin columns + CustomerAccount.passwordHash + RefreshToken + AdminMfa/BackupCode/AuthChallenge/Session + SupportTicket + CustomerAccount + CustomerResetToken)');
+console.log('  ✓ verify-auth-schema: auth-path schema verified (CustomerAccount.passwordHash + RefreshToken + SupportTicket + CustomerAccount + CustomerResetToken)');
 process.exit(0);

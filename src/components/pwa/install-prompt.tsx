@@ -17,8 +17,8 @@ import { onPromptAvailable, getDeferredPrompt, type BeforeInstallPromptEvent } f
  *  2. The customer has completed at least one order on this device — the
  *     confirmation step sets `printelyx.completedOrder = 1`. The moment of
  *     proven value, not the moment of arrival.
- *  3. The current path is a CUSTOMER surface (never /shop, /admin or /auth
- *     chrome) and the banner was not dismissed in the last 7 days.
+ *  3. The current path is a CUSTOMER surface (never /shop, /console or
+ *     /auth chrome) and the banner was not dismissed in the last 7 days.
  *  4. Not already installed (appinstalled clears the deferred prompt).
  *
  * The click calls the captured event's own `.prompt()` — the browser's
@@ -45,8 +45,8 @@ export function InstallPrompt() {
   useEffect(() => {
     if (!promptEvent) return;
 
-    // Customer surfaces only — portal/admin/auth never nag about install.
-    const isCustomerSurface = !/^\/(shop|admin|auth|sso-callback|dev|console)/.test(pathname);
+    // Customer surfaces only — portal/auth never nag about install.
+    const isCustomerSurface = !/^\/(shop|auth|sso-callback|dev|console)/.test(pathname);
     if (!isCustomerSurface) return;
 
     // Timed after the FIRST SUCCESSFUL ORDER, not the first visit.

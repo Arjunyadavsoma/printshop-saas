@@ -25,7 +25,7 @@ import type { SubscriptionLifecycleEvent } from '@/lib/subscriptions/billing/lif
  *      skips it (200).
  *   4. Map the provider event to a lifecycle transition and run
  *      processSubscriptionEvent — the SAME guarded state machine the
- *      simulator and admin paths use:
+ *      simulator and reconciliation paths use:
  *        subscription.charged         → charged   (amount MUST match)
  *        subscription.payment.failed  → payment.failed
  *        subscription.pending         → payment.failed (retry window open)

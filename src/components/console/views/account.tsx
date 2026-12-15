@@ -221,8 +221,8 @@ export function AccountView() {
           <p className="px-card-inset flex items-start gap-3 p-4 text-[12px] leading-5 text-[var(--px-ink-3)]">
             <ShieldCheck className="mt-0.5 size-4 flex-none text-[var(--px-ink-4)]" aria-hidden="true" />
             <span>
-              Password changes and device sign-out are managed by the platform security settings.
-              This preview console does not expose them.
+              Password changes and device sign-out are managed in the shop portal's
+              security settings (Shop → Settings → Security).
             </span>
           </p>
         </div>

@@ -19,8 +19,8 @@ import { BrandMark } from '@/components/clear/brand-mark';
  *
  * This is chrome, not a shell: public routes render it above their page
  * content. It is deliberately NOT rendered by the root layout — the
- * shopkeeper portal (`/shop/*`) and admin have their own shells and must
- * not get the public header.
+ * shopkeeper portal (`/shop/*`) and the operator console have their own
+ * shells and must not get the public header.
  *
  * Optional `onBack` renders a back chevron before the logo (pages that
  * used to render their own AppBar, e.g. order tracking); optional

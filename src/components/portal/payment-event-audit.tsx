@@ -80,13 +80,13 @@ export function PaymentEventAudit() {
       if (searchRef.current) params.set('q', searchRef.current);
       if (eventTypeFilter) params.set('eventType', eventTypeFilter);
       if (providerFilter) params.set('provider', providerFilter);
-      const res = await api.request<{ data?: PaymentEventRow[]; pagination?: { total: number } }>(
+      const res = await api.request<{ data?: PaymentEventRow[]; meta?: { pagination?: { total: number } } }>(
         'GET',
         `/api/v1/shops/me/payment-events?${params}`,
       );
       if (res.status === 200 && res.data?.data) {
         setEvents(res.data.data);
-        setTotal(res.data.pagination?.total ?? res.data.data.length);
+        setTotal(res.data.meta?.pagination?.total ?? res.data.data.length);
       } else if (res.status === 401) {
         setError('Session expired. Please log in again.');
       } else {

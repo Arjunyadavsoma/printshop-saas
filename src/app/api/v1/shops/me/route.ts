@@ -247,8 +247,8 @@ export const PATCH = withAuth(async (req, _ctx, principal) => {
     });
 
     // Phase B.2: if this patch touched subscription state (today the PATCH
-    // schema has no such fields — but admin-driven flows and the Phase-D/E
-    // console will), fan out a subscription.updated sync event so every
+    // schema has no such fields — but subscription-driving flows and the
+    // Phase-D/E console will), fan out a subscription.updated sync event so every
     // connected device re-renders its subscription block immediately.
     if ('subscriptionTier' in patch || 'subscriptionExpiresAt' in patch) {
       try {

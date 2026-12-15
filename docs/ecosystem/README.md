@@ -10,7 +10,7 @@
 
 ---
 
-## Document index (the 11 required deliverables)
+## Document index (the deliverables)
 
 | # | Deliverable | File |
 |---|---|---|
@@ -19,12 +19,11 @@
 | 3 | Industry research comparison | [`02-INDUSTRY-RESEARCH.md`](02-INDUSTRY-RESEARCH.md) |
 | 4 | Device architecture | [`03-DEVICE-ARCHITECTURE.md`](03-DEVICE-ARCHITECTURE.md) |
 | 5 | Subscription architecture | [`04-SUBSCRIPTION-ARCHITECTURE.md`](04-SUBSCRIPTION-ARCHITECTURE.md) |
-| 6 | Administrator UX specification | [`05-ADMIN-UX-SPEC.md`](05-ADMIN-UX-SPEC.md) |
-| 7 | Shopkeeper UX specification | [`06-SHOPKEEPER-UX-SPEC.md`](06-SHOPKEEPER-UX-SPEC.md) |
-| 8 | Database and API design | [`07-DATABASE-API-DESIGN.md`](07-DATABASE-API-DESIGN.md) |
-| 9 | Security threat model | [`08-SECURITY-THREAT-MODEL.md`](08-SECURITY-THREAT-MODEL.md) |
-| 10 | Implementation roadmap | [`09-IMPLEMENTATION-ROADMAP.md`](09-IMPLEMENTATION-ROADMAP.md) |
-| 11 | Open decisions | [`10-OPEN-DECISIONS.md`](10-OPEN-DECISIONS.md) |
+| 6 | Shopkeeper UX specification | [`06-SHOPKEEPER-UX-SPEC.md`](06-SHOPKEEPER-UX-SPEC.md) |
+| 7 | Database and API design | [`07-DATABASE-API-DESIGN.md`](07-DATABASE-API-DESIGN.md) |
+| 8 | Security threat model | [`08-SECURITY-THREAT-MODEL.md`](08-SECURITY-THREAT-MODEL.md) |
+| 9 | Implementation roadmap | [`09-IMPLEMENTATION-ROADMAP.md`](09-IMPLEMENTATION-ROADMAP.md) |
+| 10 | Open decisions | [`10-OPEN-DECISIONS.md`](10-OPEN-DECISIONS.md) |
 
 Supporting evidence: `research/billing-platforms-research.md` (25+ official billing docs fetched & verified) · existing in-repo source-level device research at `docs/device-linking/OPEN-SOURCE-RESEARCH.md` (MeshCentral, Syncthing, CUPS, NATS JetStream, Tailscale, RustDesk — studied at actual source level with commit SHAs) · `docs/DEVICE-AUTH-INCIDENT-2026-12-01.md` · `docs/device-linking/ADR-001-DEVICE-IDENTITY.md`.
 

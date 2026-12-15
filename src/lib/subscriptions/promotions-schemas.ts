@@ -3,7 +3,7 @@ import { BILLING_PERIODS, PlanKeySchema } from './plan-schemas';
 
 /**
  * Shared zod schemas for the Phase-F pricing & promotions surface — the
- * admin routes (coupons / campaigns / contracts) and the shopkeeper quote
+ * coupon / campaign / contract routes and the shopkeeper quote
  * route validate the SAME shapes through this module, mirroring how
  * plan-schemas.ts serves the Phase-E plan routes.
  *
@@ -25,7 +25,7 @@ export const COUPON_CODE_MIN_LENGTH = 6;
 
 /**
  * Normalize a coupon code the way it is STORED and LOOKED UP: trim +
- * uppercase. Every read path (resolver, admin lookup) and every write path
+ * uppercase. Every read path (resolver, lookup) and every write path
  * (create) applies this, so 'save20' and 'SAVE20' are the same coupon and
  * can never both exist.
  */
@@ -33,7 +33,7 @@ export function normalizeCouponCode(raw: string): string {
   return raw.trim().toUpperCase();
 }
 
-/** Coupon code: high-entropy admin-generated, uppercase alphanumeric + - _ */
+/** Coupon code: high-entropy generated, uppercase alphanumeric + - _ */
 export const CouponCodeSchema = z
   .string()
   .trim()
@@ -98,7 +98,7 @@ const PlanKeysSchema = z.array(PlanKeySchema).min(1).max(50);
 /** Billing-period eligibility list. */
 const PeriodsSchema = z.enum(BILLING_PERIODS).array().min(1).max(4);
 
-/** POST /admin/coupons body. */
+/** Coupon create body. */
 export const CreateCouponSchema = z
   .object({
     code: CouponCodeSchema,
@@ -133,7 +133,7 @@ export const CreateCouponSchema = z
   });
 
 /**
- * PATCH /admin/coupons/:id body — every field optional (status flips +
+ * Coupon patch body — every field optional (status flips +
  * in-place edits within the rules). Edits that would rewrite redemption
  * HISTORY (redemptionsCount) are not accepted; the counter is owned by the
  * redemption transaction and the expiry sweep.
@@ -185,14 +185,14 @@ export const PatchCouponSchema = z
 
 // ── Campaigns ────────────────────────────────────────────────────────────
 
-/** POST /admin/campaigns body (auto_discount campaigns carry the discount). */
+/** Campaign create body (auto_discount campaigns carry the discount). */
 export const CreateCampaignSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     description: z.string().trim().max(500).nullable().optional(),
     // Phase F builds the auto_discount editor; coupon_campaign campaigns are
-    // created implicitly by linking coupons (campaignId) — the admin may
-    // still create one here for grouping/marketing metadata.
+    // created implicitly by linking coupons (campaignId) — a grouping
+    // campaign may still be created here for grouping/marketing metadata.
     type: z.enum(['auto_discount', 'coupon_campaign']).default('auto_discount'),
     status: z.enum(['draft', 'active', 'paused']).optional(),
     priority: z.number().int().min(0).max(10_000).default(100),
@@ -236,7 +236,7 @@ export const CreateCampaignSchema = z
   });
 
 /**
- * PATCH /admin/campaigns/:id body — status flips + editable metadata.
+ * Campaign patch body — status flips + editable metadata.
  * Status machine (enforced in the repository):
  *   draft  → active | paused        (activate is high-risk: step-up)
  *   active → paused                 (instant kill — the rollback switch)
@@ -272,7 +272,7 @@ export const PatchCampaignSchema = z
 
 // ── Shop contracts ───────────────────────────────────────────────────────
 
-/** POST /admin/contracts body — the shop-specific price (step-up gated). */
+/** Contract create body — the shop-specific price. */
 export const CreateContractSchema = z
   .object({
     shopId: z.string().min(1),
@@ -284,7 +284,7 @@ export const CreateContractSchema = z
   })
   .strict();
 
-/** PATCH /admin/contracts/:id body — end a contract (or adjust its window). */
+/** Contract patch body — end a contract (or adjust its window). */
 export const PatchContractSchema = z
   .object({
     status: z.enum(['ended']),
