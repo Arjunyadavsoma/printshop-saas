@@ -29,7 +29,7 @@
     },
     {
       "path": "/api/v1/cron/gmail-sync",
-      "schedule": "*/30 * * * *"
+      "schedule": "0 5 * * *"
     }
   ],
   "headers": [
