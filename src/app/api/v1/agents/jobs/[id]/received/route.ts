@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { withDeviceAuth } from '@/lib/api/with-auth';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
-import { NotFoundError, ValidationError } from '@platform/core/errors';
+import { NotFoundError, ValidationError, AppError } from '@platform/core/errors';
 import { markDeliveryReceived } from '@/lib/services/delivery-coordinator';
 import { getContainer } from '@/lib/container';
 import { shopChannel } from '@platform/core/interfaces';
@@ -68,8 +68,28 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
       throw new NotFoundError('Job not found in your shop.');
     }
 
-    // Don't allow receipt for terminal jobs
-    if (job.status === 'completed' || job.status === 'failed') {
+    // ── CL-035: ownership check ── the receipt schedules the ORIGINAL's
+    // deletion — only the device that OWNS the delivery may file it. A
+    // job claimed by ANOTHER device cannot be receipted here.
+    if (
+      (job.agentId && job.agentId !== agent.id) ||
+      (job.claimedByAgentId && job.claimedByAgentId !== agent.id)
+    ) {
+      throw new AppError(
+        'JOB_NOT_OWNER: job is claimed by another device — only the claiming device can file its delivery receipt.',
+        'JOB_NOT_OWNER',
+        409,
+      );
+    }
+
+    // Don't allow receipt for terminal jobs (CL-035: covers ALL terminal
+    // spellings, not just completed/failed — printed + cancelled included).
+    if (
+      job.status === 'completed' ||
+      job.status === 'printed' ||
+      job.status === 'failed' ||
+      job.status === 'cancelled'
+    ) {
       return ok({
         jobId,
         received: true,
@@ -109,8 +129,15 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
     //  (a) server hash known + agent checksum differs → record
     //      errorCode='checksum-mismatch' on the delivery attempt (the print
     //      already happened physically — this surfaces backend divergence);
-    //  (b) no server hash → trust-on-first-use: the agent's reported
-    //      checksum becomes the stored hash (documented in KNOWN_LIMITATIONS).
+    //      CL-035: the mismatch now also PARKS the job 'uncertain' for
+    //      operator review and permanently BLOCKS cloud cleanup — the
+    //      received bytes are suspect, so the cloud original is the only
+    //      known-good copy and must not be deleted.
+    //  (b) no server hash → CL-035 removed the trust-on-first-use write
+    //      that made a device-reported checksum the file's authoritative
+    //      sha256. The reported value lives ONLY on the delivery-attempt
+    //      row (audit trail); printFile.sha256 stays null until the server
+    //      can compute the hash itself.
     let checksumError: string | null = null;
     if (body.checksum) {
       try {
@@ -123,8 +150,6 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
             serverSha256: file.sha256,
             agentChecksum: body.checksum,
           });
-        } else if (file && !file.sha256) {
-          await getContainer().db.update('printFile', { id: file.id }, { sha256: body.checksum.toLowerCase() });
         }
       } catch (auditErr) {
         // Audit is best-effort — the receipt itself must not fail on it.
@@ -133,6 +158,33 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
           error: auditErr instanceof Error ? auditErr.message : String(auditErr),
         });
       }
+    }
+
+    // ── CL-035: mismatch parks the job for operator resolution ──
+    // Conditional (only from an active state; terminal states untouched).
+    // The device already printed suspect bytes — a human decides the
+    // outcome via POST /shops/me/jobs/:jobId/resolve; the cloud original
+    // is retained either way.
+    if (checksumError === 'checksum-mismatch') {
+      const parked = await getContainer().db.update(
+        'printJob',
+        { id: jobId, shopId, status: 'printing' },
+        { status: 'uncertain', lastError: 'checksum-mismatch on delivery receipt — verify printed output' },
+      );
+      if (parked.length === 0) {
+        await getContainer().db.update(
+          'printJob',
+          { id: jobId, shopId, status: 'dispatched' },
+          { status: 'uncertain', lastError: 'checksum-mismatch on delivery receipt — verify printed output' },
+        );
+      }
+      await getContainer().realtime
+        .publish(shopChannel(shopId), 'job.uncertain', {
+          jobId,
+          fileId: job.fileId,
+          error: 'checksum-mismatch on delivery receipt',
+        })
+        .catch(() => { /* best-effort */ });
     }
 
     // Record the receipt + schedule cleanup

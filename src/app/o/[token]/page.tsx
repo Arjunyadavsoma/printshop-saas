@@ -22,7 +22,7 @@ import { OrderTimeline } from '@/components/portal/order-timeline';
 // actions on this page (UTR submit + cancel). Network-level failures
 // (fetch throws — device offline) enqueue instead of erroring; the queue
 // replays on reconnect (online event / SW Background Sync wake-up).
-import { enqueue } from '@/lib/customer/offline-queue';
+import { enqueue, QUEUE_DROPPED_EVENT } from '@/lib/customer/offline-queue';
 import { useOfflineQueue } from '@/lib/customer/use-offline-queue';
 
 import { useTrackPoll, type FetchResult } from '@/lib/hooks/use-track-poll';
@@ -261,6 +261,26 @@ export default function TrackOrderPage() {
     return () => { alive = false; };
   }, [token]);
 
+  // ── CL-017: surface offline-queue DROPS ──
+  // When a queued action fails a replay with a terminal 4xx (e.g. a payment
+  // declaration the server rejected), the queue drops it — this page told
+  // the customer it "will be submitted automatically", so the drop MUST be
+  // visible: an error toast names the action and its outcome.
+  useEffect(() => {
+    const onDropped = (e: Event) => {
+      const detail = (e as CustomEvent<{ url?: string; status?: number }>).detail ?? {};
+      const isPayment = typeof detail.url === 'string' && detail.url.includes('/payment');
+      setToast({
+        variant: 'error',
+        message: isPayment
+          ? 'Your saved payment reference could NOT be submitted (the shop has not received it). Please submit it again while online.'
+          : 'A saved offline action could not be completed. Please retry while online.',
+      });
+    };
+    window.addEventListener(QUEUE_DROPPED_EVENT, onDropped as EventListener);
+    return () => window.removeEventListener(QUEUE_DROPPED_EVENT, onDropped as EventListener);
+  }, []);
+
   // ── Action: share the tracking link ──
   const onShare = useCallback(async () => {
     const url = typeof window !== 'undefined' ? window.location.href : `/o/${token}`;
@@ -409,11 +429,22 @@ export default function TrackOrderPage() {
     if (!data) return;
     setUtrError(null);
     setSubmittingUtr(true);
+    // CL-017 fix: the payment route REQUIRES declaredAmountPaise (Feature 4
+    // W2) — the tracking page previously omitted it in every call site,
+    // so every UTR submission from this page failed validation (400) and
+    // the offline replay was silently DROPPED by the queue's 4xx handling
+    // after the UI had promised auto-submission. All bodies now carry the
+    // order total from the tracking payload (totalPaise).
+    const paymentBody = {
+      method: 'upi' as const,
+      utr: utrValue.replace(/\D/g, ''),
+      declaredAmountPaise: data.order.totalPaise,
+    };
     try {
       const res = await fetch(`/api/v1/o/${token}/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ method: 'upi', utr: utrValue.replace(/\D/g, '') }),
+        body: JSON.stringify(paymentBody),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d?.error?.message ?? 'Could not submit the payment');
@@ -427,7 +458,7 @@ export default function TrackOrderPage() {
         enqueue({
           url: `/api/v1/o/${token}/payment`,
           method: 'POST',
-          body: { method: 'upi', utr: utrValue.replace(/\D/g, '') },
+          body: paymentBody,
         });
         setToast({ variant: 'info', message: `You're offline — the payment reference is saved and will be submitted automatically when you're back online.` });
         setUtrValue('');
@@ -442,11 +473,16 @@ export default function TrackOrderPage() {
   const onCounterPay = useCallback(async () => {
     if (!data || counterPaying) return;
     setCounterPaying(true);
+    // CL-017: counter payments also declare the order total (Feature 4 W2
+    // — the route requires declaredAmountPaise for every method).
     try {
       const res = await fetch(`/api/v1/o/${token}/payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ method: 'counter_cash' }),
+        body: JSON.stringify({
+          method: 'counter_cash',
+          declaredAmountPaise: data.order.totalPaise,
+        }),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d?.error?.message ?? 'Could not switch to counter payment');

@@ -51,6 +51,92 @@ export interface PullResult {
   hasMore: boolean;
 }
 
+// ─── CL-032 fix: allowlist wire serialization (Gen1 sync pull) ────────────
+//
+// The original pull returned FULL Prisma rows: Order.customerToken (the
+// per-order credential every customer uses to track their order),
+// PrintFile.storageKey (cloud object keys for every customer file),
+// Shop.paymentCredentials, and PrintAgent.tokenHash/prevTokenHash
+// (offline-attackable credential hashes). Any paired — or compromised —
+// shop device pulling from the epoch cursor harvested all of it,
+// nullifying the Dec-14 Gen2 customerToken strip.
+//
+// Every entity now passes through a strict allowlist serializer before it
+// reaches the wire (the same discipline as the Gen2 outbox `toWire`).
+// Only fields the companion's local SQLite actually consumes are listed;
+// everything else (including anything added to the schema later) is
+// dropped by default. The regression test in
+// sync-serialization.test.ts asserts the sensitive fields never appear.
+const ORDER_WIRE_FIELDS = [
+  'id', 'shopId', 'status', 'totalAmountPaise', 'currency',
+  'paymentProvider', 'paymentUtr', 'paidAt',
+  'customerName', 'customerPhone', 'customerId', 'notes',
+  'orderNumber', 'pickupCode', 'subtotalPaise', 'addonsPaise',
+  'priceSnapshot', 'placedAt', 'readyAt', 'collectedAt',
+  'cancelledAt', 'cancelReason', 'urgent', 'expiresAt',
+  'paymentModeAtOrder', 'scheduledFor', 'tokenNumber',
+  'createdAt', 'updatedAt',
+] as const;
+
+const PRINT_FILE_WIRE_FIELDS = [
+  'id', 'orderId', 'originalFilename', 'mimeType', 'sizeBytes',
+  'pageCount', 'pageCountSource', 'copies', 'colorMode', 'pageRange',
+  'paperSize', 'duplex', 'pricePaise', 'status', 'processingError',
+  'failReason', 'checksum', 'sha256', 'colorSuggestion',
+  'pageWidthPt', 'pageHeightPt', 'printedAt', 'createdAt', 'updatedAt',
+] as const;
+
+const PRINT_JOB_WIRE_FIELDS = [
+  'id', 'shopId', 'fileId', 'agentId', 'printerId', 'kind',
+  'sourcePages', 'sheetCount', 'copies', 'colorMode', 'paperSize',
+  'duplex', 'pagesPerSheet', 'orientation', 'scale', 'setLabel',
+  'dispatchedAt', 'printedAt', 'status', 'attempts', 'lastError',
+  'queuedAt', 'startedAt', 'completedAt', 'priority', 'position',
+  'isHeld', 'executorMode', 'claimedByAgentId', 'claimLeaseExpiresAt',
+  'version', 'lastExecutorKind', 'createdAt', 'updatedAt',
+] as const;
+
+const SHOP_WIRE_FIELDS = [
+  'id', 'name', 'slug', 'ownerUserId', 'upiId', 'paymentProvider',
+  'pricingConfig', 'address', 'phone', 'timezone', 'isActive', 'isTest',
+  'subscriptionTier', 'subscriptionExpiresAt', 'description',
+  'businessHours', 'logoUrl', 'servicesJson', 'paymentPhone',
+  'paymentInstructions', 'cashOnPickup', 'paymentMethods',
+  'pamphletEnabled', 'pamphletPricePaise', 'pamphletName',
+  'upiPayeeName', 'isOpen', 'acceptingOrders', 'openingHours',
+  'latitude', 'longitude', 'fullAddress', 'city', 'state', 'pincode',
+  'locationVerified', 'locationUpdatedAt', 'languages',
+  'retentionHours', 'paymentMode', 'autoConfirmCounterPayment',
+  'colorSheetBilling', 'orderExpiryMinutes', 'urgencySurchargePaise',
+  'scheduledOrders', 'minutesPerPageBw', 'minutesPerPageColor',
+  'syncRev', 'createdAt', 'updatedAt',
+] as const;
+
+const PRINT_AGENT_WIRE_FIELDS = [
+  'id', 'shopId', 'name', 'printerName', 'lastSeenAt', 'isOnline',
+  'version', 'os', 'isEnabled', 'kind', 'platform', 'appVersion',
+  'capabilities', 'agentName', 'createdAt', 'updatedAt',
+] as const;
+
+const CUSTOMER_WIRE_FIELDS = [
+  'id', 'shopId', 'name', 'phone', 'email', 'address', 'notes',
+  'revision', 'createdAt', 'updatedAt',
+] as const;
+
+/** Pick exactly the allowlisted fields off a row. Dates and JSON pass
+ * through as-is (the envelope layer serialises them); anything not on
+ * the list — present or future — is dropped. */
+function toWire<T extends Record<string, unknown>>(
+  row: T,
+  fields: readonly string[],
+): Record<string, unknown> {
+  const wire: Record<string, unknown> = {};
+  for (const f of fields) {
+    if (row[f] !== undefined) wire[f] = row[f];
+  }
+  return wire;
+}
+
 /**
  * Pull incremental changes since the cursor for a shop.
  *
@@ -81,7 +167,7 @@ export async function pullSince(
       id: o.id,
       // `deletedAt` is null for live rows — soft-deleted rows surface as deletes.
       action: (o as any).deletedAt ? 'delete' : 'upsert',
-      data: o as unknown as Record<string, unknown>,
+      data: toWire(o as unknown as Record<string, unknown>, ORDER_WIRE_FIELDS),
       revision: (o as any).revision ?? 1,
       updatedAt: o.updatedAt.toISOString(),
     });
@@ -100,7 +186,7 @@ export async function pullSince(
       entity: 'PrintFile',
       id: f.id,
       action: (f as any).deletedAt ? 'delete' : 'upsert',
-      data: f as unknown as Record<string, unknown>,
+      data: toWire(f as unknown as Record<string, unknown>, PRINT_FILE_WIRE_FIELDS),
       revision: (f as any).revision ?? 1,
       updatedAt: f.updatedAt.toISOString(),
     });
@@ -117,7 +203,7 @@ export async function pullSince(
       entity: 'PrintJob',
       id: j.id,
       action: (j as any).deletedAt ? 'delete' : 'upsert',
-      data: j as unknown as Record<string, unknown>,
+      data: toWire(j as unknown as Record<string, unknown>, PRINT_JOB_WIRE_FIELDS),
       revision: (j as any).revision ?? 1,
       updatedAt: j.updatedAt.toISOString(),
     });
@@ -130,7 +216,7 @@ export async function pullSince(
       entity: 'Shop',
       id: shop.id,
       action: (shop as any).deletedAt ? 'delete' : 'upsert',
-      data: shop as unknown as Record<string, unknown>,
+      data: toWire(shop as unknown as Record<string, unknown>, SHOP_WIRE_FIELDS),
       revision: (shop as any).revision ?? 1,
       updatedAt: shop.updatedAt.toISOString(),
     });
@@ -147,7 +233,7 @@ export async function pullSince(
       entity: 'PrintAgent',
       id: a.id,
       action: (a as any).deletedAt ? 'delete' : 'upsert',
-      data: a as unknown as Record<string, unknown>,
+      data: toWire(a as unknown as Record<string, unknown>, PRINT_AGENT_WIRE_FIELDS),
       revision: (a as any).revision ?? 1,
       updatedAt: a.updatedAt.toISOString(),
     });
@@ -168,7 +254,7 @@ export async function pullSince(
         entity: 'Customer',
         id: c.id,
         action: c.deletedAt ? 'delete' : 'upsert',
-        data: c as unknown as Record<string, unknown>,
+        data: toWire(c as unknown as Record<string, unknown>, CUSTOMER_WIRE_FIELDS),
         revision: c.revision ?? 1,
         updatedAt: c.updatedAt.toISOString(),
       });

@@ -206,6 +206,18 @@ export function withAuth<P extends RouteParams = RouteParams>(
 export interface AgentPrincipal {
   agent: PrintAgent;
   shopId: string;
+  /** CL-033 fix: which credential class authenticated this request.
+   *  'current' = the agent's live tokenHash; 'previous' = the rotated-out
+   *  token inside the overlap grace window. Routes that mutate identity
+   *  (token rotate) must bind their conditional updates to this class —
+   *  a previous-credential holder may only recover a DEVICE-initiated
+   *  rotation, never an owner-initiated one. */
+  credentialClass: 'current' | 'previous';
+  /** The hash (v2 or legacy format) the presented token actually matched —
+   *  tokenHash for 'current', prevTokenHash for 'previous'. Used by the
+   *  rotate route's conditional update so the presented credential is
+   *  provably invalidated by the rotation it authorises. */
+  presentedTokenHash: string;
 }
 
 /**
@@ -245,9 +257,12 @@ const DEFAULT_DEVICE_RATE_LIMIT = { limit: 150, windowSeconds: 60 };
 
 /**
  * What the PREVIOUS credential may do during the rotation overlap window.
- * Policy (Phase C): the old token is accepted ONLY for operations that let a
- * device recover or report presence/read state —
- *   - retry the rotation itself (lost-response recovery),
+ * Policy (Phase C + CL-033): the old token is accepted ONLY for operations
+ * that let a device recover or report presence/read state —
+ *   - retry the rotation itself (lost-response recovery — the rotate ROUTE
+ *     additionally gates on tokenRotationSource: a previous token may only
+ *     recover a device-initiated rotation, never an owner-initiated one;
+ *     see companion/token/rotate/route.ts),
  *   - heartbeat (stay visible online),
  *   - read-only polling (pending jobs, pending commands, sync read).
  * State-mutating operations (job status reports, delivery receipts, command
@@ -289,16 +304,26 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
       // Current credential first: v2 (versioned) or legacy (pre-rotation
       // devices that have not migrated through the rotate flow yet).
       let agent = await repos.printAgents.findByTokenHash(v2Hash);
-      if (!agent) agent = await repos.printAgents.findByTokenHash(legacyHash);
-      let isPreviousCredential = false;
+      let credentialClass: 'current' | 'previous' = 'current';
+      let presentedTokenHash = v2Hash;
+      if (!agent) {
+        agent = await repos.printAgents.findByTokenHash(legacyHash);
+        if (agent) presentedTokenHash = legacyHash;
+      }
       if (!agent) {
         // Rotation overlap: fall back to the previous token hash (either
         // format) if it is still inside the grace window.
         agent = await repos.printAgents.findByPreviousTokenHash(v2Hash, DEVICE_TOKEN_OVERLAP_MS);
-        if (!agent) {
+        if (agent) {
+          credentialClass = 'previous';
+          presentedTokenHash = v2Hash;
+        } else {
           agent = await repos.printAgents.findByPreviousTokenHash(legacyHash, DEVICE_TOKEN_OVERLAP_MS);
+          if (agent) {
+            credentialClass = 'previous';
+            presentedTokenHash = legacyHash;
+          }
         }
-        isPreviousCredential = agent !== null;
       }
       if (!agent) {
         // Production triage (2026-12-01 device-auth investigation): a 401
@@ -336,7 +361,7 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
       // routes, or bare paths when the route only exposes one method.
       const routeKey = `${req.nextUrl.pathname}:${req.method}`;
       if (
-        isPreviousCredential &&
+        credentialClass === 'previous' &&
         !PREVIOUS_CREDENTIAL_ALLOWED.has(routeKey) &&
         !PREVIOUS_CREDENTIAL_ALLOWED.has(req.nextUrl.pathname)
       ) {
@@ -361,7 +386,9 @@ export function withDeviceAuth<P extends RouteParams = RouteParams>(
       // Refresh presence on every authenticated call (cheap; the heartbeat
       // also does it explicitly).
       await repos.printAgents.update(agent.id, { isOnline: true, lastSeenAt: new Date() });
-      return await timed(req, () => handler(req, ctx, { agent, shopId: agent.shopId }));
+      return await timed(req, () =>
+        handler(req, ctx, { agent, shopId: agent.shopId, credentialClass, presentedTokenHash }),
+      );
     } catch (cause) {
       return fail(toAppError(cause));
     }

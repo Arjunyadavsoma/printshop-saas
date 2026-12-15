@@ -26,6 +26,9 @@ interface PrintJobRow {
   idempotencyKey?: string;
   dispatchedAt?: Date | null;
   printedAt?: Date | null;
+  // ── queue-v2 optimistic concurrency / claim fields (CL-034) ──
+  version?: number;
+  claimedByAgentId?: string | null;
   status: string;
   attempts: number;
   lastError: string | null;
@@ -66,6 +69,10 @@ function toDomain(row: PrintJobRow): PrintJob {
     idempotencyKey: row.idempotencyKey,
     dispatchedAt: row.dispatchedAt ?? null,
     printedAt: row.printedAt ?? null,
+    // queue-v2 (CL-034): optimistic-concurrency version + queue-v2 claim
+    // owner, for the status route's ownership/version guards.
+    version: row.version ?? 1,
+    claimedByAgentId: row.claimedByAgentId ?? null,
   };
 }
 

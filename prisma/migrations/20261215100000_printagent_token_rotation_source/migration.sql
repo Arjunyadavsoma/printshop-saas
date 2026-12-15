@@ -1,0 +1,16 @@
+-- CL-033 fix: PrintAgent.tokenRotationSource — records WHO performed the
+-- last token rotation so the rotate route can distinguish:
+--   'device' — companion self-rotation; previous token keeps a bounded
+--              lost-response recovery path in the 10-minute overlap.
+--   'owner'  — shopkeeper-initiated rotation as a compromise response;
+--              previous token gets NO rotation power (403) inside the
+--              overlap, so a leaked old credential cannot mint a fresh
+--              current token and demote the real device.
+--   NULL     — never rotated / legacy rows: treated as 'owner' (safe
+--              default — recovery requires re-pair).
+--
+-- EDITED-MIGRATION TOLERANCE CONTRACT (same as 20261209000000): the
+-- statement is guarded with IF NOT EXISTS so a clean install applies it
+-- once and production (converged via scripts/ensure-printagent-token-
+-- rotation.sql instead) gets a verified no-op. Additive only.
+ALTER TABLE "PrintAgent" ADD COLUMN IF NOT EXISTS "tokenRotationSource" TEXT;

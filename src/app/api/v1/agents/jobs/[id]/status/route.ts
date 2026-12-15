@@ -4,7 +4,7 @@ import { withDeviceAuth } from '@/lib/api/with-auth';
 import { getContainer } from '@/lib/container';
 import { repos } from '@/lib/repositories';
 import { ok, fail, toAppError } from '@/lib/api/envelope';
-import { NotFoundError } from '@platform/core/errors';
+import { NotFoundError, AppError } from '@platform/core/errors';
 import { shopChannel } from '@platform/core/interfaces';
 
 const StatusSchema = z.object({
@@ -28,6 +28,11 @@ const StatusSchema = z.object({
   /** Free-form detail — a stack trace, an IPP status message, a paper jam
    *  description. Stored on the audit log; never auto-retried. */
   detail: z.string().max(2000).optional(),
+  /** Queue-v2 claim receipt: the post-claim version number returned by
+   *  POST /agents/jobs/:id/claim. When present, the failed transition binds
+   * to it — a stale report (the job moved on after this claim) affects 0
+   * rows and is rejected instead of overwriting newer state (C-4/CL-034). */
+  claimVersion: z.number().int().min(1).optional(),
 });
 
 /**
@@ -190,13 +195,61 @@ export const POST = withDeviceAuth<{ id: string }>(async (req, ctx, { agent, sho
         });
       }
     } else if (body.status === 'failed') {
-      // Increment the attempts counter on failure so retry logic can
-      // track how many times a job has been attempted.
-      await repos.printJobs.update(id, {
-        status: 'failed',
+      // ── CL-034 fix: conditional, ownership- and version-checked failure ──
+      // The old code did an UNCONDITIONAL update: any shop device could flip
+      // ANY job — completed, cancelled, uncertain, needs_review — to
+      // 'failed', `attempts` was incremented from a stale read (concurrent
+      // reports lost increments), and the file was marked failed with no
+      // state check. Now:
+      //   1. Ownership — a job claimed by ANOTHER device cannot be failed
+      //      here (agentId / claimedByAgentId binding).
+      //   2. Conditional transition — only from an active state ('printing'
+      //      or 'dispatched'); terminal states are immutable via this
+      //      route → 409, state unchanged.
+      //   3. Version guard — the atomic update matches the version the
+      //      client's claim receipt carries (claimVersion) or the freshly
+      //      loaded row version, so a concurrent mutation wins and the
+      //      stale report is rejected honestly.
+      //   4. `attempts` is incremented ATOMICALLY inside the UPDATE
+      //      (Prisma { increment: 1 }) — concurrent failed reports
+      //      increment exactly once.
+      if (
+        (job.agentId && job.agentId !== agent.id) ||
+        (job.claimedByAgentId && job.claimedByAgentId !== agent.id)
+      ) {
+        throw new AppError(
+          `JOB_NOT_OWNER: job is claimed by another device — only the claiming device can report it failed.`,
+          'JOB_NOT_OWNER',
+          409,
+        );
+      }
+      const versionGuard = body.claimVersion ?? job.version;
+      const failedPatch = {
+        status: 'failed' as const,
         lastError: body.lastError ?? null,
-        attempts: (job.attempts ?? 0) + 1,
-      });
+        attempts: { increment: 1 },
+        completedAt: null,
+      };
+      let updated = await container.db.update(
+        'printJob',
+        { id, shopId, status: 'printing', version: versionGuard },
+        failedPatch,
+      );
+      if (updated.length === 0) {
+        updated = await container.db.update(
+          'printJob',
+          { id, shopId, status: 'dispatched', version: versionGuard },
+          failedPatch,
+        );
+      }
+      if (updated.length === 0) {
+        // Terminal or otherwise non-active — state unchanged, honest 409.
+        throw new AppError(
+          `JOB_STATE_CONFLICT: job is '${job.status}' — 'failed' only applies to 'printing' or 'dispatched' jobs (terminal states are immutable).`,
+          'JOB_STATE_CONFLICT',
+          409,
+        );
+      }
       await repos.files.update(job.fileId, { status: 'failed' });
       await publish(channel, 'job.failed', { jobId: id, fileId: job.fileId, error: body.lastError });
     }

@@ -50,8 +50,27 @@ const BODY_SCHEMA = z.object({
  * dashboard can show the event.
  */
 export const POST = withDeviceAuth(
-  async (req, _ctx, { agent, shopId }) => {
+  async (req, _ctx, { agent, shopId, credentialClass, presentedTokenHash }) => {
     try {
+      // ── CL-033 fix: previous-credential rotation is recovery-only ──
+      // The previous token may retry the rotation ONLY when the last
+      // rotation was DEVICE-initiated (lost-response recovery: the
+      // companion rotated, never saw the new token, and retries with the
+      // still-valid old credential). When the last rotation was
+      // OWNER-initiated (the shopkeeper's compromise response), the
+      // previous token must never rotate: an attacker holding the leaked
+      // old credential would otherwise mint a fresh current token and
+      // demote the legitimate device to read-only — the exact takeover
+      // this fixes. Null (legacy rows) is treated as owner-initiated:
+      // the safe default is re-pairing.
+      if (credentialClass === 'previous' && agent.tokenRotationSource !== 'device') {
+        throw new AppError(
+          'ROTATION_FORBIDDEN_PREVIOUS: the previous token cannot rotate after an owner-initiated (or unknown-source) rotation. Re-pair the device from the shop dashboard.',
+          'ROTATION_FORBIDDEN_PREVIOUS',
+          403,
+        );
+      }
+
       let body: z.infer<typeof BODY_SCHEMA> = {};
       try {
         const raw = await req.json();
@@ -70,13 +89,25 @@ export const POST = withDeviceAuth(
       // authenticated against. If a concurrent rotation already replaced it,
       // this update affects 0 rows and we return a retryable conflict WITHOUT
       // storing anything.
+      //
+      // CL-033: the conditional update binds to the PRESENTED credential
+      // class — when recovering via the previous token, the WHERE clause
+      // additionally requires prevTokenHash = the presented hash, so the
+      // update provably consumes the credential it authenticated with (the
+      // old hash is overwritten by the rotation and can never rotate again).
+      const updateWhere: Record<string, unknown> =
+        credentialClass === 'previous'
+          ? { id: agent.id, tokenHash: agent.tokenHash, prevTokenHash: presentedTokenHash }
+          : { id: agent.id, tokenHash: agent.tokenHash };
+
       const rotated = await container.db.update(
         'printAgent',
-        { id: agent.id, tokenHash: agent.tokenHash },
+        updateWhere,
         {
           tokenHash: newHash,
           prevTokenHash: agent.tokenHash,
           tokenRotatedAt: now,
+          tokenRotationSource: 'device',
         },
       );
       if (rotated.length === 0) {

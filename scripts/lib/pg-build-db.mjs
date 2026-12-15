@@ -62,19 +62,30 @@ export const DEFAULT_CONNECT_ATTEMPTS = 5;
 /**
  * Which connection string the build-time tools should use.
  *
- * DIRECT_DATABASE_URL (optional, set in Vercel env) is a DIRECT
- * (non-pooled) Postgres URL, e.g.
- *   postgresql://postgres:<password>@db.duyharicyurufmsjyhgs.supabase.co:5432/postgres
- * It bypasses the 15-slot session pooler entirely, so build-time DDL can
- * never be starved by live traffic. When it is absent everything falls
- * back to DATABASE_URL exactly as before — no behaviour change.
+ * Resolution order (DQ-002 fix — "single probe, cache the result for the
+ * whole build"):
+ *   1. PRINTSHOP_BUILD_DB_URL — the URL PINNED by scripts/db-ready.mjs at
+ *      the very top of the build (the first candidate that actually
+ *      answered SELECT 1). vercel-build.sh exports it after the probe, so
+ *      every subsequent ensure step connects DIRECTLY to the known-good
+ *      URL instead of re-probing DIRECT_DATABASE_URL (malformed +
+ *      IPv6-only) with a full retry budget — the defect that inflated
+ *      builds by ~10 minutes (13 ensure steps × 5 retries × backoff).
+ *   2. DIRECT_DATABASE_URL (optional, set in Vercel env) — a DIRECT
+ *      (non-pooled) Postgres URL that bypasses the 15-slot session
+ *      pooler. When malformed/unreachable the fallback below still
+ *      applies.
+ *   3. DATABASE_URL (pooled).
  *
- * Returns { connectionString, source } where source is the env var name
- * that supplied the URL ('DIRECT_DATABASE_URL' | 'DATABASE_URL'), or
- * { connectionString: undefined, source: null } when neither is set.
+ * Returns { connectionString, source } where source names the env var
+ * that supplied the URL ('PRINTSHOP_BUILD_DB_URL' |
+ * 'DIRECT_DATABASE_URL' | 'DATABASE_URL'), or
+ * { connectionString: undefined, source: null } when none is set.
  * The URL itself is never logged by this module — callers log only `source`.
  */
 export function resolveBuildConnectionString(env = process.env) {
+  const pinned = env.PRINTSHOP_BUILD_DB_URL;
+  if (pinned) return { connectionString: pinned, source: 'PRINTSHOP_BUILD_DB_URL' };
   const direct = env.DIRECT_DATABASE_URL;
   if (direct) return { connectionString: direct, source: 'DIRECT_DATABASE_URL' };
   const pooled = env.DATABASE_URL;
@@ -281,6 +292,23 @@ export function withConnectionLimit(rawUrl, limit = 2) {
  * so the build log shows which connection is retrying.
  */
 export async function connectBuildClient(options = {}) {
+  // DQ-002: the PINNED probe result short-circuits the candidate walk —
+  // db-ready.mjs already established which URL is reachable at the top of
+  // the build, so ensure steps connect straight to it with NO DIRECT
+  // retries (the old per-step re-probe of the malformed IPv6-only
+  // DIRECT_DATABASE_URL wasted minutes on every one of ~13 steps).
+  const pinned = process.env.PRINTSHOP_BUILD_DB_URL;
+  if (pinned) {
+    return connectWithRetry(() => createBuildClient(pinned), {
+      ...options,
+      onRetry: (attempt, err, delayMs) => {
+        console.error(
+          `  ⚠ PRINTSHOP_BUILD_DB_URL: connect attempt ${attempt} failed (${err instanceof Error ? err.message : String(err)}) — retrying in ${Math.round(delayMs / 1000)}s...`,
+        );
+      },
+    });
+  }
+
   const direct = process.env.DIRECT_DATABASE_URL;
   const pooled = process.env.DATABASE_URL;
   const candidates = [];

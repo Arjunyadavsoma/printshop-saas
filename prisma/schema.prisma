@@ -582,6 +582,17 @@ model PrintAgent {
   storageQuotaMb     Int?
   storageFreeDiskMb  Int?
   storageReportedAt  DateTime?
+  // ── CL-033 fix (token-rotation takeover): who performed the LAST
+  // rotation. 'device' = the companion rotated its own credential
+  // (POST /companion/token/rotate) — the previous token keeps a bounded
+  // lost-response recovery path inside the 10-minute overlap.
+  // 'owner' = the shopkeeper rotated from the dashboard as a compromise
+  // response — the previous token gets NO rotation power for the rest of
+  // the overlap window; an attacker holding the leaked old credential
+  // cannot mint a fresh current token and demote the real device.
+  // Null = never rotated (or rotated before this column existed): treated
+  // as 'owner' (safe default — recovery requires re-pair).
+  tokenRotationSource String?
 
   @@index([shopId, isOnline])
   @@index([shopId, isEnabled])

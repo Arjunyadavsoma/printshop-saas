@@ -261,6 +261,17 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
   fi
   rm -f "${DB_READY_LOG}"
 
+  # ── DQ-002 fix: PIN the probe result for the WHOLE build ──
+  # Every ensure step (run-sql-file.mjs, verify-auth-schema.mjs) resolves
+  # PRINTSHOP_BUILD_DB_URL FIRST — they connect straight to the URL the
+  # readiness probe just proved reachable, instead of re-probing the
+  # (malformed, IPv6-only) DIRECT_DATABASE_URL with a full retry budget
+  # each. That per-step re-probing was the defect that inflated builds to
+  # ~10 minutes (13 ensure steps × 5 connect retries × backoff). One probe,
+  # cached, fail-fast afterwards.
+  export PRINTSHOP_BUILD_DB_URL="${BUILD_DB_URL}"
+  echo "  ✓ build DB URL pinned for all subsequent steps (single probe, cached)"
+
   # ── 2b. Apply pending migrations (MANDATORY — advisory-lock guarded) ──
   # Serialized across concurrent deployments by scripts/migrate-guard.mjs
   # (pg_advisory_lock). connection_limit=2 on the chosen URL: migrate deploy
@@ -475,6 +486,28 @@ if [ -n "${DATABASE_URL:-}" ] || [ -n "${DIRECT_DATABASE_URL:-}" ]; then
   done
   if [ "$PRINTAGENT_STORAGE_SQL_OK" -ne 1 ]; then
     echo "  ⚠ Could not add PrintAgent storage-telemetry columns — the Devices page and companion sync will 500 until they exist."
+  fi
+
+  # PrintAgent.tokenRotationSource column (CL-033 fix, 2026-12-15 audit).
+  # Records WHO performed the last token rotation so the companion rotate
+  # route can distinguish device self-rotation (previous token keeps a
+  # bounded recovery path) from shopkeeper-initiated rotation (previous
+  # token gets NO rotation power — a leaked old credential cannot mint a
+  # fresh current token and take over the device identity). Without the
+  # column every rotation is unattributable and the takeover stands.
+  echo "→ Ensuring PrintAgent.tokenRotationSource column (idempotent SQL)..."
+  PRINTAGENT_ROTATION_SQL_OK=0
+  for ATTEMPT in 1 2 3; do
+    if timeout 90 bun scripts/run-sql-file.mjs scripts/ensure-printagent-token-rotation.sql 2>&1 | tail -20; then
+      echo "  ✓ PrintAgent.tokenRotationSource column present (attempt ${ATTEMPT})"
+      PRINTAGENT_ROTATION_SQL_OK=1
+      break
+    fi
+    echo "  ⚠ db execute attempt ${ATTEMPT} failed — retrying with backoff..."
+    backoff_sleep "${ATTEMPT}"
+  done
+  if [ "$PRINTAGENT_ROTATION_SQL_OK" -ne 1 ]; then
+    echo "  ⚠ Could not add PrintAgent.tokenRotationSource — owner-rotation takeover protection is degraded until it exists."
   fi
 
   # PHASE B–G SCHEMA ENSURE (2026-12-05 incident): the same silent-failure

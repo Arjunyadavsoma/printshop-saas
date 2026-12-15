@@ -286,6 +286,12 @@ async function doReplay(): Promise<void> {
   writeQueue(remaining);
 }
 
+/** Event fired on `window` when a queued action is DROPPED after a
+ * terminal 4xx replay failure (CL-017: the UI must not treat a dropped
+ * payment declaration as silently submitted). Detail: { id, url, status,
+ * at }. Pages that enqueued actions listen and surface an error toast. */
+export const QUEUE_DROPPED_EVENT = 'printshop:offline-queue-dropped';
+
 /**
  * Send a single queued action. Returns true on success (2xx), false on
  * any failure (network error or non-2xx response).
@@ -308,8 +314,16 @@ async function sendOnce(action: QueuedAction): Promise<boolean> {
     // already processed this idempotency key (a previous replay won).
     if (res.ok || res.status === 409) return true;
     // 4xx (except 409, 408, 429) → the request itself is bad; retrying
-    // won't help. Drop it to avoid an infinite loop.
+    // won't help. Drop it to avoid an infinite loop — but CL-017: the
+    // drop is SURFACED (the UI promised auto-submission; a silent drop
+    // after a validation failure means the customer believes their UTR
+    // was submitted when the shop never sees it).
     if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) {
+      try {
+        window.dispatchEvent(new CustomEvent(QUEUE_DROPPED_EVENT, {
+          detail: { id: action.id, url: action.url, status: res.status, at: Date.now() },
+        }));
+      } catch { /* eventing must never break the replay */ }
       return true; // treat as "handled" so it's dropped from the queue
     }
     // 5xx / 408 / 429 → transient; keep for next replay.

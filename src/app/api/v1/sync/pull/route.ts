@@ -1,4 +1,5 @@
 import { withDeviceAuth } from '@/lib/api/with-auth';
+import { NextResponse } from 'next/server';
 import { ok } from '@/lib/api/envelope';
 import {
   pullSince,
@@ -21,6 +22,37 @@ import {
  * again immediately if `hasMore` is true (a per-entity limit was hit).
  */
 export const GET = withDeviceAuth(async (req, _ctx, agentPrincipal) => {
+  // ── CL-032 fix: server-side Gen1 sunset enforcement ──
+  // The deprecation telemetry above counts remaining Gen1 traffic; once
+  // that hits zero (or the advertised sunset date passes, whichever the
+  // operator chooses), GEN1_SYNC_SUNSET is set in the environment and
+  // every Gen1 pull answers 410 Gone for good. Legacy devices still
+  // calling get a machine-readable reason, not a silent failure.
+  const sunsetIso = process.env.GEN1_SYNC_SUNSET;
+  if (sunsetIso) {
+    const sunset = Date.parse(sunsetIso);
+    if (Number.isFinite(sunset) && Date.now() >= sunset) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: 'GEN1_SYNC_SUNSET',
+            message:
+              'Gen-1 timestamp-cursor sync has been sunset. Migrate to GET /api/v1/companion/shop-snapshot?cursor=',
+          },
+        },
+        {
+          status: 410,
+          headers: {
+            Deprecation: 'true',
+            Sunset: sunsetIso,
+            Link: '</api/v1/companion/shop-snapshot>; rel="successor-version"',
+          },
+        },
+      );
+    }
+  }
+
   const url = new URL(req.url);
   const clientCursor =
     url.searchParams.get('cursor') || '1970-01-01T00:00:00Z';

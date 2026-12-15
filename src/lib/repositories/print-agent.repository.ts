@@ -11,6 +11,8 @@ interface PrintAgentRow {
   // authenticated with the old token is not locked out mid-rotation.
   prevTokenHash: string | null;
   tokenRotatedAt: Date | null;
+  // CL-033: who performed the last rotation ('device' | 'owner' | null).
+  tokenRotationSource?: string | null;
   lastSeenAt: Date | null;
   printerName: string | null;
   isOnline: boolean;
@@ -46,6 +48,10 @@ function toDomain(row: PrintAgentRow): PrintAgent {
     tokenHash: row.tokenHash,
     prevTokenHash: row.prevTokenHash ?? null,
     tokenRotatedAt: row.tokenRotatedAt ?? null,
+    tokenRotationSource:
+      row.tokenRotationSource === 'device' || row.tokenRotationSource === 'owner'
+        ? row.tokenRotationSource
+        : null,
     lastSeenAt: row.lastSeenAt,
     printerName: row.printerName,
     isOnline: row.isOnline,

@@ -41,6 +41,7 @@ import {
 } from '@platform/adapters';
 import { PrismaDatabaseAdapter } from '@/lib/adapters/prisma-database.adapter';
 import { JsonConsoleLogger } from '@/lib/logger/json-logger.adapter';
+import { validateRequiredEnv } from '@/lib/env-schema';
 import { JwtAuthAdapter } from '@/lib/auth/jwt-auth.adapter';
 import { DbRefreshTokenStore } from '@/lib/auth/refresh-token-store';
 import { assertDeviceTokenPepperConfigured } from '@/lib/api/device-token';
@@ -331,6 +332,18 @@ function buildContainer(): Container {
   validateStorageProvider();
   validateCacheProvider();
   validateEncryptionKey();
+  // DQ-019: one consolidated gate that names EVERY missing required var in
+  // a single error (the per-provider checks above each name only their
+  // own var). The required set (src/lib/env-schema.ts) is exactly the set
+  // whose absence already crashes production at first use — this gate only
+  // moves the failure earlier and makes the list complete.
+  const missingEnv = validateRequiredEnv();
+  if (missingEnv.length > 0 && process.env.NODE_ENV === 'production') {
+    throw new Error(
+      `FATAL: missing required environment variables (DQ-019 env gate): ${missingEnv.join(', ')}. ` +
+      'See src/lib/env-schema.ts for the full manifest and .env.example for the documented set.',
+    );
+  }
 
   const logger: LoggerAdapter =
     env('LOGGER_PROVIDER', 'json') === 'stub' ? new StubLoggerAdapter() : new JsonConsoleLogger({ service: 'printshop-api' });

@@ -14,6 +14,13 @@ export interface PrintAgent {
   prevTokenHash?: string | null;
   /** When the credential was last rotated. Drives the grace-window check. */
   tokenRotatedAt?: Date | null;
+  /** CL-033 fix: WHO performed the last rotation. 'device' = companion
+   *  self-rotation (previous token keeps a bounded lost-response recovery
+   *  path inside the overlap window). 'owner' = shopkeeper-initiated
+   *  rotation as a compromise response (previous token gets NO rotation
+   *  power — a leaked old credential cannot mint a fresh current token).
+   *  Null = never rotated / predates the column: treated as 'owner'. */
+  tokenRotationSource?: 'device' | 'owner' | null;
   lastSeenAt: Date | null;
   printerName: string | null;
   isOnline: boolean;
@@ -115,6 +122,16 @@ export interface PrintJob {
   idempotencyKey?: string;
   dispatchedAt?: Date | null;
   printedAt?: Date | null;
+  // ── queue-v2 optimistic-concurrency / claim fields (CL-034) ──
+  /** Optimistic-concurrency version; every claim/release/hold mutation
+   *  increments it. Status reports bind to it (directly or via the
+   *  claimVersion receipt) so a stale device report cannot overwrite a
+   *  newer state. */
+  version?: number;
+  /** The queue-v2 claiming agent (mobile executor flow). PC flow records
+   *  ownership on agentId; this field records it for the claim/lease
+   *  flow. Ownership guards consult both. */
+  claimedByAgentId?: string | null;
 }
 
 export const PrintJobSchema = z.object({

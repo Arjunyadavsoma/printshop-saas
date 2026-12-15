@@ -55,12 +55,17 @@ export const POST = withAuth(async (req, ctx, principal) => {
   const newHash = hashDeviceToken(newToken);
   const now = new Date();
 
-  // Old hash → prevTokenHash (read-only grace window applies via with-auth.ts).
+  // Old hash → prevTokenHash. CL-033 fix: the rotation is stamped with
+  // tokenRotationSource='owner' so the rotate ROUTE refuses the previous
+  // credential any rotation power for the rest of the overlap window —
+  // a leaked old token can read state (heartbeat/poll) for 10 minutes
+  // but can NOT mint a fresh current token and take over the device.
   // The new hash becomes the authoritative credential.
   await repos.printAgents.update(deviceId, {
     tokenHash: newHash,
     prevTokenHash: device.tokenHash,
     tokenRotatedAt: now,
+    tokenRotationSource: 'owner',
     updatedAt: now,
   });
 
@@ -100,7 +105,7 @@ export const POST = withAuth(async (req, ctx, principal) => {
     name: device.name,
     deviceToken: newToken, // returned ONCE — only the hash is stored
     warning:
-      'Save this token — it is shown only once. The old token can still read state for 10 minutes but cannot mutate job state. The device must re-pair with this new token.',
+      'Save this token — it is shown only once. The old token can still read state for 10 minutes but can neither mutate job state nor rotate itself — re-pair the device with this new token.',
     rotatedAt: now.toISOString(),
   });
 }, ['owner']);

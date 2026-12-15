@@ -40,7 +40,32 @@ function hostPort(url) {
 
 const candidates = [];
 if (process.env.DIRECT_DATABASE_URL) {
-  candidates.push(['DIRECT_DATABASE_URL', process.env.DIRECT_DATABASE_URL]);
+  // DQ-002 fail-fast: a malformed DIRECT_DATABASE_URL (the observed
+  // production value has a DOUBLED '@' in the username segment, e.g.
+  // postgresql://postgres.x@ref@aws-0...:5432) can never connect — probing
+  // it burns the connect timeout on every candidate walk. Detect the
+  // malformed shape up front, name the problem for the operator, and skip
+  // straight to the pooled DATABASE_URL.
+  const direct = process.env.DIRECT_DATABASE_URL;
+  const atCount = (direct.match(/@/g) ?? []).length;
+  const parses = (() => {
+    try {
+      const u = new URL(direct);
+      return (u.protocol === 'postgresql:' || u.protocol === 'postgres:') && !!u.hostname;
+    } catch {
+      return false;
+    }
+  })();
+  if (!parses || atCount > 1) {
+    console.error(
+      `  ✗ db-ready: DIRECT_DATABASE_URL is MALFORMED (${!parses ? 'does not parse as a postgres URL' : `contains ${atCount} '@' separators — doubled '@' in the user segment`}).`,
+    );
+    console.error(
+      '  ✗ Fix it in Vercel env to the session-pooler URL (postgresql://postgres.<ref>@aws-0-<region>.pooler.supabase.com:5432/postgres) or unset it.',
+    );
+  } else {
+    candidates.push(['DIRECT_DATABASE_URL', direct]);
+  }
 }
 if (process.env.DATABASE_URL) {
   candidates.push(['DATABASE_URL (pooled)', process.env.DATABASE_URL]);
